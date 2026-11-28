@@ -87,7 +87,7 @@ CLI」, 「An app on the delegation chain」). How the host behaves behind these
   neither is listed under it, and each is reached through `pocket_call`.
 - **A refusal reaches the harness as a tool result** with `isError` true, whose text is the route's `error` and
   `code`, since the protocol's caller is a model.
-- **The `bmo-pocket` skill,** in `plugin/skills/bmo-pocket/`, tells a harness when and how to use the plugin.
+- **The `bmo-pocket` skill,** in `plugin/skills/bmo-pocket/`, tells a harness how to use the plugin.
 
 ## The tools face: MCP over HTTP
 

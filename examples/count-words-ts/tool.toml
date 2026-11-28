@@ -14,6 +14,7 @@ namespace = "example"
 name = "count_words_ts"
 title = "Count words"
 description = "Counts the words and the characters of a text: words are its pieces between whitespace, characters its Unicode code points."
+manual = "manual.md"
 input = "count.json"
 output = "counted.json"
 hints = { read_only = true, idempotent = true }

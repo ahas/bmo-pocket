@@ -33,7 +33,7 @@
 - **A skill** is instructions an agent's program reads: `SKILL.md`, opening on front matter, a YAML mapping between
   two lines of `---`, then its body; every other file of the bundle is a reference file of it. The front matter
   holds `name`, the item's name — a lower-case letter, then lower-case letters, digits and `-`, at most 64 — and
-  `description`, the one string the program reads to know when to use it; and may hold `title` and `summary`, texts
+  `description`, one sentence saying what the skill does; and may hold `title` and `summary`, texts
   a screen shows it by (「Text in several languages」), and `language`. Its text is `title`, else its name, and
   `summary`, else its `description`. A skill asks for nothing: no network and no secret.
 - **An MCP server** is a server an agent's program reaches through its receiver's runner: `mcp.toml`, its `[server]`
