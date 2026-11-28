@@ -34,6 +34,8 @@ pub struct PlacedTool {
   /// The account whose personal tool it is, where it is one: its calls are relayed to that owner's runner
   /// (docs/mcp-host.md, 「Personal tools」).
   pub owner: Option<String>,
+  /// The repository whose own tool it is, where a service registered it (docs/registry.md).
+  pub service: Option<String>,
 }
 
 impl PlacedTool {
@@ -121,7 +123,7 @@ impl Catalogue {
         Ok(manifest) => {
           let at = format!("tools/{folder}");
 
-          catalogue.take_in(at, folder, placed, (manifest, None), &mut held, &mut faults)
+          catalogue.take_in(at, (folder, placed, None), (manifest, None), &mut held, &mut faults)
         }
         Err(why) => faults.push(format!("tools/{folder}: {why}")),
       }
@@ -164,8 +166,7 @@ impl Catalogue {
             faults.extend(left.into_iter().map(|why| format!("{at}: {why}")));
             catalogue.take_in(
               at,
-              pointer.name,
-              pointer.dir,
+              (pointer.name, pointer.dir, pointer.service),
               (manifest, Some(linked)),
               &mut held,
               &mut faults,
@@ -191,12 +192,17 @@ impl Catalogue {
               manifest,
               external: None,
               owner: None,
+              service: pointer.service,
             }),
           );
         }
-        Ok(manifest) => {
-          catalogue.take_in(at, pointer.name, pointer.dir, (manifest, None), &mut held, &mut faults)
-        }
+        Ok(manifest) => catalogue.take_in(
+          at,
+          (pointer.name, pointer.dir, pointer.service),
+          (manifest, None),
+          &mut held,
+          &mut faults,
+        ),
         Err(why) => faults.push(format!("{at}: {why}")),
       }
     }
@@ -278,6 +284,7 @@ impl Catalogue {
         manifest,
         external: None,
         owner: Some(owner.to_owned()),
+        service: None,
       }));
     }
 
@@ -290,8 +297,7 @@ impl Catalogue {
   fn take_in(
     &mut self,
     at: String,
-    folder: String,
-    dir: PathBuf,
+    (folder, dir, service): (String, PathBuf, Option<String>),
     (manifest, external): (Manifest, Option<External>),
     held: &mut BTreeSet<String>,
     faults: &mut Vec<String>,
@@ -315,6 +321,7 @@ impl Catalogue {
       manifest,
       external,
       owner: None,
+      service,
     }));
   }
 

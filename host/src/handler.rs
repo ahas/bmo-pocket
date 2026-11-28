@@ -224,6 +224,7 @@ impl Entry {
       system: self.system(),
       manual: self.manual(),
       reached_by: self.reached_by(),
+      service: self.tool.service.clone(),
     }
   }
 }

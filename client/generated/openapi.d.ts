@@ -679,6 +679,8 @@ export interface components {
             output: unknown;
             /** @description Which of the toolbook's calling tools reaches it. */
             reachedBy: components["schemas"]["ReachedBy"];
+            /** @description The repository whose own tool it is, where a service registered it. */
+            service: string | null;
             /** @description Whether it is for the system alone, shown to no session. */
             system: boolean;
             title: string | null;

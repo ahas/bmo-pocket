@@ -401,6 +401,7 @@ host tells of its catalogue as the registry changes under it.
 | `system` | boolean | Whether it is for the system alone, shown to no session |
 | `manual` | string or null | The full text of the manual its manifest, or its external server's registration, names for it, where one does |
 | `reachedBy` | string | Which of the toolbook's `call` and `act` reaches it: `call` where `hints.readOnly` holds, `act` otherwise |
+| `service` | string or null | The repository whose own tool it is, as `put --service` registered it; null for a tool put by hand, found in the tools root or an owner's personal tool |
 
 - **A tool's key in its namespace is its name,** so `after` answers the tools whose names sort after it, a string
   for the reason a namespace's cursor is one.

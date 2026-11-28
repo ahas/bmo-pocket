@@ -222,6 +222,8 @@ pub struct Tool {
   pub manual: Option<String>,
   /// Which of the toolbook's calling tools reaches it.
   pub reached_by: ReachedBy,
+  /// The repository whose own tool it is, where a service registered it.
+  pub service: Option<String>,
 }
 
 /// Which of the toolbook's two calling tools reaches a tool: `call` one that only reads, `act` any other.

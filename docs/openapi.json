@@ -1046,6 +1046,13 @@
             "$ref": "#/components/schemas/ReachedBy",
             "description": "Which of the toolbook's calling tools reaches it."
           },
+          "service": {
+            "description": "The repository whose own tool it is, where a service registered it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "system": {
             "description": "Whether it is for the system alone, shown to no session.",
             "type": "boolean"
@@ -1071,7 +1078,8 @@
           "listing",
           "system",
           "manual",
-          "reachedBy"
+          "reachedBy",
+          "service"
         ],
         "type": "object"
       },

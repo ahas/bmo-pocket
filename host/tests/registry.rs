@@ -405,6 +405,27 @@ fn a_put_and_a_services_registration_never_replace_each_other_and_one_service_ne
   );
 }
 
+#[test]
+fn a_tool_is_described_with_the_service_it_was_registered_for_and_one_put_by_hand_with_none() {
+  let scratch = Scratch::new();
+  let registry = scratch.registry();
+  let owned = Put {
+    service: Some("alpha".to_owned()),
+    placed: true,
+    ..put_of(scratch.echo("owned", "owned_back", "s").to_string_lossy())
+  };
+
+  put(&registry, &owned).unwrap();
+  put(&registry, &put_of(scratch.echo("handmade", "handmade_back", "h").to_string_lossy())).unwrap();
+
+  let host = scratch.host();
+  let session = scratch.session(&[]);
+  let service = |entry: &str| host.find(&session, "fixture", entry).unwrap().member().service;
+
+  assert_eq!(service("owned_back").as_deref(), Some("alpha"));
+  assert_eq!(service("handmade_back"), None);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_upgrade_moves_the_pointer_onto_a_new_version_and_a_take_takes_the_tool_out_of_the_next_reading()
 {
