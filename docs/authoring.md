@@ -123,6 +123,20 @@ table alone.
   JSON in its text, which a caller reading text alone reads. An entry that answers only text names none.
 - **A description and a manual are what a model reads to call it.** They say what the entry does, what each
   argument means and what comes back, in plain English, and nothing about who calls it.
+- **The description is one short line of what the entry does.** When a session should reach for it is the
+  service's standing line in every agent's brain, never the description's or the manual's.
+- **Every entry a session can call names a manual,** handed whole with its first call in a session, so it is short
+  and says only how the entry is called:
+  - every argument by the schema's name, the required ones marked and a default written as `default: X`, and every
+    field of the answer as the executable really answers it;
+  - examples as whole commands with the entry's own namespace, `bmo use <namespace>/<name> --json '{...}'`, with a
+    placeholder such as `<id>` wherever a real value is to be read from somewhere, never an address, a port or an
+    id a reader would copy;
+  - one line saying that an answer with `isError` true is a refusal whose text says why, then each refusal the
+    executable gives, with what to do next;
+  - plain imperative sentences, with no history of the tool and no pasted source.
+- **The manual is placed with the tool:** the deployment's step that lays the manifest and the schemas into the
+  placed folder copies the manual beside them, or the host has no manual to answer.
 
 ## Namespaces, capabilities and grants
 
