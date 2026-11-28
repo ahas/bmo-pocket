@@ -9,18 +9,22 @@ install = 1
 restart = "systemctl --user restart bmo-mcp-host.service"
 
 [[needs]]
+build = true
 program = "cargo"
 what = "Rust's Cargo, which a deployment builds the host and `bmo-pocket` with: `curl https://sh.rustup.rs -sSf | sh`."
 
 [[needs]]
+build = true
 program = "cc"
 what = "A C toolchain, whose linker Cargo links the binaries with: the `build-essential` package."
 
 [[needs]]
+build = true
 check = 'test -x "$HOME/.bun/bin/bun" || command -v bun'
 what = "Bun, which a deployment builds the host's console bundle with: `curl -fsSL https://bun.sh/install | bash`."
 
 [[needs]]
+build = true
 program = "git"
 what = "git, which the bundle's build step names its release by: the `git` package."
 
