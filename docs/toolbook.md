@@ -96,8 +96,8 @@
 
 ## Read with no session
 
-- **A tool's manual is read with no session.** A request on `/mcp/toolbook` carrying no bearer token at all is
-  answered by `list` and `describe`, so anyone on the machine reads what a tool takes from a plain shell
+- **A tool's manual is read with no session.** A request on `/mcp/toolbook` carrying no `Authorization` header at
+  all is answered by `list` and `describe`, so anyone on the machine reads what a tool takes from a plain shell
   (`bmo use --tools`, `bmo use <tool> --describe`). The toolbook stands on the loopback address as the whole tools
   face does, and what it answers — descriptions, manuals, argument schemas and the refusals a manual tables —
   carries no secret.
@@ -113,9 +113,10 @@
   with `describe` here, and call it from an agent's session.
 - **`initialize` and `tools/list` are answered with no session too:** the toolbook's four tools, as a session is
   shown them.
-- **Only a request carrying no token is read this way.** One carrying a token that names no session is refused 401
-  `unauthorized`, as on every path of the tools face, and every namespace's path and `/use` take a session's token
-  on every request.
+- **Only a request carrying no `Authorization` header is read this way.** One carrying any header that names no
+  session — a token naming none, another scheme than `Bearer`, a blank token, or bytes that do not read — is
+  refused 401 `unauthorized`, as on every path of the tools face, and every namespace's path and `/use` take a
+  session's token on every request.
 
 ## How a proxied call is dispatched
 

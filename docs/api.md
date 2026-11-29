@@ -99,9 +99,10 @@ CLI」, 「An app on the delegation chain」). How the host behaves behind these
 - **Every request carries `Authorization: Bearer <token>`,** a tool session's token. A request without one, or with
   one naming no session, is answered 401 `unauthorized`; a namespace no placed manifest declares, or one the
   session's `namespaces` does not name, 404 `not-found`. Each in the common error shape.
-- **But for the toolbook read with no session:** a request on `/mcp/toolbook` carrying no token at all is served,
-  its `list` and `describe` answered from the whole catalogue the host serves, no personal tool among it, and its
-  `call` and `act` refused as a tool answer marked failed (`docs/toolbook.md`, 「Read with no session」).
+- **But for the toolbook read with no session:** a request on `/mcp/toolbook` carrying no `Authorization` header
+  at all is served, its `list` and `describe` answered from the whole catalogue the host serves, no personal tool
+  among it, and its `call` and `act` refused as a tool answer marked failed (`docs/toolbook.md`, 「Read with no
+  session」). Any `Authorization` header there that names no session is answered 401 as above.
 - **What a namespace serves:** `tools/list` lists the entries the session holds in it that its `shown` names, each
   with its name, title, description, input schema, output schema where it declares one, and its annotations
   (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`); `tools/call` calls any entry the session

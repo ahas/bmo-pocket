@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bmo_pocket_client::transport::{Reply, request};
-use http::{Method, Request, StatusCode};
+use http::{HeaderValue, Method, Request, StatusCode};
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::server::conn::http1;
@@ -279,6 +279,20 @@ async fn rpc_on(
   method: &str,
   params: Value,
 ) -> (StatusCode, Value) {
+  let authorization = token.map(|token| HeaderValue::from_str(&format!("Bearer {token}")).unwrap());
+
+  rpc_authorised(revision, host, authorization, namespace, method, params).await
+}
+
+// The same request carrying `authorization` as its `Authorization` header, whatever it reads as, where one is given.
+async fn rpc_authorised(
+  revision: &str,
+  host: &Running,
+  authorization: Option<HeaderValue>,
+  namespace: &str,
+  method: &str,
+  params: Value,
+) -> (StatusCode, Value) {
   let stream = TcpStream::connect(("127.0.0.1", host.port)).await.unwrap();
   let (mut link, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
 
@@ -303,8 +317,8 @@ async fn rpc_on(
     asked = asked.header("mcp-name", name);
   }
 
-  if let Some(token) = token {
-    asked = asked.header("authorization", format!("Bearer {token}"));
+  if let Some(authorization) = authorization {
+    asked = asked.header("authorization", authorization);
   }
 
   let response = link
@@ -1281,19 +1295,30 @@ async fn with_no_session_the_toolbook_lists_and_describes_the_whole_catalogue_an
     );
   }
 
-  // A token that names no session is no request with none.
-  assert_eq!(
-    rpc(
+  // Only a request with no Authorization header is one with no session: any header naming no session is turned
+  // away, a token naming none, another scheme, a blank bearer and bytes that do not read alike.
+  for authorization in [
+    &b"Bearer nope"[..],
+    b"Basic dXNlcjpwYXNz",
+    b"Bearer ",
+    b"Bearer    ",
+    b"garbage",
+    b"Bearer \xff\xfe",
+  ] {
+    let header = HeaderValue::from_bytes(authorization).unwrap();
+    let (status, answer) = rpc_authorised(
+      "2025-06-18",
       &host,
-      Some("nope"),
+      Some(header),
       "toolbook",
       "tools/call",
-      json!({ "name": "list", "arguments": {} })
+      json!({ "name": "list", "arguments": {} }),
     )
-    .await
-    .0,
-    StatusCode::UNAUTHORIZED
-  );
+    .await;
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{}: {answer}", String::from_utf8_lossy(authorization));
+    assert_eq!(answer["code"], "unauthorized");
+  }
 }
 
 // A placed tool's folder (docs/mcp-host.md, 「Placed tools」): written beside where it is placed, then put in

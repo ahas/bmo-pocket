@@ -51,22 +51,27 @@ fn bearer(request: &Request) -> Option<&str> {
 // Every namespace stands behind this: the token names a record, and the record goes on with the
 // request for the handler to serve by, with what its servers are marked reached by.
 async fn authorise(State(records): State<Arc<Records>>, request: Request, next: Next) -> Response {
-  if bearer(&request).is_none() {
+  if !request.headers().contains_key(header::AUTHORIZATION) {
     return HostError::NoToken.into_response();
   }
 
   authorise_where_named(State(records), request, next).await
 }
 
-// The toolbook stands behind this: a request carrying no token goes on with no session, read from the whole
-// catalogue (docs/toolbook.md, 「Read with no session」); one carrying a token is authorised as a namespace's is.
+// The toolbook stands behind this: a request carrying no `Authorization` header at all goes on with no session,
+// read from the whole catalogue (docs/toolbook.md, 「Read with no session」); one carrying any is authorised as a
+// namespace's is, so a header of another scheme, a blank token or one that does not read is refused.
 async fn authorise_where_named(
   State(records): State<Arc<Records>>,
   mut request: Request,
   next: Next,
 ) -> Response {
-  let Some(token) = bearer(&request) else {
+  if !request.headers().contains_key(header::AUTHORIZATION) {
     return next.run(request).await;
+  }
+
+  let Some(token) = bearer(&request) else {
+    return HostError::NoToken.into_response();
   };
   let Some((id, session)) = records.get(token) else {
     return HostError::UnknownToken.into_response();
