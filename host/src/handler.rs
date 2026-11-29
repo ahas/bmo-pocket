@@ -307,12 +307,16 @@ pub fn unknown(name: &str) -> String {
 // The session the request was authorised as, which the authorisation in front of every namespace put on
 // the request before it reached here.
 pub(crate) fn session(context: &RequestContext<RoleServer>) -> Result<Arc<Session>, ErrorData> {
+  session_if_named(context).ok_or_else(|| ErrorData::internal_error("the request carries no session", None))
+}
+
+// The session the request was authorised as, where it carried a token: a toolbook request carrying none has none.
+pub(crate) fn session_if_named(context: &RequestContext<RoleServer>) -> Option<Arc<Session>> {
   context
     .extensions
     .get::<http::request::Parts>()
     .and_then(|parts| parts.extensions.get::<Arc<Session>>())
     .cloned()
-    .ok_or_else(|| ErrorData::internal_error("the request carries no session", None))
 }
 
 // The server of this namespace, or the toolbook, marked reached under the request's record once its `initialize`
@@ -458,6 +462,13 @@ impl Host {
 
     every.sort_by_key(|entry| (entry.namespace().to_owned(), entry.name().to_owned()));
     every
+  }
+
+  /// The deployment's shared catalogue, as a request with no session reads it (docs/toolbook.md, 「Read with no
+  /// session」): every placed entry of every namespace, each whole and none withheld, none for the system alone and
+  /// no account's personal tool among them.
+  pub fn shared(&self) -> Vec<Entry> {
+    self.every().into_iter().filter(|entry| !entry.system()).collect()
   }
 
   /// Every tool the session holds, in every namespace, by namespace and name: each whole where the session

@@ -94,6 +94,29 @@
   or of the session: the toolbook answers from the catalogue as the host last read it (`docs/mcp-host.md`,
   「Placed tools」).
 
+## Read with no session
+
+- **A tool's manual is read with no session.** A request on `/mcp/toolbook` carrying no bearer token at all is
+  answered by `list` and `describe`, so anyone on the machine reads what a tool takes from a plain shell
+  (`bmo use --tools`, `bmo use <tool> --describe`). The toolbook stands on the loopback address as the whole tools
+  face does, and what it answers — descriptions, manuals, argument schemas and the refusals a manual tables —
+  carries no secret.
+- **They answer from the whole catalogue the host serves:** every entry of every namespace the deployment's placed
+  tools declare, each whole, filtered by no record's namespaces, capabilities, `entries` or `shown`. No app is
+  withheld, since no record is named whose organisation would withhold one. An entry for the system alone and
+  every account's personal tool are left out: a personal tool stands only in the toolbook of a session its owner
+  holds.
+- **Each such answer is marked as read with no session:** its text opens with a line saying so, and its structured
+  content carries `sessionless: true` beside `list`'s `items` and beside the fields of the tool `describe` answers.
+- **`call` and `act` with no session are refused** before anything runs, as a tool answer marked failed: a tool is
+  called from an agent's session, under that session's token, so the refusal names the next step — read the tool
+  with `describe` here, and call it from an agent's session.
+- **`initialize` and `tools/list` are answered with no session too:** the toolbook's four tools, as a session is
+  shown them.
+- **Only a request carrying no token is read this way.** One carrying a token that names no session is refused 401
+  `unauthorized`, as on every path of the tools face, and every namespace's path and `/use` take a session's token
+  on every request.
+
 ## How a proxied call is dispatched
 
 - **One path for both ways in.** A direct call and a toolbook call reach the tool through the same dispatch in the
@@ -113,8 +136,9 @@
 - **A full name the session is not shown** — no tool of that name, a namespace its record does not name or holds
   nothing of, a tool its record does not open — is refused as unknown by the same words a direct call is.
 - **`call` handed a tool that acts** is refused with `act` named, before anything runs.
-- **`list` and `describe` show only what `call` and `act` would accept.** Each is built from the same session
-  filter, so no listed tool is refused as unknown and no unlisted tool is callable.
+- **Under a session, `list` and `describe` show only what `call` and `act` would accept.** Each is built from
+  the same session filter, so no listed tool is refused as unknown and no unlisted tool is callable. A request
+  with no session reads the whole catalogue instead and calls nothing (「Read with no session」).
 - **A tool of an app the record withholds** (`docs/mcp-host.md`, 「Apps」) is left out of `list`, and `describe`,
   `call` and `act` refuse it saying it is turned off by the organisation's settings, read from the record's
   withheld-apps file at that request.

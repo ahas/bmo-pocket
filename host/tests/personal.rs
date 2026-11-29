@@ -85,8 +85,13 @@ impl Scratch {
   }
 
   fn host(&self) -> Arc<Host> {
+    self.host_over(None)
+  }
+
+  // The host reading `tools` for its platform tools beside the owners' registry.
+  fn host_over(&self, tools: Option<PathBuf>) -> Arc<Host> {
     let relay = vec![env!("CARGO_BIN_EXE_bmo-pocket").to_owned(), "relay".to_owned()];
-    let placed = Placed::new(None, self.sockets.path().to_owned())
+    let placed = Placed::new(tools, self.sockets.path().to_owned())
       .registered(self.registry())
       .relayed_by(relay);
 
@@ -180,6 +185,31 @@ fn each_owner_holds_its_own_personal_tools_and_no_other_owners() {
   // Booked, and left out of the issuer's view of the catalogue.
   assert!(!found.resident());
   assert!(host.every().iter().all(|entry| entry.tool.owner.is_none()));
+}
+
+// "every account's personal tool is left out" of what is read with no session (docs/toolbook.md, 「Read with no
+// session」): the shared catalogue holds the platform's tools alone, while their owner's session holds its own.
+#[test]
+fn the_shared_catalogue_read_with_no_session_holds_no_accounts_personal_tool() {
+  let scratch = Scratch::new();
+  let tools = scratch.platform("plainly", "plain");
+
+  scratch.personal(
+    "a1",
+    Some("a1"),
+    "weekly",
+    "v1",
+    &personal_manifest("weekly", "my", "weekly_summary", ""),
+  );
+
+  let host = scratch.host_over(Some(tools));
+  let shared: Vec<String> = host.shared().iter().map(|entry| entry.full_name()).collect();
+
+  assert_eq!(shared, ["plain/plain"]);
+  assert_eq!(
+    personal_held(&host, &session(Some("a1"), Value::Null)),
+    [("my/weekly_summary".to_owned(), "a1".to_owned())]
+  );
 }
 
 // "a platform tool in the namespace `my` and a personal tool outside its rules are left out"

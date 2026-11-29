@@ -667,7 +667,8 @@ issues it and keeps it standing, and the process reads its token from the file t
   the booked ones, a manual's text after the description where the manifest names one, calls a read-only one with
   `call` and refuses with `act` named one that acts, refuses arguments that do not fit the tool's schema with the
   schema, refuses a tool the session does not hold by the words a direct call is refused with, and answers a
-  booked tool called by its own name.
+  booked tool called by its own name. With no token, it lists and describes the whole shared catalogue, marked as
+  read with no session and no personal tool among it, and refuses `call` and `act` naming the next step.
 - **Grants:** a call of an entry declaring a grant runs where the record's grants hold it and is refused naming it
   where they do not, on the tools face, the call-back socket and the control socket alike; an entry declaring none
   runs; a claim whose claimant's grant the record lacks is not granted and says why.

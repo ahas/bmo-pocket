@@ -50,9 +50,23 @@ fn bearer(request: &Request) -> Option<&str> {
 
 // Every namespace stands behind this: the token names a record, and the record goes on with the
 // request for the handler to serve by, with what its servers are marked reached by.
-async fn authorise(State(records): State<Arc<Records>>, mut request: Request, next: Next) -> Response {
-  let Some(token) = bearer(&request) else {
+async fn authorise(State(records): State<Arc<Records>>, request: Request, next: Next) -> Response {
+  if bearer(&request).is_none() {
     return HostError::NoToken.into_response();
+  }
+
+  authorise_where_named(State(records), request, next).await
+}
+
+// The toolbook stands behind this: a request carrying no token goes on with no session, read from the whole
+// catalogue (docs/toolbook.md, 「Read with no session」); one carrying a token is authorised as a namespace's is.
+async fn authorise_where_named(
+  State(records): State<Arc<Records>>,
+  mut request: Request,
+  next: Next,
+) -> Response {
+  let Some(token) = bearer(&request) else {
+    return next.run(request).await;
   };
   let Some((id, session)) = records.get(token) else {
     return HostError::UnknownToken.into_response();
@@ -119,7 +133,8 @@ pub struct Tools {
 }
 
 /// The namespaces, each at `/mcp/<namespace>`, the toolbook at `/mcp/toolbook`, and the asynchronous calls at
-/// `/use`, served as streamable HTTP with no session kept: every request stands alone and is known by its token.
+/// `/use`, served as streamable HTTP with no session kept: every request stands alone and is known by its token,
+/// but for a toolbook request carrying none, which is read with no session.
 pub fn tools(records: Arc<Records>, host: Arc<Host>, calls: Arc<AsyncCalls>) -> Router {
   let book = host.clone();
   let toolbook = StreamableHttpService::new(
@@ -127,15 +142,18 @@ pub fn tools(records: Arc<Records>, host: Arc<Host>, calls: Arc<AsyncCalls>) -> 
     Arc::new(NeverSessionManager::default()),
     stateless(),
   );
+  let read_where_named = Router::new()
+    .route_service(&format!("/mcp/{TOOLBOOK}"), toolbook)
+    .layer(middleware::from_fn_with_state(records.clone(), authorise_where_named));
 
   Router::new()
-    .route_service(&format!("/mcp/{TOOLBOOK}"), toolbook)
     .route("/mcp/{namespace}", any(namespace))
     .route("/use", post(start_call).get(list_calls))
     .route("/use/{id}", get(one_call))
     .with_state(Tools { host, calls })
     .fallback(unknown_namespace)
     .layer(middleware::from_fn_with_state(records, authorise))
+    .merge(read_where_named)
 }
 
 // A session's call asked to be run by the host: its id and state answered once it is under way.

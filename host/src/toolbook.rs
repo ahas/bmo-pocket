@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 pub use bmo_pocket_client::Booked;
-use bmo_tool::{Answer, Session};
+use bmo_tool::{Answer, Content, Session};
 use rmcp::model::{
   CallToolRequestParams, CallToolResponse, Implementation, InitializeRequestParams, InitializeResult,
   ListToolsResult, PaginatedRequestParams, ServerCapabilities,
@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::handler::{
-  Entry, Host, answered, initialized, private, reached, read, session, unknown, unless_cancelled,
+  Entry, Host, answered, initialized, private, reached, read, session_if_named, unknown, unless_cancelled,
 };
 
 /// The path segment the toolbook is served at, and the server name the CLI calls its tools under.
@@ -162,6 +162,31 @@ pub fn named(held: Vec<Entry>, full: &str) -> Result<Entry, String> {
   found.ok_or_else(|| unknown(full))
 }
 
+/// The line a `list` or a `describe` read with no session opens with (docs/toolbook.md, 「Read with no session」).
+pub const SESSIONLESS: &str =
+  "Read with no session: the whole catalogue the host serves. A tool is called from an agent's session.";
+
+/// The words `call` and `act` with no session are refused with, naming the next step.
+pub fn called_without_session(full: &str) -> String {
+  format!(
+    "{full} was not called: a tool is called from an agent's session, under its tool session's token, and this \
+     request carries none. Read it here with describe, then call it from an agent's session."
+  )
+}
+
+// An answer read with no session: its text opened with the line saying so, its object marked `sessionless`.
+fn sessionless(mut answer: Answer) -> Answer {
+  if let Some(Content::Text { text }) = answer.content.first_mut() {
+    *text = format!("{SESSIONLESS}\n{text}");
+  }
+
+  if let Some(Value::Object(fields)) = answer.structured.as_mut() {
+    fields.insert("sessionless".to_owned(), Value::Bool(true));
+  }
+
+  answer
+}
+
 // The input a toolbook tool was handed, or the protocol's refusal of what does not fit it.
 fn input<T: serde::de::DeserializeOwned>(tool: &str, arguments: Value) -> Result<T, ErrorData> {
   let arguments = if arguments.is_null() { json!({}) } else { arguments };
@@ -170,13 +195,15 @@ fn input<T: serde::de::DeserializeOwned>(tool: &str, arguments: Value) -> Result
 }
 
 impl Toolbook {
-  async fn list(&self, session: &Session, asked: ListInput) -> Result<CallToolResponse, ErrorData> {
-    let held = self.host.reached(session);
+  // The list: of the tools the session holds, or with no session of the whole shared catalogue.
+  async fn list(&self, session: Option<&Session>, asked: ListInput) -> Result<CallToolResponse, ErrorData> {
+    let held = session.map_or_else(|| self.host.shared(), |session| self.host.reached(session));
     let booked = listed(&held, asked.query.as_deref());
     let mut answer = if booked.is_empty() {
-      Answer::text(match asked.query {
-        Some(query) => format!("No toolbook tool matches '{query}'."),
-        None => "No tool is reached through the toolbook in this session.".to_owned(),
+      Answer::text(match (asked.query, session) {
+        (Some(query), _) => format!("No toolbook tool matches '{query}'."),
+        (None, Some(_)) => "No tool is reached through the toolbook in this session.".to_owned(),
+        (None, None) => "The host serves no tool.".to_owned(),
       })
     } else {
       let lines: Vec<String> = booked.iter().map(line).collect();
@@ -185,17 +212,24 @@ impl Toolbook {
     };
 
     answer.structured = Some(json!({ "items": booked }));
-    answered(&answer)
+    answered(&if session.is_some() { answer } else { sessionless(answer) })
   }
 
-  async fn describe(&self, session: &Session, asked: DescribeInput) -> Result<CallToolResponse, ErrorData> {
-    match named(self.host.held(session), &asked.tool) {
+  // One tool described: of those the session holds, or with no session of the whole shared catalogue.
+  async fn describe(
+    &self,
+    session: Option<&Session>,
+    asked: DescribeInput,
+  ) -> Result<CallToolResponse, ErrorData> {
+    let held = session.map_or_else(|| self.host.shared(), |session| self.host.held(session));
+
+    match named(held, &asked.tool) {
       Ok(entry) if entry.withheld() => answered(&Answer::failure(entry.turned_off())),
       Ok(entry) => {
         let mut answer = Answer::text(described(&entry));
 
         answer.structured = Some(serde_json::to_value(entry.member()).unwrap_or(Value::Null));
-        answered(&answer)
+        answered(&if session.is_some() { answer } else { sessionless(answer) })
       }
       Err(why) => answered(&Answer::failure(why)),
     }
@@ -209,7 +243,9 @@ impl Toolbook {
     proxy: &str,
     asked: CallInput,
   ) -> Result<CallToolResponse, ErrorData> {
-    let session = session(context)?;
+    let Some(session) = session_if_named(context) else {
+      return answered(&Answer::failure(called_without_session(&asked.tool)));
+    };
     let entry = match named(self.host.held(&session), &asked.tool) {
       Ok(entry) => entry,
       Err(why) => return answered(&Answer::failure(why)),
@@ -250,8 +286,6 @@ impl ServerHandler for Toolbook {
     _: Option<PaginatedRequestParams>,
     context: RequestContext<RoleServer>,
   ) -> Result<ListToolsResult, ErrorData> {
-    session(&context)?;
-
     let listed = read(private(json!({ "tools": tools() })))?;
 
     reached(&context, TOOLBOOK);
@@ -263,12 +297,12 @@ impl ServerHandler for Toolbook {
     request: CallToolRequestParams,
     context: RequestContext<RoleServer>,
   ) -> Result<CallToolResponse, ErrorData> {
-    let session = session(&context)?;
+    let session = session_if_named(&context);
     let arguments = request.arguments.map_or(Value::Null, Value::Object);
 
     match request.name.as_ref() {
-      "list" => self.list(&session, input("list", arguments)?).await,
-      "describe" => self.describe(&session, input("describe", arguments)?).await,
+      "list" => self.list(session.as_deref(), input("list", arguments)?).await,
+      "describe" => self.describe(session.as_deref(), input("describe", arguments)?).await,
       proxy @ ("call" | "act") => self.forward(&context, proxy, input(proxy, arguments)?).await,
       other => Err(ErrorData::invalid_params(unknown(other), None)),
     }

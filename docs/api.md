@@ -99,6 +99,9 @@ CLI」, 「An app on the delegation chain」). How the host behaves behind these
 - **Every request carries `Authorization: Bearer <token>`,** a tool session's token. A request without one, or with
   one naming no session, is answered 401 `unauthorized`; a namespace no placed manifest declares, or one the
   session's `namespaces` does not name, 404 `not-found`. Each in the common error shape.
+- **But for the toolbook read with no session:** a request on `/mcp/toolbook` carrying no token at all is served,
+  its `list` and `describe` answered from the whole catalogue the host serves, no personal tool among it, and its
+  `call` and `act` refused as a tool answer marked failed (`docs/toolbook.md`, 「Read with no session」).
 - **What a namespace serves:** `tools/list` lists the entries the session holds in it that its `shown` names, each
   with its name, title, description, input schema, output schema where it declares one, and its annotations
   (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`); `tools/call` calls any entry the session
@@ -110,7 +113,8 @@ CLI」, 「An app on the delegation chain」). How the host behaves behind these
   of the server `toolbook` as the inner call by these two arguments.
 - **`list` and `describe` answer structured content beside their text:** `list` `{items}`, each item
   `{tool, reachedBy, summary}`, and `describe` the tool in the shape `GET /namespaces/{namespace}/tools/{toolName}`
-  answers it (「Tools」), for the token's session. A program reads these objects, never the text.
+  answers it (「Tools」), for the token's session. Read with no session, each object adds `sessionless: true`.
+  A program reads these objects, never the text.
 - **A refusal a model reads is a tool result:** a call the session may not make, arguments that do not fit, a grant
   the session does not hold and a tool that failed are each answered as a tool result with `isError` true and an
   English text, since the protocol's caller is a model.

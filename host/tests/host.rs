@@ -1197,6 +1197,105 @@ async fn the_toolbook_lists_describes_and_calls_what_the_namespaces_do_not_list(
   );
 }
 
+// "A tool's manual is read with no session" (docs/toolbook.md, 「Read with no session」): a toolbook request
+// carrying no token lists and describes the whole shared catalogue, marked so, and is refused every call, naming the
+// next step; a token naming no session is still turned away.
+#[tokio::test]
+async fn with_no_session_the_toolbook_lists_and_describes_the_whole_catalogue_and_calls_nothing() {
+  let scratch = Scratch::new();
+
+  place_readers(&scratch);
+  place_filer(&scratch);
+  place(
+    &scratch.tools(),
+    "echo",
+    &[
+      ("tool.toml", ECHO_MANIFEST),
+      ("echo.json", ECHO_SCHEMA),
+      ("note.json", NOTE_SCHEMA),
+      ("echo.py", ECHO_SCRIPT),
+    ],
+  );
+
+  let host = scratch.start();
+  let unnamed = |tool: &'static str, arguments: Value| {
+    rpc(&host, None, "toolbook", "tools/call", json!({ "name": tool, "arguments": arguments }))
+  };
+  let read_with_no_session = mcp_host::toolbook::SESSIONLESS;
+
+  // The toolbook's own four tools, as a session is shown them.
+  let (status, shown) = rpc(&host, None, "toolbook", "tools/list", json!({})).await;
+
+  assert_eq!(status, StatusCode::OK, "{shown}");
+  assert_eq!(shown["result"]["tools"].as_array().unwrap().len(), 4, "{shown}");
+
+  // Every entry of every namespace, whichever capability it names, and none for the system alone.
+  let (status, listing) = unnamed("list", json!({})).await;
+  let book = text(&listing);
+  let items = &listing["result"]["structuredContent"]["items"];
+  let tools: Vec<&str> =
+    items.as_array().unwrap().iter().map(|item| item["tool"].as_str().unwrap()).collect();
+
+  assert_eq!(status, StatusCode::OK, "{listing}");
+  assert!(book.starts_with(&format!("{read_with_no_session}\n")), "{book}");
+  assert_eq!(listing["result"]["structuredContent"]["sessionless"], true);
+
+  for tool in [
+    "desk/desk_owed",
+    "garden/plant_list",
+    "garden/echo_hidden",
+    "notes/note_add",
+    "notes/echo_note",
+  ] {
+    assert!(tools.contains(&tool), "{tool}: {tools:?}");
+  }
+
+  assert!(!tools.contains(&"garden/echo_quiet"), "{tools:?}");
+
+  // A manual read whole, the tool in its one shape.
+  let (_, planted) = unnamed("describe", json!({ "tool": "garden/plant_list" })).await;
+  let shaped = &planted["result"]["structuredContent"];
+
+  assert!(
+    text(&planted).starts_with(&format!("{read_with_no_session}\ngarden/plant_list — ")),
+    "{planted}"
+  );
+  assert_eq!(shaped["manual"], PLANT_LIST_MANUAL);
+  assert_eq!(shaped["reachedBy"], "call");
+  assert_eq!(shaped["sessionless"], true);
+  assert_eq!(
+    text(&unnamed("describe", json!({ "tool": "garden/echo_quiet" })).await.1),
+    "ERROR: Tool garden/echo_quiet not found"
+  );
+
+  // Neither proxy calls anything, and each says where a call is made from.
+  for proxy in ["call", "act"] {
+    let (_, refused) = unnamed(proxy, json!({ "tool": "garden/plant_get", "arguments": {} })).await;
+    let said = text(&refused);
+
+    assert_eq!(refused["result"]["isError"], true, "{refused}");
+    assert!(said.contains("a tool is called from an agent's session"), "{said}");
+    assert!(
+      said.contains("Read it here with describe, then call it from an agent's session."),
+      "{said}"
+    );
+  }
+
+  // A token that names no session is no request with none.
+  assert_eq!(
+    rpc(
+      &host,
+      Some("nope"),
+      "toolbook",
+      "tools/call",
+      json!({ "name": "list", "arguments": {} })
+    )
+    .await
+    .0,
+    StatusCode::UNAUTHORIZED
+  );
+}
+
 // A placed tool's folder (docs/mcp-host.md, 「Placed tools」): written beside where it is placed, then put in
 // place in one rename, as the deployment places one.
 fn place(tools: &Path, folder: &str, files: &[(&str, &str)]) {
