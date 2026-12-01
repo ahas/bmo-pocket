@@ -4,7 +4,7 @@
 //! queues it: kept as pending in the call's end, asked again with a growing wait, and asked again by the host
 //! started next where a stop came first.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::hash::{BuildHasher as _, RandomState};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -143,15 +143,25 @@ impl Wake {
   }
 }
 
+/// What cancels one running call: the cancel handed to its run.
+type Canceller = tokio::sync::oneshot::Sender<Cancel>;
+
+/// A cancel as its run receives it: why, in the sentence its summary keeps, and who to tell once its end is kept.
+struct Cancel {
+  why: String,
+  told: tokio::sync::oneshot::Sender<()>,
+}
+
 fn owed() -> bool {
   true
 }
 
-/// The calls the host keeps for its sessions: the data root they stand under, the ids running now, and how an owed
+/// The calls the host keeps for its sessions: the data root they stand under, the ids running now with the way each
+/// is cancelled, and how an owed
 /// wake is tried.
 pub struct AsyncCalls {
   data_root: PathBuf,
-  running: Mutex<HashSet<String>>,
+  running: Mutex<HashMap<String, Option<Canceller>>>,
   tries: WakeTries,
 }
 
@@ -160,7 +170,7 @@ impl AsyncCalls {
   pub fn new(data_root: PathBuf, tries: WakeTries) -> Self {
     Self {
       data_root,
-      running: Mutex::new(HashSet::new()),
+      running: Mutex::new(HashMap::new()),
       tries,
     }
   }
@@ -241,7 +251,13 @@ impl AsyncCalls {
     let place = self.place(&id);
 
     keep(&place.join(REQUEST), &request)?;
-    self.running.lock().expect("the running calls are held").insert(id.clone());
+    let (canceller, cancelled) = tokio::sync::oneshot::channel::<Cancel>();
+
+    self
+      .running
+      .lock()
+      .expect("the running calls are held")
+      .insert(id.clone(), Some(canceller));
 
     let calls = Arc::clone(self);
     let arguments = Value::Object(asked.arguments);
@@ -251,7 +267,12 @@ impl AsyncCalls {
 
     tokio::spawn(async move {
       let started = Instant::now();
-      let run = host.attempt(&found, &session, arguments).await;
+      // A cancel ends the attempt where it stands: dropping it ends the call's process group, as a caller's going
+      // does. A canceller let go of without a cancel leaves the attempt to answer.
+      let (run, told) = tokio::select! {
+        run = host.attempt(&found, &session, arguments) => (run, None),
+        Ok(cancel) = cancelled => (Err(Refusal::Cancelled(cancel.why)), Some(cancel.told)),
+      };
       let (answer, state, summary) = match run {
         Ok(result) => {
           let summary = answered_summary(&request.tool, &result);
@@ -292,10 +313,44 @@ impl AsyncCalls {
       }
 
       calls.running.lock().expect("the running calls are held").remove(&under);
+
+      if let Some(told) = told {
+        let _ = told.send(());
+      }
+
       calls.deliver(host, request, end, Some(finishing)).await;
     });
 
     Ok(json!({ "id": id, "state": "running", "record": place.display().to_string() }))
+  }
+
+  /// One call cancelled by the issuer, as `POST /uses/{id}/cancel` asks: a call still running ended where it stands
+  /// and kept `cancelled`, its summary saying so with `reason` where one is given, its wake owed as any end's is; a
+  /// call that already ended left as it stands. Answers the call as `one` does once its end is kept, or none where
+  /// the host keeps no call of that id.
+  pub async fn cancel(&self, id: &str, reason: Option<&str>) -> Option<Value> {
+    let request: Kept = read(&self.place(id).join(REQUEST)).filter(|_| readable(id))?;
+    let canceller = self
+      .running
+      .lock()
+      .expect("the running calls are held")
+      .get_mut(id)
+      .and_then(Option::take);
+
+    if let Some(canceller) = canceller {
+      let why = match reason.map(str::trim).filter(|reason| !reason.is_empty()) {
+        Some(reason) => format!("{} was cancelled by the issuer: {reason}", request.tool),
+        None => format!("{} was cancelled by the issuer", request.tool),
+      };
+      let (told, kept) = tokio::sync::oneshot::channel();
+
+      if canceller.send(Cancel { why, told }).is_ok() {
+        // The end is kept before the call leaves the running ones; a call that answered meanwhile ends as it did.
+        let _ = kept.await;
+      }
+    }
+
+    self.one(id)
   }
 
   /// Every call kept, oldest first, each as `one` answers it.
@@ -323,7 +378,9 @@ impl AsyncCalls {
     let end: Option<End> = read(&place.join(END));
     let state = match &end {
       Some(end) => end.state.clone(),
-      None if self.running.lock().expect("the running calls are held").contains(id) => "running".to_owned(),
+      None if self.running.lock().expect("the running calls are held").contains_key(id) => {
+        "running".to_owned()
+      }
       None => "lost".to_owned(),
     };
     let mut answer = serde_json::to_value(&request).ok()?;

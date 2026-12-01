@@ -2796,6 +2796,72 @@ async fn a_wake_goes_under_the_hosts_key_and_once_more_under_the_token_where_the
   }
 }
 
+// "`POST /uses/{id}/cancel` is the issuer's cancel of one call still running" (docs/api.md, 「Asynchronous calls」):
+// a waiting call is ended where it stands, kept `cancelled` with the reason, and its agent woken with it; a cancel of
+// a call that ended leaves it as it stands, and an id the host keeps no call of is not found.
+#[tokio::test]
+async fn the_issuer_cancels_a_running_call_and_its_wake_says_so() {
+  let scratch = Scratch::new();
+  let receiver = Receiver::closed().await;
+
+  receiver.publish(&scratch);
+  receiver.open();
+
+  let (host, token) = waiting_host(&scratch).await;
+  let id = wait_call(&scratch, &host, &token, "held", false).await;
+  let started = scratch.data.path().join("held.started");
+
+  until("the held call's start", || {
+    let started = started.clone();
+
+    async move { fs::read_to_string(&started).is_ok_and(|pid| !pid.is_empty()) }
+  })
+  .await;
+
+  let pid = fs::read_to_string(&started).unwrap();
+  let path = format!("/uses/{id}/cancel");
+  let asked = json!({ "reason": "let go from the console" });
+  let refused = control(&host, Method::POST, &path, Some(&token), Some(&asked)).await;
+
+  assert_eq!(refused.status, StatusCode::FORBIDDEN, "a session's token cancels nothing");
+
+  let cancelled = control(&host, Method::POST, &path, Some(&host.issuer), Some(&asked)).await;
+  let call = cancelled.json().unwrap();
+
+  assert_eq!(cancelled.status, StatusCode::OK, "{call}");
+  assert_eq!(call["state"], "cancelled", "{call}");
+  assert_eq!(
+    call["summary"], "garden/wait was cancelled by the issuer: let go from the console",
+    "{call}"
+  );
+
+  until("the held call's process to end", || {
+    let pid = pid.clone();
+
+    async move { !alive(&pid) }
+  })
+  .await;
+
+  until("the cancel's wake", || {
+    let fact = fact_for(&receiver, &id);
+
+    async move { fact.is_some() }
+  })
+  .await;
+
+  assert_eq!(fact_for(&receiver, &id).unwrap()["said"]["fact"]["state"], "cancelled");
+
+  let again = control(&host, Method::POST, &path, Some(&host.issuer), None).await;
+
+  assert_eq!(again.status, StatusCode::OK);
+  assert_eq!(again.json().unwrap()["summary"], call["summary"], "an ended call is left as it stands");
+
+  let unknown =
+    control(&host, Method::POST, "/uses/garden-wait-none/cancel", Some(&host.issuer), None).await;
+
+  assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+}
+
 // "At its start the host settles every record it keeps" (docs/api.md, 「Asynchronous calls」): a host killed with one
 // call's wake owed and another call running leaves both told by the host started after it, the second ended `lost`.
 #[tokio::test]

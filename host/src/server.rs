@@ -19,10 +19,10 @@ use axum::routing::{any, delete, get, post};
 use axum::{Json, Router};
 use bmo_console_face::ConsoleFace;
 use bmo_pocket_client::{
-  CallInHand, Claim, ClaimRequest, Event, EventPage, EventQuery, Health, NameQuery, Namespace,
-  NamespacePage, Schedule, SchedulePage, ScreenCallRequest, ScreenPage, Server, ServerPage, SessionPage,
-  SessionQuery, StandingSession, TimeQuery, Tool, ToolCall, ToolCallRequest, ToolPage, ToolResult,
-  ToolSession, UseQuery,
+  CallInHand, CancelRequest, Claim, ClaimRequest, Event, EventPage, EventQuery, Health, NameQuery,
+  Namespace, NamespacePage, Schedule, SchedulePage, ScreenCallRequest, ScreenPage, Server, ServerPage,
+  SessionPage, SessionQuery, StandingSession, TimeQuery, Tool, ToolCall, ToolCallRequest, ToolPage,
+  ToolResult, ToolSession, UseQuery,
 };
 use bmo_tool::manifest::PERSONAL_NAMESPACE;
 use bmo_tool::{Session, SessionRequest};
@@ -248,6 +248,26 @@ async fn use_page(
     .collect();
 
   Ok(Json(async_calls::page(calls)))
+}
+
+// One call still running cancelled by the issuer (docs/api.md, 「Asynchronous calls」): ended where it stands and kept
+// `cancelled`, its wake owed as any end's is; a call that already ended answered as it stands.
+async fn cancel_use(
+  State(control): State<Control>,
+  Extension(caller): Extension<Caller>,
+  Path(id): Path<String>,
+  body: Bytes,
+) -> Result<Json<Value>, HostError> {
+  caller.issuer()?;
+
+  let asked: CancelRequest = if body.is_empty() {
+    CancelRequest::default()
+  } else {
+    serde_json::from_slice(&body).map_err(|why| HostError::MalformedRequest(why.to_string()))?
+  };
+  let call = control.calls.cancel(&id, asked.reason.as_deref()).await;
+
+  call.map(Json).ok_or(HostError::UnknownCall(id))
 }
 
 /// Who a control request was made by, as its token says: the issuer, a unit calling under its key, or a tool
@@ -1089,6 +1109,7 @@ pub fn control(
     .route("/servers", get(server_page))
     .route("/schedules", get(schedule_page))
     .route("/uses", get(use_page))
+    .route("/uses/{id}/cancel", post(cancel_use))
     .fallback(unknown_route)
     .method_not_allowed_fallback(method_not_allowed)
     .layer(middleware::from_fn_with_state(gate, authorise_control))
@@ -1235,6 +1256,7 @@ pub fn console(
     .route("/tool-sessions", get(tool_session_page))
     .route("/servers", get(server_page))
     .route("/uses", get(use_page))
+    .route("/uses/{id}/cancel", post(cancel_use))
     .route("/accounts/{account}/removal", get(account_removal))
     .route("/accounts/{account}", axum::routing::delete(remove_account))
     .route("/org-units/{unit}/removal", get(unit_removal))

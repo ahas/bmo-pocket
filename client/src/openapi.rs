@@ -13,9 +13,9 @@ use serde_json::{Map, Value, json};
 use crate::error::{ErrorCode, WireError};
 use crate::harness::{ENTRY, MCP_COMMAND, PLUGIN, harness_tools};
 use crate::wire::{
-  Claim, ClaimRequest, Event, EventPage, Health, Namespace, NamespacePage, SchedulePage, ScreenCallRequest,
-  ScreenPage, ServerPage, SessionPage, StandingSession, Tool, ToolCall, ToolCallRequest, ToolPage,
-  ToolSession, UsePage,
+  CancelRequest, Claim, ClaimRequest, Event, EventPage, Health, KeptCall, Namespace, NamespacePage,
+  SchedulePage, ScreenCallRequest, ScreenPage, ServerPage, SessionPage, StandingSession, Tool, ToolCall,
+  ToolCallRequest, ToolPage, ToolSession, UsePage,
 };
 
 /// Where the schemas the routes refer to stand in the document.
@@ -365,6 +365,19 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       request: None,
       answer: (200, Answer::Json(schema::<UsePage>(generator))),
       codes: &[Unauthorized, BadRequest, Forbidden],
+    },
+    Route {
+      method: "post",
+      path: "/uses/{id}/cancel",
+      operation: "cancelKeptCall",
+      tag: "uses",
+      summary: "Cancel one asynchronous call still running: it is ended where it stands and kept cancelled, its \
+        wake owed as any end's is; a call that already ended is answered as it stands.",
+      token: Token::Issuer,
+      parameters: vec![path_parameter("id", "The call's id.")],
+      request: Some(schema::<CancelRequest>(generator)),
+      answer: (200, Answer::Json(schema::<KeptCall>(generator))),
+      codes: &[Unauthorized, BadRequest, Forbidden, NotFound],
     },
     Route {
       method: "get",

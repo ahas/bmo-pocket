@@ -165,6 +165,13 @@ service's delegation chain (「The CLI」, 「An app on the delegation chain」)
   control socket): `state` keeps the calls in that state alone and `agent` the calls whose wake is for that agent,
   so a console shows what an agent has waiting — a watch, a reminder, a call still running — without holding any
   session's token.
+- **`POST /uses/{id}/cancel` is the issuer's cancel of one call still running,** on the control socket and on the
+  console face, so a console lets a watch, a reminder or any other call go without the agent that set it. Its body
+  is `{reason?}`, a short line of why. The call's process group is ended as a call whose caller went is, and the
+  call is kept `cancelled`, its summary saying it was cancelled by the issuer with the reason where one is given;
+  its wake is owed as any end's is, so the agent the call was for hears that it was let go. The answer is the call
+  as `GET /use/{id}` answers it. A call that already ended is answered as it stands and changed in nothing, and an
+  id the host keeps no call of is answered 404 `not-found`.
 - **The records stand under the host's data root,** `use/<id>/`, readable by the host's user alone: `request.json`,
   `answer.json` and `end.json`, the end last with `endedAt`, `state`, `summary` and `wake`.
 
@@ -200,10 +207,10 @@ flowchart TD
 - **The host's own choices in the contract:** the screen's role is `administrator`; no read asks for an owner key,
   since what the host holds is the deployment's, not one owner's; the screen reads no event stream, opens no
   WebSocket, raises no notice, calls no other service and names no share read.
-- **The face reads, and removes what an account or a company deleted for good kept.** It issues, revokes and calls
-  nothing: beside the manifest and the bundle's files, which the crate answers, its routes are the control socket's
-  reads, answered as the control socket answers them to the issuer token, and the platform administrator's removals
-  below, all under the crate's screens' guard.
+- **The face reads, cancels a call still running, and removes what an account or a company deleted for good
+  kept.** It issues, revokes and calls nothing: beside the manifest and the bundle's files, which the crate answers, its routes are the control socket's
+  reads and its cancel of a call, answered as the control socket answers them to the issuer token, and the platform
+  administrator's removals below, all under the crate's screens' guard.
 
 | Read | Answer |
 |---|---|
@@ -212,6 +219,7 @@ flowchart TD
 | `GET /tool-sessions` | as the control socket answers it to the issuer token (「Tool sessions」) |
 | `GET /servers` | as the control socket answers it to the issuer token (「External servers」) |
 | `GET /uses` | as the control socket answers it to the issuer token (「Asynchronous calls kept」) |
+| `POST /uses/{id}/cancel` | as the control socket answers it to the issuer token (「Asynchronous calls kept」): the one change the face makes to a call |
 
 | Removal | Answer |
 |---|---|
@@ -614,6 +622,7 @@ A session the host issues and keeps standing itself, for a process that calls en
 | Route | Token | Request | Answer |
 |---|---|---|---|
 | `GET /uses` | the issuer's | query `state`, one state (`running`, `done`, `refused`, `failed`, `cancelled` or `lost`); `agent`, the agent a call's wake is for | 200 `{items}`, every call the host keeps, oldest first, each as `GET /use/{id}` answers it, narrowed by what the query names; 400 `bad-request`; 403 `forbidden` |
+| `POST /uses/{id}/cancel` | the issuer's | body `{reason?}` | 200 the call as `GET /use/{id}` answers it, `cancelled` where it was running and as it stands where it had ended; 404 `not-found`; 403 `forbidden` |
 
 ### External servers
 

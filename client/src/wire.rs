@@ -428,6 +428,14 @@ pub struct UseQuery {
   pub agent: Option<String>,
 }
 
+/// What `POST /uses/{id}/cancel` is asked: why the call is let go, in a short line, where the issuer says.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CancelRequest {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub reason: Option<String>,
+}
+
 /// One asynchronous call the host keeps, as `GET /use/{id}` answers it: the request as it was asked, its state, and
 /// once it ended, when, its summary and its wake.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
