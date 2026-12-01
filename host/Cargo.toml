@@ -23,6 +23,8 @@ test = false
 [dependencies]
 axum.workspace = true
 base64.workspace = true
+# The roads the host's faces answer on: each TCP port's own socket beside it, beside the control socket it binds itself.
+bmo-app-transport = { workspace = true, features = ["serve"] }
 # The control socket's wire types, which the host answers with and the OpenAPI document is generated from.
 bmo-pocket-client = { path = "../client" }
 # The harness plugin, which `bmo-pocket mcp` serves.

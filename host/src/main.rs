@@ -448,14 +448,17 @@ async fn serve(
 
     async move { host.drain.stopping().await }
   };
-  let sessions = axum::serve(tcp, server::tools(records.clone(), host.clone(), calls.clone()))
-    .with_graceful_shutdown(stop());
+  // Both roads answer this face: the address bound, and the machine's socket beside its port.
+  let sessions =
+    bmo_app_transport::serving(tcp, server::tools(records.clone(), host.clone(), calls.clone()))
+      .with_graceful_shutdown(stop());
   let screens = async {
     match console {
       Some((listener, screen)) => {
         let face = server::console(records.clone(), host.clone(), schedules.clone(), calls.clone(), screen);
 
-        axum::serve(listener, face).with_graceful_shutdown(stop()).await
+        // Both roads answer this face too: the console's address, and its socket beside the port.
+        bmo_app_transport::serving(listener, face).with_graceful_shutdown(stop()).await
       }
       None => Ok(()),
     }
