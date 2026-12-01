@@ -155,8 +155,8 @@ enum ExtensionVerb {
   },
   /// Takes a built-in extension away, its app's two settings with it; a service's removal calls it.
   Withdraw {
-    /// The extension's name, as its manifest gives it.
-    name: String,
+    /// The service's `bmo-extension.toml`, which gives the extension's name.
+    file: PathBuf,
   },
   /// Every built-in extension that stands, as a JSON array.
   List,
@@ -679,10 +679,10 @@ fn main() -> ExitCode {
             serde_json::to_value(built).map_err(|why| format!("the record does not write: {why}"))
           })
         }
-        ExtensionVerb::Withdraw { name } => {
+        ExtensionVerb::Withdraw { file } => mcp_host::builtin::name_of(&file).and_then(|name| {
           mcp_host::builtin::withdraw(&data_root, chain.as_ref(), &name, &mut said)
             .map(|()| serde_json::json!({ "withdrawn": name }))
-        }
+        }),
         ExtensionVerb::List => serde_json::to_value(mcp_host::builtin::list(&data_root))
           .map_err(|why| format!("the records do not write: {why}")),
       };

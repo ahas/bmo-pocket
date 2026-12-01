@@ -107,7 +107,10 @@ fn a_built_in_is_declared_listed_and_withdrawn_with_its_app_settings() {
   assert_eq!(listed.len(), 1);
   assert_eq!(listed[0].contributes.memory_packs, vec!["note.when".to_owned()]);
 
-  builtin::withdraw(dir.path(), Some(&chain), "note", &mut Vec::new()).unwrap();
+  assert_eq!(builtin::name_of(&manifest).unwrap(), "note", "the manifest is what names the extension");
+
+  builtin::withdraw(dir.path(), Some(&chain), &builtin::name_of(&manifest).unwrap(), &mut Vec::new())
+    .unwrap();
 
   assert!(builtin::list(dir.path()).is_empty(), "the record goes with the withdrawal");
   assert_eq!(service.kept()[2..].len(), 2, "both settings are asked of again");

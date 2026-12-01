@@ -130,7 +130,9 @@
   console's screen gate and the tool host's withholding all ask the same setting; a service whose app is already
   declared is asked of again with the platform's defaults, which are the same. Where it names no `publisher`, it
   publishes as `bmo`, the platform's own.
-- **`extension declare`, `extension check`, `extension withdraw` and `extension list` are the words.** `check` reads
+- **`extension declare`, `extension check`, `extension withdraw` and `extension list` are the words,** the first three
+  given the service's `bmo-extension.toml`, which is what names the extension — a withdrawal reads the name there and
+  nothing else, so a manifest whose icon no longer stands beside it does not hold a removal up. `check` reads
   and refuses without writing or declaring, for a repository's own guard; `list` prints every record as a JSON array,
   which is how the store reads them (the agency's `docs/person-nodes.md`, 「Shared apps」). A machine that names no
   account service declares no settings: `declare` refuses saying so, and `withdraw` says the settings were left be and

@@ -121,6 +121,14 @@ pub struct Extension {
   pub contributes: Contributes,
 }
 
+/// Whether a name an icon is drawn by is one a screen can be asked for: 1 to `ICON_NAME_MOST` lower-case
+/// letters, digits and `-`.
+pub(crate) fn icon_name_ok(one: &str) -> bool {
+  !one.is_empty()
+    && one.len() <= ICON_NAME_MOST
+    && one.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
 pub fn publisher_name(name: &str) -> bool {
   name.len() <= PUBLISHER_MOST
     && name.starts_with(|first: char| first.is_ascii_lowercase())
@@ -177,11 +185,7 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     ));
   }
 
-  if let Some(icon) = file.icon_name.as_deref().filter(|icon| {
-    icon.is_empty()
-      || icon.len() > ICON_NAME_MOST
-      || !icon.chars().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == '-')
-  }) {
+  if let Some(icon) = file.icon_name.as_deref().filter(|icon| !icon_name_ok(icon)) {
     return Err(format!(
       "its {EXTENSION} names the icon name {icon:?}; it is 1 to {ICON_NAME_MOST} lower-case letters, digits and `-`"
     ));

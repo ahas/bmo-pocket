@@ -22,6 +22,7 @@ const BUILT_IN: &str = "built-in";
 const NAME_MOST: usize = 64;
 const CONTRIBUTED_MOST: usize = 64;
 const CONTRIBUTIONS_MOST: usize = 200;
+const CONTRIBUTION_POINT_MOST: usize = 64;
 
 // The publisher a service that names none publishes under: the platform's own.
 const DEFAULT_PUBLISHER: &str = "bmo";
@@ -177,6 +178,12 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
     return Err(format!("{shown}: {publisher:?} is no publisher's name"));
   }
 
+  if let Some(icon_name) = file.icon_name.as_deref().filter(|icon| !crate::extension::icon_name_ok(icon)) {
+    return Err(format!(
+      "{shown}: the icon name {icon_name:?} is 1 to 64 lower-case letters, digits and `-`"
+    ));
+  }
+
   if let Some(version) = file.version.as_deref().filter(|version| version.is_empty() || version.len() > 64)
   {
     return Err(format!("{shown}: the version {version:?} is 1 to 64 characters"));
@@ -199,11 +206,15 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
   let mut contributed = 0;
 
   for (point, words) in file.contributes.every() {
-    if words.len() > CONTRIBUTIONS_MOST {
-      return Err(format!("{shown}: contributes.{point} names more than {CONTRIBUTIONS_MOST} things"));
+    if words.len() > CONTRIBUTION_POINT_MOST {
+      return Err(format!("{shown}: contributes.{point} names more than {CONTRIBUTION_POINT_MOST} things"));
     }
 
     contributed += words.len();
+
+    if contributed > CONTRIBUTIONS_MOST {
+      return Err(format!("{shown}: it names more than {CONTRIBUTIONS_MOST} things in all"));
+    }
 
     for word in words {
       word_fault(point, word)?;
@@ -218,6 +229,9 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
     None => None,
     Some(icon) if !icon.ends_with(".svg") => {
       return Err(format!("{shown}: the icon {icon:?} is no SVG file"));
+    }
+    Some(icon) if icon.contains('/') || icon.contains("..") => {
+      return Err(format!("{shown}: the icon {icon:?} is a file beside the manifest, not a path"));
     }
     Some(icon) => {
       let beside = manifest.with_file_name(icon);
@@ -256,6 +270,17 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
   })
 }
 
+/// The name a service's `bmo-extension.toml` gives its built-in extension, read alone: taking an extension away asks
+/// who it was, and nothing else of a manifest whose service is going matters — an icon that no longer stands beside
+/// it must not hold the removal up.
+pub fn name_of(manifest: &Path) -> Result<String, String> {
+  let shown = manifest.display();
+  let text = fs::read_to_string(manifest).map_err(|why| format!("{shown}: {why}"))?;
+  let file: File = toml::from_str(&text).map_err(|why| format!("{shown}: {why}"))?;
+
+  name_fault(&file.name).map(|()| file.name).map_err(|why| format!("{shown}: {why}"))
+}
+
 /// The built-in declared: its record written beside the catalogues and its app's two settings stood on the chain,
 /// offered and on where no link says otherwise, so a person or a head switches it off rather than uninstalling it
 /// (docs/catalogue.md, 「Built-in extensions」). `check` reads and validates the manifest alone, writing nothing and
@@ -271,7 +296,9 @@ pub fn declare(
   let built = read(manifest, service)?;
 
   if check {
-    said.push(format!("{} is a sound built-in extension contributing {built:?} points", built.name));
+    let points = built.contributes.every().into_iter().filter(|(_, ones)| !ones.is_empty()).count();
+
+    said.push(format!("{} is a sound built-in extension, contributing to {points} points", built.name));
     return Ok(built);
   }
 
@@ -285,7 +312,11 @@ pub fn declare(
   let app = AppPart {
     key: built.name.clone(),
     name: Text::from(built.title.clone()),
-    description: Text::from(built.description.clone()),
+    description: Text::from(if built.description.is_empty() {
+      built.title.clone()
+    } else {
+      built.description.clone()
+    }),
     language: Some(built.language.clone()),
     icon: built.icon_name.clone(),
     offered: true,
@@ -316,14 +347,19 @@ pub fn withdraw(
   said: &mut Vec<String>,
 ) -> Result<(), String> {
   name_fault(name)?;
-  fs::remove_file(record_file(data_root, name)).ok();
+
+  if !record_file(data_root, name).is_file() {
+    said.push(format!("no built-in extension {name} stands here"));
+  }
 
   let Some(chain) = chain else {
     said.push(format!("no account service is named: the settings of {name} were left be"));
+    fs::remove_file(record_file(data_root, name)).ok();
     return Ok(());
   };
 
   said.extend(chain.withdraw(name).map_err(|why| format!("the app {name}: {why}"))?);
+  fs::remove_file(record_file(data_root, name)).ok();
   Ok(())
 }
 
