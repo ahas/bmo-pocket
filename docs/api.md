@@ -841,7 +841,13 @@ system and is never withheld.
   by that unit's deployment with `bmo pocket app <file>`, a TOML file holding the `[app]` table alone, under the
   same rules and with the same two declarations; it places nothing in the registry. An app with a tool is declared
   by its tool's `put`, and a tool put later under the same key declares the same two kinds again.
-- **Each declaration's `description`** is the app's name and description, for a screen to show.
+- **Each declaration's `description`** is the app's name and description, for a screen to show, and its `titles`
+  the app's name by language, so a screen that holds no screen of the app names it so: each locale of a name the
+  `[app]` table writes by locale, or a plain name under the table's `language`, English where it names none.
+- **`bmo pocket app-remove <key>` takes an app away from the delegation chain:** both settings, with every link's
+  word and rule of them, named in the account service's `DELETE /chain/kinds/{key}` as their declarer; a setting
+  no longer declared is said as already gone. It touches nothing in the registry, so it is asked once the app's
+  tool is taken and its screen stands no longer, or for an app declared and never published.
 - **A put or an `app` refused by the account service, or with no account service named, places nothing** and says
   why.
   The account service is the one `WEB_ADDRESS` names with the token `WEB_TOKEN`, or the file `WEB_TOKEN_FILE`
@@ -1035,6 +1041,7 @@ name is refused, naming it.
 | `catalogue <verb> --company <unit> …` | A company's catalogue of shared personal apps, skills and MCP servers (`docs/catalogue.md`), each verb printing what it keeps as JSON on standard output: `share --maker <account> --unit <unit> --version <name> --targets <json> --bundle <file> [--language <locale>] [--review-required]` shares a version, its kind read off the bundle, declaring the item's two settings on the delegation chain; `text <id> --locale <locale> (--title <text> --description <text> [--machine] \| --clear)` sets or clears one locale's text; `list [--reader <account>]` prints `{apps, seenAt}`; `show <id>`; `source <id> [--version <name>]` prints the version's `{version, sourceHash, files}`, checked against its recorded hash; `withdraw <id>`; `review <id> --version <name> --state <written\|failed> --report <file>`; `approve <id> --version <name> --by <account>`; `install <id> --account <account> --version <name> --how <self\|unit>` and `uninstall <id> --account <account>` keep a receiver's copy; `pass --from <account> --to <account>`; `promote <id> --by <account> [--note <text>]`; `seen --account <account>` |
 | `catalogue promotions` | Every company's requests to make an app a platform app, as a JSON array of `{company, id, title, maker, by, at, note}` |
 | `app <file>` | Declares a screen-only app's two settings on the delegation chain from a file holding the `[app]` table alone (「An app on the delegation chain」), printing each; it refuses a file holding anything else or an `[app]` that does not read, and places nothing in the registry |
+| `app-remove <key>` | Takes an app's two settings away from the delegation chain, with every link's word and rule of them (「An app on the delegation chain」), printing each; places and removes nothing in the registry |
 | `mcp [--socket <path>] [--token <token>]` | Serves the harness plugin on standard input and output (「The harness plugin」) |
 | `relay <request>` | The host's relay of a personal tool's call (「The runner」): `<request>` is what the host tells it as JSON, `owner`, `tool`, `version`, `run`, `runner`, and where the manifest names them `network`, `secrets`, the secrets' names, and `secretSpace`; the call on standard input; answered as the tool did. Run by the host, never by a person, and left out of the usage |
 

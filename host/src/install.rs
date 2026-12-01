@@ -500,6 +500,19 @@ pub fn app(file: &Path, chain: Option<&Chain>, said: &mut Vec<String>) -> Result
   Ok(())
 }
 
+/// An app's two settings taken away from the delegation chain (docs/api.md, 「An app on the delegation chain」),
+/// once nothing of the app stands to be offered; nothing of the registry is touched.
+pub fn app_remove(key: &str, chain: Option<&Chain>, said: &mut Vec<String>) -> Result<(), String> {
+  let Some(chain) = chain else {
+    return Err(format!(
+      "the settings of the app {key} could not be taken away: no account service is named"
+    ));
+  };
+
+  said.extend(chain.withdraw(key).map_err(|why| format!("the app {key}: {why}"))?);
+  Ok(())
+}
+
 /// A registration taken: its pointer removed under the registry's lock, its versions left for the host to take
 /// away once nothing holds them.
 pub fn take(

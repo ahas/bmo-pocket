@@ -858,6 +858,23 @@ fn a_put_of_an_apps_tool_declares_its_two_settings_on_the_delegation_chain_first
   assert_eq!(on.2["levels"], json!(["platform", "unit", "person"]));
   assert_eq!(on.2["personWriter"], "both");
   assert_eq!(on.2["personRaises"], true);
+  assert_eq!(offered.2["titles"], json!({ "en": "Almanac" }));
+  assert_eq!(on.2["titles"], json!({ "en": "Almanac" }));
+
+  // Taken away, both settings are asked of the account service as their declarer's.
+  let said = service.chain().withdraw("almanac").unwrap();
+  assert_eq!(
+    said,
+    [
+      "took the setting app.almanac.offered away from the delegation chain",
+      "took the setting app.almanac.on away from the delegation chain"
+    ]
+  );
+  let kept = service.kept();
+  assert_eq!(
+    kept[2..].iter().map(|one| one.0.as_str()).collect::<Vec<_>>(),
+    ["/chain/kinds/app.almanac.offered", "/chain/kinds/app.almanac.on"]
+  );
 
   // A tool naming no app declares nothing.
   put(
@@ -868,7 +885,7 @@ fn a_put_of_an_apps_tool_declares_its_two_settings_on_the_delegation_chain_first
     },
   )
   .unwrap();
-  assert_eq!(service.kept().len(), 2);
+  assert_eq!(service.kept().len(), 4);
 
   // Refused by the account service, or with none named, nothing is placed.
   let other = scratch.source("sower", &manifest("sower", "sow_where", app, ""), "s");

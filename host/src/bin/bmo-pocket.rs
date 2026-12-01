@@ -92,6 +92,12 @@ enum Verb {
     /// The declaration file: a TOML file holding the `[app]` table alone.
     file: PathBuf,
   },
+  /// Takes an app's two settings away from the delegation chain, with every word and rule of them; places and
+  /// removes nothing in the registry.
+  AppRemove {
+    /// The app's key, as its `[app]` table names it.
+    key: String,
+  },
   /// Every registered tool.
   List {
     /// The pointers as they stand, as JSON.
@@ -605,6 +611,13 @@ fn main() -> ExitCode {
       let mut said = Vec::new();
       let chain = mcp_host::chain::Chain::named(&data_root);
       let done = install::app(&file, chain.as_ref(), &mut said);
+
+      finish(done, &said)
+    }
+    Verb::AppRemove { key } => {
+      let mut said = Vec::new();
+      let chain = mcp_host::chain::Chain::named(&data_root);
+      let done = install::app_remove(&key, chain.as_ref(), &mut said);
 
       finish(done, &said)
     }

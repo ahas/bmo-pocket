@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use bmo_tool::manifest::AppPart;
+use bmo_tool::manifest::{AppPart, Text};
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::Bytes;
 use hyper::{Request, Uri};
@@ -41,6 +41,7 @@ pub fn kind_key(app: &str, setting: &str) -> String {
 /// (`personRaises`).
 pub fn kinds(app: &AppPart) -> Vec<(String, Value)> {
   let said = format!("{}: {}", app.name.one().trim(), app.description.one().trim());
+  let titles = titles(app);
   let offered = kind_key(&app.key, "offered");
   let on = kind_key(&app.key, "on");
 
@@ -59,6 +60,7 @@ pub fn kinds(app: &AppPart) -> Vec<(String, Value)> {
         "levels": ["platform", "unit"],
         "unitPermission": "manage",
         "personWriter": "heads",
+        "titles": titles,
       }),
     ),
     (
@@ -76,9 +78,20 @@ pub fn kinds(app: &AppPart) -> Vec<(String, Value)> {
         "unitPermission": "manage",
         "personWriter": "both",
         "personRaises": true,
+        "titles": titles,
       }),
     ),
   ]
+}
+
+/// The app's name by language, as a screen shows it (bmo-web's `docs/accounts.md`, 「The delegation chain」): each
+/// locale of a name written by locale, or a plain name under the locale the manifest names, English where it names
+/// none.
+pub fn titles(app: &AppPart) -> Value {
+  match &app.name {
+    Text::Locales(names) => json!(names),
+    Text::Plain(name) => json!({ app.language.as_deref().unwrap_or("en"): name.trim() }),
+  }
 }
 
 impl Chain {
@@ -135,8 +148,46 @@ impl Chain {
     .map_err(|_| "the declaration's thread failed".to_owned())?
   }
 
+  /// Both settings of the app taken away from the delegation chain, with every link's word and rule of them, a line
+  /// said for each; a setting no longer declared is said as already gone.
+  pub fn withdraw(&self, app: &str) -> Result<Vec<String>, String> {
+    let chain = self.clone();
+    let keys = [kind_key(app, "offered"), kind_key(app, "on")];
+
+    std::thread::spawn(move || {
+      let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|why| why.to_string())?;
+
+      runtime.block_on(async {
+        let mut said = Vec::new();
+
+        for key in keys {
+          let gone = chain.ask("DELETE", &key, None).await?;
+
+          said.push(if gone {
+            format!("took the setting {key} away from the delegation chain")
+          } else {
+            format!("the setting {key} stood on the delegation chain no longer")
+          });
+        }
+
+        Ok(said)
+      })
+    })
+    .join()
+    .map_err(|_| "the withdrawal's thread failed".to_owned())?
+  }
+
   // One kind put on the account service, answered 200.
   async fn put_kind(&self, key: &str, kind: &Value) -> Result<(), String> {
+    self.ask("PUT", key, Some(kind)).await.map(|_| ())
+  }
+
+  // One call on a kind: a declaration put, or the kind taken away in this unit's name; true where it was done, false
+  // where a kind taken away stood no longer.
+  async fn ask(&self, method: &str, key: &str, kind: Option<&Value>) -> Result<bool, String> {
     let address = &self.address;
     let base: Uri = address
       .parse()
@@ -157,13 +208,14 @@ impl Chain {
     tokio::spawn(connection);
 
     let request = Request::builder()
-      .method("PUT")
+      .method(method)
       .uri(path)
       .header("host", format!("{host}:{port}"))
       .header("authorization", format!("Bearer {}", self.token))
       .header("content-type", "application/json")
-      .body(Full::new(Bytes::from(kind.to_string())))
-      .map_err(|why| format!("the declaration of {key} could not be built: {why}"))?;
+      .header("declared-by", DECLARED_BY)
+      .body(Full::new(Bytes::from(kind.map(Value::to_string).unwrap_or_default())))
+      .map_err(|why| format!("the call on {key} could not be built: {why}"))?;
     let answer = sender
       .send_request(request)
       .await
@@ -177,10 +229,14 @@ impl Chain {
       .to_bytes();
 
     if status.is_success() {
-      return Ok(());
+      return Ok(true);
     }
 
     let said: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+
+    if method == "DELETE" && said["code"] == "no-such-kind" {
+      return Ok(false);
+    }
 
     Err(format!(
       "the account service did not take the setting {key}: {status} {}: {}",
