@@ -670,6 +670,115 @@ fn an_extension_manifest_wraps_each_kind_and_its_texts_stand_over_the_kind_files
   assert_eq!(shared(&kept, &service, &share_of("v1", server)).unwrap().kind, "mcp");
 }
 
+// A persona's or a system prompt's bundle: the markdown `file` with the front matter given and the body.
+fn piece(file: &str, front: &str, body: &str) -> Bundle {
+  Bundle {
+    files: BTreeMap::from([(file.to_owned(), format!("---\n{front}---\n\n{body}\n"))]),
+  }
+}
+
+// A memory pack standing with no kind file beside it.
+fn pack() -> Bundle {
+  Bundle {
+    files: BTreeMap::from([(
+      "memory.toml".to_owned(),
+      "[[memory]]\nkey = \"night\"\ntype = \"tip\"\ntext = \"Close the room at ten.\"\nrecall_condition = \"the room at ten\"\n".to_owned(),
+    )]),
+  }
+}
+
+#[test]
+fn a_preview_reads_a_bundle_as_a_share_would_and_keeps_nothing() {
+  let dir = tempfile::tempdir().unwrap();
+  let one = extended(
+    skill("name: week-notes\ndescription: Reads the week's notes.\n"),
+    "name = \"week-notes\"\ndisplay_name = \"Week notes\"\ndescription = \"The week's notes.\"\npublisher = \"aha\"\nicon_name = \"i-material-symbols-notes\"\n\n[contributes]\nskills = [\"SKILL.md\"]\n",
+  );
+  let read = catalogue::preview(dir.path(), &one).unwrap();
+
+  assert_eq!((read["kind"].as_str(), read["name"].as_str()), (Some("skill"), Some("week-notes")));
+  assert_eq!(read["title"], "Week notes", "the manifest's text stands over the kind file's");
+  assert_eq!(read["extension"]["publisher"], "aha");
+  assert_eq!(read["extension"]["contributes"]["skills"][0], "SKILL.md");
+
+  assert!(
+    catalogue::preview(dir.path(), &bundle("weekly", "summary", "")).is_ok(),
+    "an item carrying no manifest previews as its kind alone"
+  );
+  assert!(
+    catalogue::preview(dir.path(), &skill("description: No name.\n"))
+      .unwrap_err()
+      .contains("does not read"),
+    "front matter naming no item"
+  );
+  assert!(
+    !dir.path().join("tool-host").join("catalogue").join("3").join("apps").exists(),
+    "a preview keeps no record"
+  );
+}
+
+#[test]
+fn a_persona_a_system_prompt_and_a_memory_pack_standing_alone_are_items_of_their_own() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+
+  let persona = extended(
+    piece("persona.md", "name: deck-crew\ndescription: A brisk deck hand.\n", "You are brisk."),
+    "name = \"deck-crew\"\ndisplay_name = \"Deck crew\"\ndescription = \"A brisk hand at the helm.\"\npublisher = \"aha\"\nicon_name = \"i-material-symbols-mask\"\n\n[contributes]\npersonas = [\"persona.md\"]\n",
+  );
+  let record = shared(&kept, &service, &share_of("v1", persona)).unwrap();
+  let extension = record.versions[0].extension.clone().expect("the manifest is kept");
+
+  assert_eq!((record.kind.as_str(), record.title.as_str()), ("persona", "Deck crew"));
+  assert_eq!(record.description, "A brisk hand at the helm.");
+  assert_eq!(extension.icon_name.as_deref(), Some("i-material-symbols-mask"));
+  assert_eq!(extension.contributes.personas, vec!["persona.md".to_owned()]);
+
+  let prompt = extended(
+    piece(
+      "prompt.md",
+      "name: quiet-room\ndescription: Keep the room quiet.\n",
+      "Answer in one line.",
+    ),
+    "name = \"quiet-room\"\n\n[contributes]\nsystem_prompts = [\"prompt.md\"]\n",
+  );
+  let prompt_record = shared(&kept, &service, &share_of("v1", prompt)).unwrap();
+
+  assert_eq!(prompt_record.kind, "system-prompt");
+  assert_eq!(prompt_record.title, "quiet-room", "a manifest giving no text leaves the piece's");
+
+  let named = "name = \"night-rules\"\ndisplay_name = \"Night rules\"\ndescription = \"Rules of the night shift.\"\n\n[contributes]\nmemory_packs = [\"memory.toml\"]\n";
+  let pack_record = shared(&kept, &service, &share_of("v1", extended(pack(), named))).unwrap();
+
+  assert_eq!((pack_record.kind.as_str(), pack_record.title.as_str()), ("memory-pack", "Night rules"));
+  assert_eq!(pack_record.versions[0].memories.len(), 1, "the pack is the item");
+  assert_eq!(app_key("3", "17", "night-rules"), pack_record.key);
+
+  assert!(
+    shared(&kept, &service, &share_of("v2", pack()))
+      .unwrap_err()
+      .contains("names and describes"),
+    "a pack standing alone with no manifest names nothing"
+  );
+  assert!(
+    shared(&kept, &service, &share_of("v3", extended(pack(), "name = \"bare\"\n")))
+      .unwrap_err()
+      .contains("names and describes"),
+    "a pack standing alone with no description says nothing to a screen"
+  );
+  assert!(
+    shared(
+      &kept,
+      &service,
+      &share_of("v4", extended(piece("persona.md", "name: deck-crew\ndescription: A brisk hand.\n", "You."), "name = \"deck-crew\"\n\n[contributes]\npersonas = [\"persona.md\"]\nsystem_prompts = [\"prompt.md\"]\n"))
+    )
+    .unwrap_err()
+    .contains("another kind's file"),
+    "a second piece no bundle carries"
+  );
+}
+
 #[test]
 fn an_extension_manifest_out_of_shape_or_contributing_what_the_bundle_does_not_carry_is_refused() {
   let dir = tempfile::tempdir().unwrap();
@@ -695,22 +804,33 @@ fn an_extension_manifest_out_of_shape_or_contributing_what_the_bundle_does_not_c
   );
   assert!(
     refused("v4", &format!("{named}[contributes]\nskills = [\"SKILL.md\"]\npersonas = [\"p.md\"]\n"))
-      .contains("nothing receives yet")
+      .contains("one item"),
+    "a persona a skill bundle carries"
   );
   assert!(
     refused(
       "v5",
       &format!("{named}[contributes]\nskills = [\"SKILL.md\"]\nsystem_prompts = [\"p.md\"]\n")
     )
-    .contains("nothing receives yet")
+    .contains("one item"),
+    "a system prompt a skill bundle carries"
   );
   assert!(
     refused("v6", &format!("{named}[contributes]\nskills = [\"reference/notes.md\"]\n"))
       .contains("one item")
   );
   assert!(
-    refused("v7", &format!("{named}[contributes]\napps = [\"tool.toml\"]\n")).contains("one item"),
+    refused("v7", &format!("{named}[contributes]\napps = [\"tool.toml\"]\n"))
+      .contains("another kind's file"),
     "another kind's point"
+  );
+  assert!(
+    refused(
+      "v7b",
+      &format!("{named}icon_name = \"A Mark\"\n[contributes]\nskills = [\"SKILL.md\"]\n")
+    )
+    .contains("icon name"),
+    "an icon name out of its alphabet"
   );
   assert!(
     refused("v8", &format!("{named}[contributes]\nmemory_packs = [\"memory.toml\"]\n"))

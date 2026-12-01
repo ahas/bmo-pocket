@@ -2,6 +2,7 @@
 //! token (docs/mcp-host.md).
 
 pub mod async_calls;
+pub mod builtin;
 pub mod caller;
 pub mod catalogue;
 pub mod chain;

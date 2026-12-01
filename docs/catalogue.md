@@ -4,7 +4,8 @@
 
 - **The catalogue is where a person's item stands once they share it with their company,** one catalogue a
   company, kept at home beside the registry, so a receiver installs it whether or not the maker's PC is on. An item is
-  one of three kinds (「Kinds」): a personal app, a skill or an MCP server. What is kept is the item's source, never a
+  one of six kinds (「Kinds」): a personal app, a skill, an MCP server, a persona, a system prompt or a memory pack.
+  What is kept is the item's source, never a
   build: each receiver builds it from that source where it is built at all, and a reader or a head reads it before
   anything runs. The catalogue calls every item an app in its files and verbs, whatever its kind.
 - **It lives under the data root, in the host's own folder:** `tool-host/catalogue/<company>/`, the company named by
@@ -25,8 +26,9 @@
 ## Kinds
 
 - **The kind is read off the bundle's root as it is shared,** by the one file standing there that names it:
-  `tool.toml`, a personal app; `SKILL.md`, a skill; `mcp.toml`, an MCP server. A bundle holding none of them, or more
-  than one, is refused saying so. A version of an item shared as one kind is never shared as another.
+  `tool.toml`, a personal app; `SKILL.md`, a skill; `mcp.toml`, an MCP server; `persona.md`, a persona; `prompt.md`, a
+  system prompt; and `memory.toml` standing with none of the others, a memory pack. A bundle holding none of them, or
+  more than one, is refused saying so. A version of an item shared as one kind is never shared as another.
 - **A personal app** is as `docs/mcp-host.md`, 「Personal tools」, states: its `tool.toml` read as a personal tool's.
   Its text is the manifest's `[app]` name and description where it names one, else its first entry's title, or its
   name, and description. It asks for what its `[permissions]` names.
@@ -49,6 +51,17 @@
   A `[permissions]` table beside it reads as a personal tool's (`docs/api.md`, 「`[permissions]`」). What a version
   asks for is that table's, and for a remote server its address's host, with its port where it names one, among the
   network and its `secret` among the secrets. Every other key of either table is refused, naming it.
+- **A persona** is a piece of an agent's character, written to stand in the persona of whoever holds the item:
+  `persona.md`, its front matter read as a skill's — `name`, `description`, and where given `title`, `summary` and
+  `language` — and its body the persona itself. It asks for nothing: no network and no secret. Whoever installs it
+  leaves it in the brains of whoever holds a copy and takes it away when the copy goes (agency's
+  `docs/person-nodes.md`, 「Shared apps」).
+- **A system prompt** is an instruction an agent is given, written to stand in the prompt of whoever holds the item:
+  `prompt.md`, its front matter read as a skill's and its body the instruction. It asks for nothing. Whoever installs
+  it hands it to the prompt layer that owns the piece it adds, and takes it away when the copy goes (agency's
+  `docs/person-nodes.md`, 「Shared apps」).
+- **A memory pack standing alone is an item of its own,** `memory.toml` with no other kind file beside it: the lessons
+  are the item, so its `bmo-extension.toml` names and describes it and a pack leaving no lesson is refused.
 - **Any kind may carry a memory pack:** `memory.toml` at the bundle's root beside its kind file, which names no kind
   of its own. It holds one `[[memory]]` table a lesson the item leaves with whoever has it — 1 to 20, each `key`, a
   lower-case letter or digit, then lower-case letters, digits and `-`, at most 48, unique in the pack; `type`, `tip`
@@ -71,6 +84,8 @@
     a name a screen shows, never the account the record answers to, which stays the maker's;
   - `version`, the extension's own version label, at most 64 characters, shown beside the version the share places;
   - `icon`, the path of an SVG file the bundle holds, which a screen shows the item by;
+  - `icon_name`, an icon the showing screen is told to draw, 1 to 64 lower-case letters, digits and `-`, where the
+    item names none of its own; the item's own file is shown where both stand;
   - `categories`, each one of `persona`, `memory-pack`, `system-prompt`, `tool`, `app`, `skill` and `mcp`;
   - `repository`, an `https` address the source is kept at;
   - `engines`, a table of what the extension needs by name, `bmo` the platform's version range, kept as written;
@@ -81,12 +96,45 @@
 
   Every other key is refused, naming it.
 - **A bundle carries one item, so its contributions name the files at its root alone:** the kind file under the
-  point its kind is put through, and `memory.toml` under `memory_packs` where the bundle holds one. A contribution
-  naming any other file, a kind file under another kind's point, or the kind file left unnamed is refused saying so.
-  `personas` and `system_prompts` have no receiver yet, and a manifest naming either is refused saying it is not
-  received.
+  point its kind is put through — a personal app's `tool.toml` under `tools` or `apps`, a skill's `SKILL.md` under
+  `skills`, an MCP server's `mcp.toml` under `mcp_servers`, a persona's `persona.md` under `personas`, a system
+  prompt's `prompt.md` under `system_prompts`, and a memory pack's `memory.toml` under `memory_packs` — and
+  `memory.toml` under `memory_packs` where a runnable item carries one beside its kind file. A contribution naming any
+  other file, a kind file under another kind's point, or the kind file left unnamed is refused saying so.
+- **The catalogue receives nothing itself:** whoever installs an item hands each contribution to the service that owns
+  its point (the agency's `docs/person-nodes.md`, 「Shared apps」), and the points an item leaves out are nothing's to
+  receive.
 - **What it describes is kept with the version** (「A version」): the manifest as read, so a screen shows the item
   by its publisher, its icon, its categories and what it contributes.
+
+## Built-in extensions
+
+- **A built-in extension is the platform's own service described as an extension,** so the store can list it beside
+  what people share. It is declared by the service itself: its repository holds `bmo-extension.toml` and its
+  deployment declares it once the service answers ready, the way its brain holder line is declared (agency's
+  `docs/supervisors.md`, 「A fresh brain's starting lessons」). What stands is one record a built-in, under
+  `tool-host/built-in/<name>.json`, beside the companies' catalogues — no company's folder holds it, since it belongs
+  to the platform rather than to one company.
+- **It is installed by nobody and uninstalled by nobody:** it stands where its service stands. What a person or a head
+  decides of it is the app's two settings on the delegation chain, which declaring it makes sure stand — offered and
+  on where no link says otherwise — so switching a built-in off is the same setting that gates its screens and the
+  tools that stand under its key, held at the person's or the unit's link. `withdraw` takes the record and both
+  settings away, and a service's removal calls it.
+- **Its manifest reads as an item's does** (「The extension manifest」), with two leaves: it carries no bundle, so its
+  `icon` names an SVG file beside the manifest in the service's repository, which declaring reads whole; and its
+  `[contributes]` name, rather than point at files, the things the service contributes — the app its screen is, the
+  tools' entries, the skills, the servers, the holder line it leaves in every brain. Names are 1 to 64 characters
+  from letters, digits, `-`, `_`, `.`, `:`, `/`, spaces and commas, at most 200 in all and 64 a point; a manifest
+  contributing nothing is refused.
+- **Its key is its name.** A built-in shares the app key of the service it describes, so the store's switch, the
+  console's screen gate and the tool host's withholding all ask the same setting; a service whose app is already
+  declared is asked of again with the platform's defaults, which are the same. Where it names no `publisher`, it
+  publishes as `bmo`, the platform's own.
+- **`extension declare`, `extension check`, `extension withdraw` and `extension list` are the words.** `check` reads
+  and refuses without writing or declaring, for a repository's own guard; `list` prints every record as a JSON array,
+  which is how the store reads them (the agency's `docs/person-nodes.md`, 「Shared apps」). A machine that names no
+  account service declares no settings: `declare` refuses saying so, and `withdraw` says the settings were left be and
+  goes on.
 
 ## Text in several languages
 
@@ -135,7 +183,7 @@
 - **What it keeps:** `version`; `sourceHash` (「The source hash」); `permissions`, what the version asks for,
   `network` and `secrets` (「Kinds」); `memories`, its memory pack's lessons as shared, each `key`, `type`, `text`,
   `recallCondition` and `importance`, none where it carries no pack; `extension`, its extension manifest as read, with the
-  icon's SVG text as `iconSvg`, none where it carries none (「The extension manifest」); `sharedAt`; `review`, the automatic review's report (「The
+  icon's SVG text as `iconSvg` and its icon name as `iconName`, none where it carries none (「The extension manifest」); `sharedAt`; `review`, the automatic review's report (「The
   review」); and `approval`: `required`, whether a head must approve it before anybody installs it, as the chain said
   for the maker when it was shared, and `by` and `at` once a head did.
 - **The newest version is the app's:** a share of a new version notifies its receivers, and each copy moves onto it
@@ -153,6 +201,9 @@
   - its memory pack reads, where it carries one (「Kinds」);
   - the version is not one of the app's already;
   - the app is not another company's, which no verb could name.
+- **`preview` runs the same checks and keeps nothing,** answering the item as a share would record it. Whoever
+  installs an item from outside the catalogue — from a repository a person names, say — shows what it is and what it
+  contributes before anything is shared, so every refusal a share would make is said there first.
 - **Nothing is built or run at home.** The bundle is kept as it came: a receiver's PC builds an app or an MCP server,
   and a skill is kept as it is by whoever issues the receiver's sessions.
 

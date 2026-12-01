@@ -1,5 +1,6 @@
-//! A company's catalogue of the personal apps, skills and MCP servers its people share (docs/catalogue.md): one
-//! record an item, the source bundle of each version shared, and the moment each reader last looked, under
+//! A company's catalogue of the items its people share (docs/catalogue.md): a personal app, a skill, an MCP
+//! server, a persona, a system prompt or a memory pack, kept as one record an item, with the source bundle of each
+//! version shared, and the moment each reader last looked, under
 //! `tool-host/catalogue/<company>/`, each change made under the catalogue's lock and each file written whole. The verbs `bmo-pocket catalogue` hands
 //! its words to stand here; the host's call path reads none of it.
 
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::chain::Chain;
+use crate::extension::{Declared, EXTENSION};
 use crate::placed::schema_faults;
 use crate::records::now_ms;
 use crate::registry::owner_name;
@@ -100,8 +102,15 @@ pub struct Promotion {
   pub note: String,
 }
 
-/// The file at a bundle's root that names its kind, by kind (docs/catalogue.md, 「Kinds」).
-pub const KIND_FILES: [(&str, &str); 3] = [("app", MANIFEST), ("skill", SKILL), ("mcp", MCP)];
+/// The file at a bundle's root that names its kind, by kind (docs/catalogue.md, 「Kinds」). A memory pack standing
+/// alone is the `memory-pack` kind and names itself by `MEMORY_PACK` alone, so it stands in no row of these.
+pub const KIND_FILES: [(&str, &str); 5] = [
+  ("app", MANIFEST),
+  ("skill", SKILL),
+  ("mcp", MCP),
+  ("persona", PERSONA),
+  ("system-prompt", PROMPT),
+];
 
 /// A skill's file, its front matter and its body.
 pub const SKILL: &str = "SKILL.md";
@@ -109,7 +118,17 @@ pub const SKILL: &str = "SKILL.md";
 /// An MCP server's declaration.
 pub const MCP: &str = "mcp.toml";
 
-/// The memory pack any kind may carry beside its kind file (docs/catalogue.md, 「Kinds」).
+/// A persona piece: an agent's character, written to stand in the persona of whoever holds the item.
+pub const PERSONA: &str = "persona.md";
+
+/// A system prompt piece: an instruction an agent is given, written to stand in the prompt of whoever holds the item.
+pub const PROMPT: &str = "prompt.md";
+
+/// The kind a bundle of `MEMORY_PACK` alone is (docs/catalogue.md, 「Kinds」).
+pub const MEMORY_PACK_KIND: &str = "memory-pack";
+
+/// The memory pack any kind may carry beside its kind file, and the whole of a `MEMORY_PACK_KIND` item
+/// (docs/catalogue.md, 「Kinds」).
 pub const MEMORY_PACK: &str = "memory.toml";
 
 // The bounds a memory pack keeps.
@@ -226,7 +245,7 @@ pub fn read_memory_pack(bundle: &Bundle) -> Result<Vec<PackedMemory>, String> {
 }
 
 /// The language a plain text is read in where neither the item nor its share names one.
-const FALLBACK_LANGUAGE: &str = "en";
+pub const FALLBACK_LANGUAGE: &str = "en";
 
 fn app_kind() -> String {
   "app".to_owned()
@@ -733,15 +752,15 @@ fn language_faults(language: Option<&str>) -> Result<(), String> {
   }
 }
 
-// A skill's front matter and body: the markdown convention of a YAML mapping between a first line of `---` and the
-// next. The mapping is read by the YAML library; only its two fences are found here, since no library of the
-// workspace reads a markdown file's front matter.
-fn front_matter(text: &str) -> Result<FrontMatter, String> {
+// An item's front matter and body: the markdown convention of a YAML mapping between a first line of `---` and the
+// next, which the `SKILL`, `PERSONA` and `PROMPT` files all hold. The mapping is read by the YAML library; only its
+// two fences are found here, since no library of the workspace reads a markdown file's front matter.
+fn front_matter(file: &str, text: &str) -> Result<FrontMatter, String> {
   let mut lines = text.split_inclusive('\n');
   let opening = lines.next().unwrap_or_default();
 
   if opening.trim_end() != "---" {
-    return Err(format!("its {SKILL} opens on no front matter"));
+    return Err(format!("its {file} opens on no front matter"));
   }
 
   let mut yaml = String::new();
@@ -749,7 +768,7 @@ fn front_matter(text: &str) -> Result<FrontMatter, String> {
   for line in lines {
     if line.trim_end() == "---" {
       let read: FrontMatter = serde_norway::from_str(&yaml)
-        .map_err(|why| format!("its {SKILL}'s front matter does not read: {why}"))?;
+        .map_err(|why| format!("its {file}'s front matter does not read: {why}"))?;
 
       return Ok(read);
     }
@@ -757,20 +776,21 @@ fn front_matter(text: &str) -> Result<FrontMatter, String> {
     yaml.push_str(line);
   }
 
-  Err(format!("its {SKILL}'s front matter is never closed"))
+  Err(format!("its {file}'s front matter is never closed"))
 }
 
-// A skill read off its bundle.
-fn read_skill(bundle: &Bundle) -> Result<Read, String> {
-  let text = bundle.files.get(SKILL).ok_or_else(|| format!("the bundle holds no {SKILL}"))?;
-  let front = front_matter(text)?;
+// A markdown item — a skill, a persona or a system prompt — read off its bundle: its name and one-line description
+// in its front matter, its texts where it gives them, and its body as its program reads it.
+fn read_document(bundle: &Bundle, file: &str, kind: &'static str) -> Result<Read, String> {
+  let text = bundle.files.get(file).ok_or_else(|| format!("the bundle holds no {file}"))?;
+  let front = front_matter(file, text)?;
 
   if !skill_name(&front.name) {
-    return Err(format!("{:?} is no skill's name", front.name));
+    return Err(format!("{:?} is no {kind}'s name", front.name));
   }
 
   if front.description.trim().is_empty() {
-    return Err(format!("the skill {} has no description", front.name));
+    return Err(format!("the {kind} {} has no description", front.name));
   }
 
   for text in front.title.iter().chain(front.summary.iter()) {
@@ -780,11 +800,40 @@ fn read_skill(bundle: &Bundle) -> Result<Read, String> {
   language_faults(front.language.as_deref())?;
 
   Ok(Read {
-    kind: "skill",
+    kind,
     title: front.title.unwrap_or_else(|| front.name.clone().into()),
     description: front.summary.unwrap_or_else(|| front.description.clone().into()),
     name: front.name,
     language: front.language,
+    permissions: Permissions::default(),
+  })
+}
+
+// A memory pack standing alone read off its bundle: the pack's lessons are the item, so the item is named and
+// described by its extension manifest alone, and an empty pack is no item.
+fn read_pack(bundle: &Bundle, declared: Option<&Declared>) -> Result<Read, String> {
+  let said = format!(
+    "a bundle of {MEMORY_PACK} alone is a {MEMORY_PACK_KIND} item, which its {EXTENSION} names and describes"
+  );
+  let declared = declared.ok_or_else(|| said.clone())?;
+  let name = declared.name.clone();
+  let description =
+    declared.description.clone().filter(|one| !one.is_empty()).ok_or_else(|| said.clone())?;
+
+  if !skill_name(&name) {
+    return Err(format!("{name:?} is no {MEMORY_PACK_KIND}'s name"));
+  }
+
+  if read_memory_pack(bundle)?.is_empty() {
+    return Err(format!("the {MEMORY_PACK_KIND} {name} leaves no lesson"));
+  }
+
+  Ok(Read {
+    kind: MEMORY_PACK_KIND,
+    title: declared.display_name.clone().unwrap_or_else(|| name.clone().into()),
+    description,
+    name,
+    language: None,
     permissions: Permissions::default(),
   })
 }
@@ -842,9 +891,9 @@ fn read_app(scratch: &Path, bundle: &Bundle) -> Result<Read, String> {
   })
 }
 
-/// A bundle read as the kind the file at its root names (docs/catalogue.md, 「Kinds」); refused where none or several
-/// stand there.
-pub fn read_bundle(scratch: &Path, bundle: &Bundle) -> Result<Read, String> {
+/// A bundle read as the kind the file at its root names (docs/catalogue.md, 「Kinds」); a bundle of `MEMORY_PACK`
+/// alone is a memory pack's own kind, named by `declared`; refused where no kind file stands, or more than one.
+pub fn read_bundle(scratch: &Path, bundle: &Bundle, declared: Option<&Declared>) -> Result<Read, String> {
   let named: Vec<&str> = KIND_FILES
     .iter()
     .filter(|(_, file)| bundle.files.contains_key(*file))
@@ -853,10 +902,18 @@ pub fn read_bundle(scratch: &Path, bundle: &Bundle) -> Result<Read, String> {
 
   match named.as_slice() {
     ["app"] => read_app(scratch, bundle),
-    ["skill"] => read_skill(bundle),
+    ["skill"] => read_document(bundle, SKILL, "skill"),
     ["mcp"] => read_mcp(bundle),
-    [] => Err(format!("the bundle holds none of {MANIFEST}, {SKILL} and {MCP} at its root")),
-    _ => Err(format!("the bundle holds more than one of {MANIFEST}, {SKILL} and {MCP} at its root")),
+    ["persona"] => read_document(bundle, PERSONA, "persona"),
+    ["system-prompt"] => read_document(bundle, PROMPT, "system-prompt"),
+    [] if bundle.files.contains_key(MEMORY_PACK) => read_pack(bundle, declared),
+    [] => Err(format!(
+      "the bundle holds none of {MANIFEST}, {SKILL}, {MCP}, {PERSONA}, {PROMPT} and {MEMORY_PACK} at its root"
+    )),
+    _ => Err(format!(
+      "the bundle holds more than one kind file at its root: it holds {MANIFEST}, {SKILL}, {MCP}, {PERSONA} and \
+       {PROMPT}, one of which names its kind"
+    )),
   }
 }
 
@@ -921,20 +978,11 @@ pub fn share(
   }
 
   let scratch = catalogue.root.join(".reading").join(format!("{}-{}", now_ms(), std::process::id()));
-  let mut read = read_bundle(&scratch, &asked.bundle)?;
+  let declared = crate::extension::declared(&asked.bundle)?;
+  let mut read = read_bundle(&scratch, &asked.bundle, declared.as_ref())?;
   let memories = read_memory_pack(&asked.bundle)?;
   let extension = crate::extension::read(&asked.bundle, read.kind, &read.name)?;
-
-  // The manifest's texts stand as the item's over its kind file's where it gives them.
-  if let Some(extension) = &extension {
-    if let Some(title) = &extension.display_name {
-      read.title = title.clone();
-    }
-
-    if let Some(description) = &extension.description {
-      read.description = description.clone();
-    }
-  }
+  settle_texts(&mut read, extension.as_ref());
   let name = read.name.clone();
   let language = read
     .language
@@ -1049,6 +1097,62 @@ pub fn share(
   catalogue.put(&mut record)?;
   said.push(format!("shared {id} version {} as {hash}", asked.version));
   Ok(record)
+}
+
+/// The manifest's texts stand as the item's over its kind file's where it gives them (docs/catalogue.md,
+/// 「The extension manifest」).
+fn settle_texts(read: &mut Read, extension: Option<&crate::extension::Extension>) {
+  let Some(extension) = extension else { return };
+
+  if let Some(title) = &extension.display_name {
+    read.title = title.clone();
+  }
+
+  if let Some(description) = &extension.description {
+    read.description = description.clone();
+  }
+}
+
+/// A bundle read as an item and nothing kept: what a share of it would say it is — its kind, its name, its texts,
+/// the language a plain text is written in, what it asks for, its memory pack and its extension manifest
+/// (docs/catalogue.md, 「A source bundle」). Whoever installs an item from outside the catalogue shows this before
+/// anything is kept, so every refusal of a share is said here first, and nothing is written or declared.
+pub fn preview(data_root: &Path, bundle: &Bundle) -> Result<Value, String> {
+  if let Some(path) = bundle.files.keys().find(|path| !inside(path)) {
+    return Err(format!("the bundle holds a file {path:?} outside the item's folder"));
+  }
+
+  if bundle.files.values().map(String::len).sum::<usize>() > BUNDLE_MOST {
+    return Err(format!("the bundle holds more than {BUNDLE_MOST} bytes"));
+  }
+
+  let scratch = catalogues(data_root)
+    .join(".preview")
+    .join(format!("{}-{}", now_ms(), std::process::id()));
+  let read = (|| -> Result<(Read, Value), String> {
+    let declared = crate::extension::declared(bundle)?;
+    let mut read = read_bundle(&scratch, bundle, declared.as_ref())?;
+    let extension = crate::extension::read(bundle, read.kind, &read.name)?;
+    let kept =
+      serde_json::to_value(&extension).map_err(|why| format!("the manifest does not write: {why}"))?;
+
+    settle_texts(&mut read, extension.as_ref());
+    Ok((read, kept))
+  })();
+
+  let _ = fs::remove_dir_all(&scratch);
+  let (read, extension) = read?;
+
+  Ok(json!({
+    "kind": read.kind,
+    "name": read.name,
+    "title": serde_json::to_value(&read.title).map_err(|why| why.to_string())?,
+    "description": serde_json::to_value(&read.description).map_err(|why| why.to_string())?,
+    "language": read.language,
+    "permissions": read.permissions,
+    "memories": read_memory_pack(bundle)?,
+    "extension": extension,
+  }))
 }
 
 /// One locale's text of an item set, `machine` where a translation wrote it, or cleared where `text` is none; the

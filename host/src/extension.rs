@@ -7,15 +7,38 @@ use std::collections::BTreeMap;
 use bmo_tool::manifest::{MANIFEST, Text};
 use serde::{Deserialize, Serialize};
 
-use crate::catalogue::{Bundle, KIND_FILES, MCP, MEMORY_PACK, SKILL};
+use crate::catalogue::{Bundle, MCP, MEMORY_PACK, PERSONA, PROMPT, SKILL};
 
 /// The manifest's file at a bundle's root.
 pub const EXTENSION: &str = "bmo-extension.toml";
 
+/// What a bundle's manifest says its item is, read before the kind file: the name it gives and the texts it gives
+/// over the kind file's own, which a memory pack standing alone has none other than.
+#[derive(Clone, Debug)]
+pub struct Declared {
+  pub name: String,
+  pub display_name: Option<Text>,
+  pub description: Option<Text>,
+}
+
 // The bounds a manifest keeps.
 const PUBLISHER_MOST: usize = 64;
 const VERSION_MOST: usize = 64;
-const CATEGORIES: [&str; 7] = ["persona", "memory-pack", "system-prompt", "tool", "app", "skill", "mcp"];
+const ICON_NAME_MOST: usize = 64;
+/// The categories an extension may list itself under, the seven kinds the store carries.
+pub const CATEGORIES: [&str; 7] =
+  ["persona", "memory-pack", "system-prompt", "tool", "app", "skill", "mcp"];
+
+/// The kind file each kind puts through its point, and the points it stands under there (docs/catalogue.md,
+/// 「Kinds」 and 「The extension manifest」).
+const POINTS: [(&str, &str, &[&str]); 6] = [
+  ("app", MANIFEST, &["tools", "apps"]),
+  ("skill", SKILL, &["skills"]),
+  ("mcp", MCP, &["mcp_servers"]),
+  ("persona", PERSONA, &["personas"]),
+  ("system-prompt", PROMPT, &["system_prompts"]),
+  ("memory-pack", MEMORY_PACK, &["memory_packs"]),
+];
 
 /// What an extension contributes, by contribution point: each a list of the bundle's paths.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +76,8 @@ struct File {
   #[serde(default)]
   icon: Option<String>,
   #[serde(default)]
+  icon_name: Option<String>,
+  #[serde(default)]
   categories: Vec<String>,
   #[serde(default)]
   repository: Option<String>,
@@ -82,6 +107,9 @@ pub struct Extension {
   pub icon: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub icon_svg: Option<String>,
+  /// An icon the showing screen draws by name, where the item carries no icon file of its own.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub icon_name: Option<String>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub categories: Vec<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -93,17 +121,32 @@ pub struct Extension {
   pub contributes: Contributes,
 }
 
-fn publisher_name(name: &str) -> bool {
+pub fn publisher_name(name: &str) -> bool {
   name.len() <= PUBLISHER_MOST
     && name.starts_with(|first: char| first.is_ascii_lowercase())
     && name.chars().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == '-')
 }
 
 // `<publisher>.<name>`, each part a publisher's name's alphabet.
-fn dependency_name(name: &str) -> bool {
+pub fn dependency_name(name: &str) -> bool {
   name
     .split_once('.')
     .is_some_and(|(publisher, item)| publisher_name(publisher) && publisher_name(item))
+}
+
+/// What the bundle's extension manifest says its item is, where it carries one (docs/catalogue.md, 「The extension
+/// manifest」), read before the kind file, since a memory pack standing alone is named by nothing else.
+pub fn declared(bundle: &Bundle) -> Result<Option<Declared>, String> {
+  let Some(text) = bundle.files.get(EXTENSION) else {
+    return Ok(None);
+  };
+  let file: File = toml::from_str(text).map_err(|why| format!("its {EXTENSION} does not read: {why}"))?;
+
+  Ok(Some(Declared {
+    name: file.name,
+    display_name: file.display_name,
+    description: file.description,
+  }))
 }
 
 /// The bundle's extension manifest read and checked against the item of `kind` named `name` it carries, none where it
@@ -131,6 +174,16 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
   {
     return Err(format!(
       "its {EXTENSION} names the version {version:?}; it is 1 to {VERSION_MOST} characters"
+    ));
+  }
+
+  if let Some(icon) = file.icon_name.as_deref().filter(|icon| {
+    icon.is_empty()
+      || icon.len() > ICON_NAME_MOST
+      || !icon.chars().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == '-')
+  }) {
+    return Err(format!(
+      "its {EXTENSION} names the icon name {icon:?}; it is 1 to {ICON_NAME_MOST} lower-case letters, digits and `-`"
     ));
   }
 
@@ -174,6 +227,7 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     version: file.version,
     icon: file.icon,
     icon_svg,
+    icon_name: file.icon_name,
     categories: file.categories,
     repository: file.repository,
     engines: file.engines,
@@ -182,33 +236,40 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
   }))
 }
 
-// What the manifest contributes held to the one item the bundle carries: the kind file under the point its kind is
-// put through, the memory pack under its own, and nothing else; the points with no receiver yet refused as such.
+// What the manifest contributes held to the one item the bundle carries: every contribution names a file the bundle
+// holds at its root, each root file stands only under the point of the kind it names, the item's own kind file
+// stands under the point its kind is put through, and the memory pack beside a runnable item stands under its own.
 fn contributions_faults(bundle: &Bundle, kind: &str, contributes: &Contributes) -> Result<(), String> {
-  for (point, named) in
-    [("personas", &contributes.personas), ("system_prompts", &contributes.system_prompts)]
-  {
-    if !named.is_empty() {
-      return Err(format!("its {EXTENSION} contributes {point}, which nothing receives yet"));
-    }
-  }
-
-  let kind_file = KIND_FILES.iter().find(|(named, _)| *named == kind).map_or(MANIFEST, |(_, file)| *file);
-  let at_points: [(&str, &Vec<String>, &[&str]); 5] = [
-    ("tools", &contributes.tools, &[MANIFEST]),
-    ("apps", &contributes.apps, &[MANIFEST]),
-    ("skills", &contributes.skills, &[SKILL]),
-    ("mcp_servers", &contributes.mcp_servers, &[MCP]),
-    ("memory_packs", &contributes.memory_packs, &[MEMORY_PACK]),
+  let points: [(&str, &Vec<String>); 7] = [
+    ("tools", &contributes.tools),
+    ("apps", &contributes.apps),
+    ("skills", &contributes.skills),
+    ("mcp_servers", &contributes.mcp_servers),
+    ("personas", &contributes.personas),
+    ("system_prompts", &contributes.system_prompts),
+    ("memory_packs", &contributes.memory_packs),
   ];
-  let mut named_kind_file = false;
+  let (_, own_file, own_points) = POINTS.iter().find(|(named, _, _)| *named == kind).unwrap_or(&POINTS[0]);
+  let mut named_own = false;
 
-  for (point, named, takes) in at_points {
+  for (point, named) in points {
     for path in named {
-      if !takes.contains(&path.as_str()) || (path != MEMORY_PACK && path != kind_file) {
+      let takes = POINTS
+        .iter()
+        .find(|(_, file, _)| *file == path.as_str())
+        .map_or(&[][..], |(_, _, takes)| takes);
+
+      if !takes.contains(&point) {
         return Err(format!(
           "its {EXTENSION} contributes {path:?} as {point}; a bundle carries one item, so its {point} name only the \
            file at its root a {kind} puts through it"
+        ));
+      }
+
+      if path != *own_file && path != MEMORY_PACK {
+        return Err(format!(
+          "its {EXTENSION} contributes {path:?} as {point}, which is another kind's file; a bundle carries one \
+           item, whose own kind file is {own_file}"
         ));
       }
 
@@ -216,15 +277,16 @@ fn contributions_faults(bundle: &Bundle, kind: &str, contributes: &Contributes) 
         return Err(format!("its {EXTENSION} contributes {path:?}, which the bundle does not hold"));
       }
 
-      named_kind_file |= path == kind_file;
+      named_own |= path == *own_file && own_points.contains(&point);
     }
   }
 
-  if !named_kind_file {
-    return Err(format!("its {EXTENSION} does not contribute the item's own {kind_file}"));
+  if !named_own {
+    return Err(format!("its {EXTENSION} does not contribute the item's own {own_file}"));
   }
 
-  if bundle.files.contains_key(MEMORY_PACK)
+  if *own_file != MEMORY_PACK
+    && bundle.files.contains_key(MEMORY_PACK)
     && !contributes.memory_packs.iter().any(|path| path == MEMORY_PACK)
   {
     return Err(format!(

@@ -98,6 +98,13 @@ enum Verb {
     /// The app's key, as its `[app]` table names it.
     key: String,
   },
+  /// A built-in extension the platform's own service declares from the `bmo-extension.toml` in its repository
+  /// (`docs/catalogue.md`, 「Built-in extensions」); the store lists what stands, and no install touches it.
+  #[command(arg_required_else_help = true)]
+  Extension {
+    #[command(subcommand)]
+    verb: ExtensionVerb,
+  },
   /// Every registered tool.
   List {
     /// The pointers as they stand, as JSON.
@@ -129,6 +136,33 @@ enum Verb {
 }
 
 #[derive(Subcommand)]
+enum ExtensionVerb {
+  /// Stands the service's built-in extension: its record written beside the catalogues and its app's two settings
+  /// declared, offered and on where no link of the delegation chain says otherwise.
+  Declare {
+    /// The manifest file: `bmo-extension.toml`, beside the icon it names where it names one.
+    file: PathBuf,
+    /// The service declaring it, which the deployment names; the platform's own where left out.
+    #[arg(long)]
+    service: Option<String>,
+  },
+  /// Reads and checks a manifest, writing nothing and declaring nothing.
+  Check {
+    /// The manifest file.
+    file: PathBuf,
+    #[arg(long)]
+    service: Option<String>,
+  },
+  /// Takes a built-in extension away, its app's two settings with it; a service's removal calls it.
+  Withdraw {
+    /// The extension's name, as its manifest gives it.
+    name: String,
+  },
+  /// Every built-in extension that stands, as a JSON array.
+  List,
+}
+
+#[derive(Subcommand)]
 enum CatalogueVerb {
   /// Shares a version of a maker's item, its kind read off the bundle, declaring its two settings on the delegation
   /// chain.
@@ -155,6 +189,12 @@ enum CatalogueVerb {
     /// The maker's language, which a plain text the item names no language for is read in.
     #[arg(long)]
     language: Option<String>,
+  },
+  /// A bundle read as an item and nothing kept: what a share of it would say it is.
+  Preview {
+    /// The source bundle's file, `{"files": {<path>: <text>}}`.
+    #[arg(long)]
+    bundle: PathBuf,
   },
   /// One locale's text of an item set, or cleared.
   Text {
@@ -393,6 +433,13 @@ fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode {
       note,
     } => of(&company).and_then(|catalogue| record(kept::promote(&catalogue, &id, &by, &note))),
     CatalogueVerb::Promotions => Ok(serde_json::Value::Array(kept::promotions(data_root))),
+    CatalogueVerb::Preview { bundle } => std::fs::read_to_string(&bundle)
+      .map_err(|why| format!("the bundle could not be read: {why}"))
+      .and_then(|text| {
+        serde_json::from_str::<Bundle>(&text)
+          .map_err(|why| format!("the bundle {} does not read: {why}", bundle.display()))
+      })
+      .and_then(|bundle| kept::preview(data_root, &bundle)),
     CatalogueVerb::Seen { company, account } => of(&company)
       .and_then(|catalogue| catalogue.seen(&account))
       .map(|at| serde_json::json!({ "at": at })),
@@ -613,6 +660,47 @@ fn main() -> ExitCode {
       let done = install::app(&file, chain.as_ref(), &mut said);
 
       finish(done, &said)
+    }
+    Verb::Extension { verb } => {
+      let mut said = Vec::new();
+      let chain = mcp_host::chain::Chain::named(&data_root);
+
+      let done = match verb {
+        ExtensionVerb::Declare { file, service } => {
+          let service = service.unwrap_or_else(|| "bmo".to_owned());
+
+          mcp_host::builtin::declare(&data_root, chain.as_ref(), &file, &service, false, &mut said)
+            .map(|built| serde_json::to_value(built).unwrap_or_default())
+        }
+        ExtensionVerb::Check { file, service } => {
+          let service = service.unwrap_or_else(|| "bmo".to_owned());
+
+          mcp_host::builtin::read(&file, &service).and_then(|built| {
+            serde_json::to_value(built).map_err(|why| format!("the record does not write: {why}"))
+          })
+        }
+        ExtensionVerb::Withdraw { name } => {
+          mcp_host::builtin::withdraw(&data_root, chain.as_ref(), &name, &mut said)
+            .map(|()| serde_json::json!({ "withdrawn": name }))
+        }
+        ExtensionVerb::List => serde_json::to_value(mcp_host::builtin::list(&data_root))
+          .map_err(|why| format!("the records do not write: {why}")),
+      };
+
+      for line in &said {
+        eprintln!("bmo-pocket: {line}");
+      }
+
+      match done {
+        Ok(value) => {
+          println!("{value}");
+          ExitCode::SUCCESS
+        }
+        Err(why) => {
+          eprintln!("bmo-pocket: {why}");
+          ExitCode::FAILURE
+        }
+      }
     }
     Verb::AppRemove { key } => {
       let mut said = Vec::new();
