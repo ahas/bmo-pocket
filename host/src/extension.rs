@@ -86,6 +86,8 @@ struct File {
   #[serde(default)]
   dependencies: Vec<String>,
   #[serde(default)]
+  pack: Vec<String>,
+  #[serde(default)]
   contributes: Contributes,
 }
 
@@ -118,6 +120,10 @@ pub struct Extension {
   pub engines: BTreeMap<String, String>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub dependencies: Vec<String>,
+  /// The members of a pack: other extensions this one stands the store for, each `<publisher>.<name>`, which are
+  /// installed with it and refused with it where one cannot be (docs/catalogue.md, 「The extension manifest」).
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub pack: Vec<String>,
   pub contributes: Contributes,
 }
 
@@ -210,6 +216,10 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     return Err(format!("its {EXTENSION} names the dependency {dependency:?}; it is <publisher>.<name>"));
   }
 
+  if let Some(member) = file.pack.iter().find(|member| !dependency_name(member)) {
+    return Err(format!("its {EXTENSION} names the pack member {member:?}; it is <publisher>.<name>"));
+  }
+
   let icon_svg =
     match file.icon.as_deref() {
       None => None,
@@ -236,6 +246,7 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     repository: file.repository,
     engines: file.engines,
     dependencies: file.dependencies,
+    pack: file.pack,
     contributes: file.contributes,
   }))
 }

@@ -670,6 +670,42 @@ fn an_extension_manifest_wraps_each_kind_and_its_texts_stand_over_the_kind_files
   assert_eq!(shared(&kept, &service, &share_of("v1", server)).unwrap().kind, "mcp");
 }
 
+#[test]
+fn a_pack_names_its_members_kept_on_the_version_and_an_out_of_shape_member_is_refused() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+  let with = |lines: &str| {
+    extended(
+      bundle("weekly", "summary", ""),
+      &format!(
+        "name = \"weekly\"\npublisher = \"team-tools\"\ncategories = [\"app\"]\n{lines}\n[contributes]\napps = [\"tool.toml\"]\n"
+      ),
+    )
+  };
+
+  let record = shared(
+    &kept,
+    &service,
+    &share_of(
+      "v1",
+      with("dependencies = [\"team-tools.calendar\"]\npack = [\"team-tools.notes\", \"team-tools.chart\"]"),
+    ),
+  )
+  .unwrap();
+  let extension = record.versions[0].extension.clone().expect("the manifest is kept on the version");
+
+  assert_eq!(
+    extension.pack,
+    vec!["team-tools.notes".to_owned(), "team-tools.chart".to_owned()],
+    "a pack's members are kept with the version, as its dependencies are"
+  );
+
+  let why = shared(&kept, &service, &share_of("v1", with("pack = [\"just-a-name\"]"))).unwrap_err();
+
+  assert!(why.contains("pack member"), "the pack member out of shape is named: {why}");
+}
+
 // A persona's or a system prompt's bundle: the markdown `file` with the front matter given and the body.
 fn piece(file: &str, front: &str, body: &str) -> Bundle {
   Bundle {

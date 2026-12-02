@@ -89,7 +89,11 @@
   - `categories`, each one of `persona`, `memory-pack`, `system-prompt`, `tool`, `app`, `skill` and `mcp`;
   - `repository`, an `https` address the source is kept at;
   - `engines`, a table of what the extension needs by name, `bmo` the platform's version range, kept as written;
-  - `dependencies`, other extensions it needs, each `<publisher>.<name>`, kept as written;
+  - `dependencies`, other extensions it needs, each `<publisher>.<name>`, kept with the version; the store installs
+    each one with the item and refuses the whole install with a clear reason where one of them cannot be (the agency's
+    `docs/person-nodes.md`, 「Installing one」);
+  - `pack`, the members of a pack: other extensions this one stands in the store for, each `<publisher>.<name>`,
+    installed with it and refused with it exactly as a dependency is;
   - `[contributes]`, what it puts into the platform, each a list of the bundle's paths by contribution point:
     `tools` or `apps`, a personal app's `tool.toml`; `skills`, a skill's `SKILL.md`; `mcp_servers`, an MCP server's
     `mcp.toml`; `memory_packs`, the bundle's `memory.toml`; `personas`; and `system_prompts`.
