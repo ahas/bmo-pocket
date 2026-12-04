@@ -10,9 +10,8 @@ name; it reads their manifests.
 
 ## Rules
 
-- **`docs/` is canonical.** Read the document covering a change before changing code. A change that would
-  make it wrong or incomplete repairs it first, stating what is true now, and the code is then written to
-  match.
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - **No dependency from another repository but the base libraries** `bmo-app-transport`, `bmo-chat`,
   `bmo-chat-client`, `bmo-console-face` and `bmo-ui`: no `bmo-*` crate or package of another unit, no path
   outside the repository, no git source. Another unit is reached over its documented API, on the road
@@ -29,7 +28,6 @@ name; it reads their manifests.
   the root `tests/`. No test module sits in `src/`.
 - **No directory named after its parent** (no `x/x`), **no folder named for a language**, and **only Cargo
   manifests at the root**: the root `Cargo.toml` is the workspace and the repository's own package.
-- **Documents state what is true now**: no change history, no quoted source and no file-and-line pins.
 
 ## Checks
 
