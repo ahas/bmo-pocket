@@ -346,7 +346,9 @@ fn no_code_or_test_file_holds_hangul() {
 fn the_hangul_check_finds_a_syllable_and_a_letter_and_passes_other_scripts() {
   let syllable = char::from_u32(0xAC00).unwrap();
   let letter = char::from_u32(0x3131).unwrap();
-  let text = format!("plain\nsays {syllable}\ncaf\u{e9} and \u{4e2d}\n{letter}\n");
+  let accent = char::from_u32(0xE9).unwrap();
+  let han = char::from_u32(0x4E2D).unwrap();
+  let text = format!("plain\nsays {syllable}\ncaf{accent} and {han}\n{letter}\n");
 
   assert_eq!(hangul_lines(&text), [2, 4]);
   assert!(

@@ -457,25 +457,25 @@ fn text_stands_by_locale_a_plain_string_in_the_makers_language_and_one_locale_is
   let several = bundle(
     "weekly",
     "weekly_summary",
-    "\n[app]\nkey = \"w\"\nlanguage = \"en\"\nname = { en = \"Weekly\", ja = \"週報\" }\ndescription = { en = \"Sums up the week.\", ja = \"週をまとめる。\" }\n",
+    "\n[app]\nkey = \"w\"\nlanguage = \"en\"\nname = { en = \"Weekly\", ja = \"Shuuhou\" }\ndescription = { en = \"Sums up the week.\", ja = \"Shuu wo matomeru.\" }\n",
   );
   let record = shared(&kept, &service, &share_of("v2", several)).unwrap();
 
   assert_eq!(record.language.as_deref(), Some("en"));
   assert_eq!(record.title, "Weekly");
   assert_eq!(record.titles.len(), 3);
-  assert_eq!(record.titles["ja"], "週報");
+  assert_eq!(record.titles["ja"], "Shuuhou");
 
   let record =
-    catalogue::set_text(&kept, "17-weekly", "zh-CN", Some(("周报", "总结一周。")), true).unwrap();
+    catalogue::set_text(&kept, "17-weekly", "zh-CN", Some(("Zhoubao", "Zongjie yizhou.")), true).unwrap();
 
   assert!(record.machine.contains("zh-CN"));
 
   let record =
-    catalogue::set_text(&kept, "17-weekly", "zh-CN", Some(("周报", "汇总本周。")), false).unwrap();
+    catalogue::set_text(&kept, "17-weekly", "zh-CN", Some(("Zhoubao", "Huizong benzhou.")), false).unwrap();
 
   assert!(!record.machine.contains("zh-CN"));
-  assert_eq!(record.descriptions["zh-CN"], "汇总本周。");
+  assert_eq!(record.descriptions["zh-CN"], "Huizong benzhou.");
   assert!(catalogue::set_text(&kept, "17-weekly", "fr", Some(("x", "y")), false).is_err());
   assert!(catalogue::set_text(&kept, "17-weekly", "ko", Some(("", "y")), false).is_err());
 
