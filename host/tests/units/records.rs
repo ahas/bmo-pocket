@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bmo_tool::{Kept, Session};
-use mcp_host::records::{Records, now_ms};
+use mcp_host::records::{Records, TOKEN_PREFIX, kept_token, now_ms};
 use serde_json::json;
 
 // A value a record keeps — a browser, in the web tools — that notes being ended.
@@ -58,4 +58,46 @@ async fn a_record_past_its_expiry_is_dropped_at_the_next_sweep_and_its_kept_valu
   assert!(records.get(&resident).is_some() && records.get(&run).is_some());
   // What the others keep lives in the host's own process, so it goes as the host stops: a browser is
   // started to die with the process that started it.
+}
+
+// The form the shared secret shapes' `sk-key` shape finds a run by: `sk-` and at least 20 of its letters after.
+fn found_by_its_prefix(token: &str) -> bool {
+  token.starts_with(TOKEN_PREFIX)
+    && token.strip_prefix("sk-").is_some_and(|rest| {
+      rest.len() >= 20
+        && rest.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    })
+}
+
+// The issuer token and the console token a first start makes, and every session's token, are minted under the
+// prefix, so the secret shapes find each wherever it is written.
+#[test]
+fn every_token_the_host_mints_begins_with_its_prefix() {
+  let place = tempfile::tempdir().unwrap();
+  let made = kept_token(&place.path().join("tool-host/issuer-token")).unwrap();
+  let records = Records::load(&place.path().join("sessions")).unwrap();
+  let issued = records.issue(session(None)).unwrap();
+
+  for token in [&made, &issued] {
+    assert!(
+      found_by_its_prefix(token),
+      "a token of {} bytes is not minted under the prefix",
+      token.len()
+    );
+  }
+
+  assert!(records.get(&issued).is_some());
+}
+
+// A token file made before the prefix is read as it stands and never rewritten, so its token goes on working.
+#[test]
+fn a_token_made_before_the_prefix_is_read_as_it_stands() {
+  let place = tempfile::tempdir().unwrap();
+  let file = place.path().join("console-token");
+  let bare = "0f".repeat(32);
+
+  std::fs::write(&file, format!("{bare}\n")).unwrap();
+
+  assert_eq!(kept_token(&file).unwrap(), bare);
+  assert_eq!(std::fs::read_to_string(&file).unwrap(), format!("{bare}\n"));
 }

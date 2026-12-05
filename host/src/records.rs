@@ -55,9 +55,16 @@ fn lapsed(session: &Session, now: u64) -> bool {
   session.lapsed(now)
 }
 
-// A fresh token, as a record or the issuer is known by.
+/// What every token the host mints begins with, so the shared secret shapes find it by its prefix alone
+/// (docs/mcp-host.md, 「Tokens」).
+pub const TOKEN_PREFIX: &str = "sk-bmo-";
+
+// A fresh token, as a record, the issuer or the console is known by: the prefix and 32 random bytes in
+// lowercase hexadecimal.
 fn fresh_token() -> String {
-  rand::random::<[u8; 32]>().iter().map(|byte| format!("{byte:02x}")).collect()
+  let random: String = rand::random::<[u8; 32]>().iter().map(|byte| format!("{byte:02x}")).collect();
+
+  format!("{TOKEN_PREFIX}{random}")
 }
 
 /// A token of the host's own kept in `file`, the issuer token or the console token (docs/mcp-host.md, 「Tokens」): read

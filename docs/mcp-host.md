@@ -221,6 +221,20 @@ flowchart TD
   writes nothing, so a console holding it can show the host but never issue a session or call a tool.
 - **A held session's token** is a tool session's token like any other, kept by the host itself in a file beside
   its declaration (「Held sessions」).
+- **Every token the host mints is written `sk-bmo-` and 32 random bytes in lowercase hexadecimal,** the issuer
+  token, the console token and each tool session's alike, so the shared secret shapes (bmo-chat's
+  `docs/secret-shapes.md`) find it by its prefix wherever it is written. The host compares a token whole, so one
+  minted before the prefix goes on working until it is made anew.
+- **A token is made anew as follows:**
+  - the issuer token: remove `tool-host/issuer-token` under the data root and run
+    `systemctl --user restart bmo-mcp-host.service`; the host writes a new one as it starts, and an issuer that read
+    the file only at its own start is restarted to read it again;
+  - the console token: remove `tool-host/console-token` under the data root, run
+    `systemctl --user restart bmo-mcp-host.service`, put the new token in place of the old one on the
+    `POCKET_TOKEN` line of `env/web-console.env`, which the install wrote from the file, and restart the console
+    that reads it (`systemctl --user restart bmo-web.service`);
+  - a tool session's token is never made anew: its issuer issues a new session and revokes the old one, and a
+    held session's is issued afresh within one beat once it is revoked (「Held sessions」).
 
 ## Held sessions
 
