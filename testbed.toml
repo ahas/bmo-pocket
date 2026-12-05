@@ -23,7 +23,9 @@ setup = [
 ]
 
 [check]
-quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data"]
+quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "language"]
+# The lines of another language a test gives as its input: an app's names and descriptions in other locales.
+language_ledger = "docs/language-ledger.json"
 base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
