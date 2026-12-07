@@ -77,6 +77,58 @@ fn a_built_in_manifest_is_read_as_a_record_with_its_names_and_its_texts() {
   );
 }
 
+// A service's tool, with one entry, declaring its app; its skill; and its holder line, beside its manifest.
+const TOOL: &str = "[tool]\nname = \"note\"\nprotocol = 1\nrun = [\"note-tool\"]\n\n[app]\nkey = \"note\"\nname = \"Notes\"\ndescription = \"Keeping and finding one's notes.\"\n\n[[entry]]\nnamespace = \"bmo\"\nname = \"note_find\"\ntitle = \"Find notes\"\ndescription = \"The person's notes that match the words.\"\ninput = \"note_find.json\"\ncapabilities = [\"room.tools\"]\n";
+const SKILL: &str = "---\nname: bmo-note\ndescription: How the note entries read and write one person's notes.\n---\n\nBody.\n";
+const HOLDER: &str = "held_by = \"note\"\n\n[[memory]]\nkey = \"note.when\"\ntype = \"tip\"\nrecall_condition = \"a note to keep or find\"\ntext = \"Keep and find notes with bmo/note_*.\"\n\n[[memory]]\nkey = \"note.other\"\ntext = \"Not named by the manifest.\"\n";
+
+#[test]
+fn a_built_in_tells_each_thing_it_contributes_by_its_service_s_own_files() {
+  let dir = tempfile::tempdir().unwrap();
+  let named = NOTE.replace(
+    "apps = [\"note\"]",
+    "apps = [\"note\"]\ntools = [\"note\", \"missing\"]\nskills = [\"bmo-note\"]",
+  );
+  let manifest = wrote(dir.path(), &named, None);
+
+  fs::create_dir_all(dir.path().join("tools/note")).unwrap();
+  fs::write(dir.path().join("tools/note/tool.toml"), TOOL).unwrap();
+  fs::create_dir_all(dir.path().join("skills/bmo-note")).unwrap();
+  fs::write(dir.path().join("skills/bmo-note/SKILL.md"), SKILL).unwrap();
+  fs::create_dir_all(dir.path().join("deploy")).unwrap();
+  fs::write(dir.path().join("deploy/brain-holder.toml"), HOLDER).unwrap();
+
+  let built = builtin::read(&manifest, "note").unwrap();
+  let told = |point: &str, name: &str| built.about.get(point).and_then(|one| one.get(name)).cloned();
+
+  assert_eq!(
+    told("tools", "note").as_deref(),
+    Some("Find notes: The person's notes that match the words.")
+  );
+  assert_eq!(told("tools", "missing"), None, "a tool the repository does not hold tells nothing");
+  assert_eq!(told("apps", "note").as_deref(), Some("Keeping and finding one's notes."));
+  assert_eq!(
+    told("skills", "bmo-note").as_deref(),
+    Some("How the note entries read and write one person's notes.")
+  );
+  assert_eq!(
+    told("memory_packs", "note.when").as_deref(),
+    Some("Keep and find notes with bmo/note_*.")
+  );
+  assert_eq!(built.memories.len(), 1, "only the lessons the manifest names: {:?}", built.memories);
+  assert_eq!(built.memories[0].recall_condition, "a note to keep or find");
+
+  let bare = tempfile::tempdir().unwrap();
+  let alone = builtin::read(&wrote(bare.path(), NOTE, None), "note").unwrap();
+
+  assert_eq!(
+    alone.about.get("apps").and_then(|one| one.get("note")).map(String::as_str),
+    Some("Notes the person keeps."),
+    "the app the extension is is told by the extension's own description where no tool declares it"
+  );
+  assert!(alone.memories.is_empty() && !alone.about.contains_key("memory_packs"));
+}
+
 #[test]
 fn a_built_in_is_declared_listed_and_withdrawn_with_its_app_settings() {
   let dir = tempfile::tempdir().unwrap();

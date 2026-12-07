@@ -130,6 +130,13 @@
   tools' entries, the skills, the servers, the holder line it leaves in every brain. Names are 1 to 64 characters
   from letters, digits, `-`, `_`, `.`, `:`, `/`, spaces and commas, at most 200 in all and 64 a point; a manifest
   contributing nothing is refused.
+- **Each thing it names is told by the service's own files beside the manifest,** so the store can say what each
+  value is before anybody installs: a tool by the entries its `tools/<name>/tool.toml` serves (each entry's title
+  and description), an app by the description of the tool that declares it, else the extension's own for the app
+  the extension is, a skill by its `skills/<name>/SKILL.md` front matter's description, and a lesson by its text in
+  the holder line `deploy/brain-holder.toml` declares. The record keeps these as `about`, by point and then by name,
+  and the lessons its `memory_packs` name as `memories`, as a shared version keeps its memory pack. A thing none of
+  them tells is left out of `about`; a manifest is never refused for it.
 - **Its key is its name.** A built-in shares the app key of the service it describes, so the store's switch, the
   console's screen gate and the tool host's withholding all ask the same setting; a service whose app is already
   declared is asked of again with the platform's defaults, which are the same. Where it names no `publisher`, it

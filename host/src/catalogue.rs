@@ -779,6 +779,14 @@ fn front_matter(file: &str, text: &str) -> Result<FrontMatter, String> {
   Err(format!("its {file}'s front matter is never closed"))
 }
 
+/// The one-line description a markdown item's front matter gives, none where its front matter does not read.
+pub(crate) fn front_matter_description(text: &str) -> Option<String> {
+  front_matter(SKILL, text)
+    .ok()
+    .map(|front| front.description.trim().to_owned())
+    .filter(|one| !one.is_empty())
+}
+
 // A markdown item — a skill, a persona or a system prompt — read off its bundle: its name and one-line description
 // in its front matter, its texts where it gives them, and its body as its program reads it.
 fn read_document(bundle: &Bundle, file: &str, kind: &'static str) -> Result<Read, String> {

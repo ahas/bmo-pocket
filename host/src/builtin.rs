@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use bmo_tool::manifest::{AppPart, Text};
+use bmo_tool::manifest::{AppPart, MANIFEST, Manifest, Text, tool_folders};
 use serde::{Deserialize, Serialize};
 
+use crate::catalogue::{PackedMemory, SKILL, front_matter_description};
 use crate::chain::Chain;
 use crate::extension::{CATEGORIES, dependency_name, publisher_name};
 use crate::records::now_ms;
@@ -23,6 +24,15 @@ const NAME_MOST: usize = 64;
 const CONTRIBUTED_MOST: usize = 64;
 const CONTRIBUTIONS_MOST: usize = 200;
 const CONTRIBUTION_POINT_MOST: usize = 64;
+
+// The longest text a contributed thing is told by.
+const ABOUT_MOST: usize = 2000;
+
+// Where a service's repository keeps what a built-in names, beside its manifest: its tools' folders, its skills'
+// folders and the holder line its deployment leaves in every brain (docs/catalogue.md, 「Built-in extensions」).
+const TOOLS: &str = "tools";
+const SKILLS: &str = "skills";
+const HOLDER: &str = "deploy/brain-holder.toml";
 
 // The publisher a service that names none publishes under: the platform's own.
 const DEFAULT_PUBLISHER: &str = "bmo";
@@ -118,6 +128,13 @@ pub struct BuiltIn {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub dependencies: Vec<String>,
   pub contributes: Contributes,
+  /// What each contributed thing is, by point and then by name, as the service's own files say it: a tool by its
+  /// entries, an app and a skill by their descriptions, a lesson by its text. A thing none of them tells is left out.
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  pub about: BTreeMap<String, BTreeMap<String, String>>,
+  /// The lessons its holder line leaves in every brain, those its `memory_packs` name.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub memories: Vec<PackedMemory>,
   /// The service that declared it, which its deployment names.
   pub service: String,
   pub declared_at: u64,
@@ -249,6 +266,10 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
   let title = file.display_name.clone().unwrap_or_else(|| file.name.clone().into());
   let description = file.description.clone().unwrap_or_default();
 
+  let beside = manifest.parent().unwrap_or_else(|| Path::new("."));
+  let memories = holder_lessons(beside, &file.contributes.memory_packs);
+  let about = about(beside, &file.name, description.one(), &file.contributes, &memories);
+
   Ok(BuiltIn {
     name: file.name,
     publisher: file.publisher.unwrap_or_else(|| DEFAULT_PUBLISHER.to_owned()),
@@ -265,9 +286,137 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
     engines: file.engines,
     dependencies: file.dependencies,
     contributes: file.contributes,
+    about,
+    memories,
     service: service.to_owned(),
     declared_at: now_ms(),
   })
+}
+
+// The holder line as the service's deployment declares it: the lessons it leaves in every brain.
+#[derive(Deserialize)]
+struct HolderFile {
+  #[serde(default)]
+  memory: Vec<HolderRow>,
+}
+
+#[derive(Deserialize)]
+struct HolderRow {
+  key: String,
+  #[serde(rename = "type", default = "tip")]
+  kind: String,
+  text: String,
+  #[serde(default)]
+  recall_condition: String,
+  #[serde(default)]
+  importance: Option<u8>,
+}
+
+fn tip() -> String {
+  "tip".to_owned()
+}
+
+// The lessons of the service's holder line its manifest names, in the order it names them; none where the
+// service keeps no holder line beside its manifest or it does not read.
+fn holder_lessons(beside: &Path, named: &[String]) -> Vec<PackedMemory> {
+  let Some(file) = fs::read_to_string(beside.join(HOLDER))
+    .ok()
+    .and_then(|text| toml::from_str::<HolderFile>(&text).ok())
+  else {
+    return Vec::new();
+  };
+
+  named
+    .iter()
+    .filter_map(|key| file.memory.iter().find(|row| &row.key == key))
+    .map(|row| PackedMemory {
+      key: row.key.clone(),
+      kind: if row.kind == "check" { "check".to_owned() } else { "tip".to_owned() },
+      text: row.text.trim().to_owned(),
+      recall_condition: row.recall_condition.trim().to_owned(),
+      importance: row.importance.filter(|one| (1..=10).contains(one)),
+    })
+    .filter(|lesson| !lesson.text.is_empty())
+    .collect()
+}
+
+// What each contributed thing is, read off the service's own files beside its manifest: a tool by the entries its
+// `tool.toml` serves, an app by the description of the tool that declares it (the extension's own for the app
+// the extension is), a skill by its front matter's description, a lesson by its text. Nothing found tells
+// nothing; a manifest is never refused for it.
+fn about(
+  beside: &Path,
+  name: &str,
+  description: &str,
+  contributes: &Contributes,
+  memories: &[PackedMemory],
+) -> BTreeMap<String, BTreeMap<String, String>> {
+  let tools = beside.join(TOOLS);
+  let manifests: Vec<Manifest> = tool_folders(&tools)
+    .into_iter()
+    .filter_map(|folder| {
+      let text = fs::read_to_string(tools.join(&folder).join(MANIFEST)).ok()?;
+
+      Manifest::parse(&text, &folder).ok()
+    })
+    .collect();
+
+  let tool = |word: &str| {
+    let entries: Vec<String> = manifests
+      .iter()
+      .filter(|one| one.tool.name == word)
+      .flat_map(|one| one.entries.iter())
+      .chain(manifests.iter().flat_map(|one| one.entries.iter()).filter(|entry| entry.name == word))
+      .map(|entry| match entry.title.as_deref() {
+        Some(title) if !title.trim().is_empty() => {
+          format!("{}: {}", title.trim(), entry.description.trim())
+        }
+        _ => entry.description.trim().to_owned(),
+      })
+      .collect();
+
+    Some(entries.join("\n"))
+  };
+  let app = |word: &str| {
+    manifests
+      .iter()
+      .filter_map(|one| one.app.as_ref())
+      .find(|app| app.key == word)
+      .map(|app| app.description.one().to_owned())
+      .or_else(|| (word == name).then(|| description.to_owned()))
+  };
+  let skill = |word: &str| {
+    fs::read_to_string(beside.join(SKILLS).join(word).join(SKILL))
+      .ok()
+      .and_then(|text| front_matter_description(&text))
+  };
+  let lesson = |word: &str| memories.iter().find(|one| one.key == word).map(|one| one.text.clone());
+
+  let mut told = BTreeMap::new();
+
+  for (point, words) in contributes.every() {
+    let telling: &dyn Fn(&str) -> Option<String> = match point {
+      "tools" => &tool,
+      "apps" => &app,
+      "skills" => &skill,
+      "memory_packs" => &lesson,
+      _ => continue,
+    };
+    let said: BTreeMap<String, String> = words
+      .iter()
+      .filter_map(|word| {
+        let text = telling(word)?.trim().to_owned();
+
+        (!text.is_empty()).then(|| (word.clone(), text.chars().take(ABOUT_MOST).collect()))
+      })
+      .collect();
+
+    if !said.is_empty() {
+      told.insert(point.to_owned(), said);
+    }
+  }
+
+  told
 }
 
 /// The name a service's `bmo-extension.toml` gives its built-in extension, read alone: taking an extension away asks
