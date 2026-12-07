@@ -1120,6 +1120,11 @@ async fn the_toolbook_lists_describes_and_calls_what_the_namespaces_do_not_list(
     })
   );
 
+  // Each word of a query is looked for on its own, so words apart and one inside a possessive find the tool.
+  let worded = called(&host, &seeker, "toolbook", "list", json!({ "query": "bed plants" })).await;
+
+  assert_eq!(text(&worded), "garden/plant_list · call — Asked with a bed, that bed's plants.");
+
   let described =
     text(&called(&host, &seeker, "toolbook", "describe", json!({ "tool": "notes/history" })).await);
 

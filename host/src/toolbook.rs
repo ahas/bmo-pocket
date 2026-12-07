@@ -107,17 +107,22 @@ pub fn line(booked: &Booked) -> String {
 }
 
 /// The list: the booked tools the session holds, in order of full name, narrowed by `query` where one is
-/// given.
+/// given to those whose full name or description holds each of its words, wherever it stands, so words
+/// apart, in another order or inside a longer one (a possessive, a plural) still find the tool.
 pub fn listed(held: &[Entry], query: Option<&str>) -> Vec<Booked> {
-  let query = query.map(str::trim).filter(|query| !query.is_empty()).map(str::to_lowercase);
+  let words: Vec<String> = query
+    .map(|query| query.split_whitespace().map(str::to_lowercase).collect())
+    .unwrap_or_default();
   let mut booked: Vec<Booked> = held
     .iter()
     .filter(|entry| !entry.resident())
     .filter(|entry| {
-      query.as_ref().is_none_or(|query| {
-        entry.full_name().to_lowercase().contains(query)
-          || entry.description().to_lowercase().contains(query)
-      })
+      let name = entry.full_name().to_lowercase();
+      let description = entry.description().to_lowercase();
+
+      words
+        .iter()
+        .all(|word| name.contains(word.as_str()) || description.contains(word.as_str()))
     })
     .map(|entry| Booked {
       tool: entry.full_name(),

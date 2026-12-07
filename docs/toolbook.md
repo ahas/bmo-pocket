@@ -21,7 +21,7 @@
 - **The toolbook's four tools,** under the server name `toolbook`, for every record the host serves:
   - **`list`:** the booked tools this session may call, one line each: the tool's full name, which of `call` and
     `act` reaches it, and the first sentence of its description. An optional `query` narrows the list to the tools
-    whose full name or description holds it.
+    whose full name or description holds each of its words, wherever it stands.
   - **`describe`:** one tool's description, then its manual's full text where its manifest names one, its input
     schema, its read-only hint and, where it declares one, the schema of what it answers with, and which of `call`
     and `act` reaches it.
