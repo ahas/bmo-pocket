@@ -10,6 +10,7 @@ use std::fs;
 use std::process::Command;
 
 use mcp_host::catalogue::{self, Bundle, Catalogue, Share, app_key, source_hash};
+use mcp_host::chain::Chain;
 use mcp_host::install;
 use mcp_host::placed::Catalogue as Placed;
 use mcp_host::registry::Registry;
@@ -73,7 +74,7 @@ fn mcp(server: &str, more: &str) -> Bundle {
 }
 
 fn shared(kept: &Catalogue, service: &AccountService, asked: &Share) -> Result<catalogue::Record, String> {
-  catalogue::share(kept, Some(&service.chain()), asked, &mut Vec::new())
+  catalogue::share(kept, &service.chain(), asked, &mut Vec::new())
 }
 
 #[test]
@@ -108,7 +109,7 @@ fn a_share_declares_the_app_neither_offered_nor_on_and_keeps_its_version_and_sou
   let mut said = Vec::new();
   let record = catalogue::share(
     &kept,
-    Some(&service.chain()),
+    &service.chain(),
     &share_of("v1", bundle("weekly", "weekly_summary", "")),
     &mut said,
   )
@@ -136,7 +137,7 @@ fn a_share_declares_the_app_neither_offered_nor_on_and_keeps_its_version_and_sou
 
   let again = catalogue::share(
     &kept,
-    Some(&service.chain()),
+    &service.chain(),
     &share_of("v1", bundle("weekly", "weekly_summary", "")),
     &mut said,
   );
@@ -162,7 +163,9 @@ fn a_share_is_refused_for_what_no_personal_app_may_be_and_without_an_account_ser
   outside.files.insert("../escape".to_owned(), String::new());
 
   let refused = |asked: &Share, chain: bool| {
-    catalogue::share(&kept, chain.then(|| service.chain()).as_ref(), asked, &mut Vec::new()).unwrap_err()
+    let chain = if chain { service.chain() } else { Chain::default() };
+
+    catalogue::share(&kept, &chain, asked, &mut Vec::new()).unwrap_err()
   };
 
   assert!(refused(&share_of("v1", outside), true).contains("outside the app's folder"));
@@ -178,7 +181,9 @@ fn a_share_is_refused_for_what_no_personal_app_may_be_and_without_an_account_ser
   );
   assert!(Catalogue::of(dir.path(), "../2").is_err());
   assert!(kept.list().is_empty());
-  assert!(catalogue::share(&kept, None, &share_of("v1", Bundle::default()), &mut said).is_err());
+  assert!(
+    catalogue::share(&kept, &Chain::default(), &share_of("v1", Bundle::default()), &mut said).is_err()
+  );
 }
 
 #[test]
@@ -190,7 +195,7 @@ fn copies_reviews_approvals_withdrawals_owners_and_promotions_are_kept() {
 
   catalogue::share(
     &kept,
-    Some(&service.chain()),
+    &service.chain(),
     &share_of("v1", bundle("weekly", "weekly_summary", "")),
     &mut said,
   )
@@ -231,7 +236,7 @@ fn copies_reviews_approvals_withdrawals_owners_and_promotions_are_kept() {
   // A new version of a withdrawn app stands it again.
   let record = catalogue::share(
     &kept,
-    Some(&service.chain()),
+    &service.chain(),
     &share_of("v2", bundle("weekly", "weekly_summary", "")),
     &mut said,
   )

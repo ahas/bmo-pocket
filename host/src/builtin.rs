@@ -436,7 +436,7 @@ pub fn name_of(manifest: &Path) -> Result<String, String> {
 /// declaring nothing.
 pub fn declare(
   data_root: &Path,
-  chain: Option<&Chain>,
+  chain: &Chain,
   manifest: &Path,
   service: &str,
   check: bool,
@@ -450,13 +450,6 @@ pub fn declare(
     said.push(format!("{} is a sound built-in extension, contributing to {points} points", built.name));
     return Ok(built);
   }
-
-  let Some(chain) = chain else {
-    return Err(format!(
-      "the settings of the app {} could not be declared: no account service is named",
-      built.name
-    ));
-  };
 
   let app = AppPart {
     key: built.name.clone(),
@@ -472,7 +465,11 @@ pub fn declare(
     on: true,
   };
 
-  said.extend(chain.declare(&app).map_err(|why| format!("the app {}: {why}", built.name))?);
+  said.extend(
+    chain
+      .declare(&app)
+      .map_err(|why| format!("the settings of the app {} could not be declared: {why}", built.name))?,
+  );
 
   let into = record_file(data_root, &built.name);
 
@@ -489,25 +486,18 @@ pub fn declare(
 
 /// The built-in taken away: its record gone and its app's two settings off the chain, which is what a service's
 /// removal leaves behind. Where no record stands, it says so and changes nothing.
-pub fn withdraw(
-  data_root: &Path,
-  chain: Option<&Chain>,
-  name: &str,
-  said: &mut Vec<String>,
-) -> Result<(), String> {
+pub fn withdraw(data_root: &Path, chain: &Chain, name: &str, said: &mut Vec<String>) -> Result<(), String> {
   name_fault(name)?;
 
   if !record_file(data_root, name).is_file() {
     said.push(format!("no built-in extension {name} stands here"));
   }
 
-  let Some(chain) = chain else {
-    said.push(format!("no account service is named: the settings of {name} were left be"));
-    fs::remove_file(record_file(data_root, name)).ok();
-    return Ok(());
-  };
-
-  said.extend(chain.withdraw(name).map_err(|why| format!("the app {name}: {why}"))?);
+  said.extend(
+    chain
+      .withdraw(name)
+      .map_err(|why| format!("the settings of the app {name} could not be taken away: {why}"))?,
+  );
   fs::remove_file(record_file(data_root, name)).ok();
   Ok(())
 }

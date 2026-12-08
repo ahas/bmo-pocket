@@ -32,8 +32,8 @@ pub struct Put {
   pub placed: bool,
   /// The source template a bare name is put from, `{repo}` in it standing for `bmo-<name>`.
   pub source: Option<String>,
-  /// The account service a tool's app declares its settings on; a tool naming an app is refused without one.
-  pub chain: Option<Chain>,
+  /// The account service a tool's app declares its settings on, as the platform mode reaches it.
+  pub chain: Chain,
 }
 
 /// The placeholder of the source template.
@@ -327,14 +327,9 @@ pub fn put(registry: &Registry, asked: &Put, said: &mut Vec<String>) -> Result<(
   // The app's settings stand on the delegation chain before its tool is served, so no session is ever handed an
   // app whose settings nobody can resolve (docs/api.md, 「An app on the delegation chain」).
   if let Some(app) = &manifest.app {
-    let Some(chain) = &asked.chain else {
-      return Err(format!(
-        "{name} belongs to the app {}, whose settings could not be declared: no account service is named",
-        app.key
-      ));
-    };
-
-    said.extend(chain.declare(app).map_err(|why| format!("{name}: {why}"))?);
+    said.extend(asked.chain.declare(app).map_err(|why| {
+      format!("{name} belongs to the app {}, whose settings could not be declared: {why}", app.key)
+    })?);
   }
 
   let version = fresh();
@@ -485,31 +480,27 @@ pub fn register_server(registry: &Registry, asked: &Put, said: &mut Vec<String>)
 
 /// A screen-only app's two settings declared on the delegation chain from its declaration file, the `[app]` table
 /// alone (docs/api.md, 「An app on the delegation chain」); nothing is placed in the registry.
-pub fn app(file: &Path, chain: Option<&Chain>, said: &mut Vec<String>) -> Result<(), String> {
+pub fn app(file: &Path, chain: &Chain, said: &mut Vec<String>) -> Result<(), String> {
   let shown = file.display();
   let text = fs::read_to_string(file).map_err(|why| format!("{shown}: {why}"))?;
   let app = AppPart::parse(&text).map_err(|why| format!("{shown}: {why}"))?;
-  let Some(chain) = chain else {
-    return Err(format!(
-      "the settings of the app {} could not be declared: no account service is named",
-      app.key
-    ));
-  };
 
-  said.extend(chain.declare(&app).map_err(|why| format!("the app {}: {why}", app.key))?);
+  said.extend(
+    chain
+      .declare(&app)
+      .map_err(|why| format!("the settings of the app {} could not be declared: {why}", app.key))?,
+  );
   Ok(())
 }
 
 /// An app's two settings taken away from the delegation chain (docs/api.md, 「An app on the delegation chain」),
 /// once nothing of the app stands to be offered; nothing of the registry is touched.
-pub fn app_remove(key: &str, chain: Option<&Chain>, said: &mut Vec<String>) -> Result<(), String> {
-  let Some(chain) = chain else {
-    return Err(format!(
-      "the settings of the app {key} could not be taken away: no account service is named"
-    ));
-  };
-
-  said.extend(chain.withdraw(key).map_err(|why| format!("the app {key}: {why}"))?);
+pub fn app_remove(key: &str, chain: &Chain, said: &mut Vec<String>) -> Result<(), String> {
+  said.extend(
+    chain
+      .withdraw(key)
+      .map_err(|why| format!("the settings of the app {key} could not be taken away: {why}"))?,
+  );
   Ok(())
 }
 

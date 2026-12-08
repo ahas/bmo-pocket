@@ -78,6 +78,12 @@ impl Scratch {
     Registry::of(&self.data())
   }
 
+  // The platform mode the data root keeps, as bmo-web's install writes it.
+  fn mode(&self, word: &str) {
+    fs::create_dir_all(self.data().join("env")).unwrap();
+    fs::write(self.data().join("env/platform-mode"), word).unwrap();
+  }
+
   // A tool's source folder, its manifest, schema, script and mark written in it.
   fn source(&self, folder: &str, manifest: &str, mark: &str) -> PathBuf {
     let dir = self.dir.path().join("sources").join(folder);
@@ -691,6 +697,9 @@ async fn a_running_sessions_initialize_and_tools_list_stay_byte_for_byte_while_i
 fn the_command_says_what_it_did_and_ends_0_1_or_2_as_it_did_refused_or_could_not_read_its_words() {
   let scratch = Scratch::new();
   let folder = scratch.echo("echo", "echo_back", "v1");
+
+  scratch.mode("console");
+
   let pocket = |args: &[&str]| {
     Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
       .arg("--data-root")
@@ -802,6 +811,7 @@ impl AccountService {
 
   pub(crate) fn chain(&self) -> mcp_host::chain::Chain {
     mcp_host::chain::Chain {
+      mode: mcp_host::platform_mode::PlatformMode::Console,
       address: format!("http://127.0.0.1:{}", self.port),
       token: "chain-token".to_owned(),
     }
@@ -827,7 +837,7 @@ fn a_put_of_an_apps_tool_declares_its_two_settings_on_the_delegation_chain_first
   let said = put(
     &registry,
     &Put {
-      chain: Some(service.chain()),
+      chain: service.chain(),
       ..put_of(folder.to_string_lossy())
     },
   )
@@ -880,7 +890,7 @@ fn a_put_of_an_apps_tool_declares_its_two_settings_on_the_delegation_chain_first
   put(
     &registry,
     &Put {
-      chain: Some(service.chain()),
+      chain: service.chain(),
       ..put_of(scratch.echo("plain", "plain_echo", "p").to_string_lossy())
     },
   )
@@ -893,7 +903,7 @@ fn a_put_of_an_apps_tool_declares_its_two_settings_on_the_delegation_chain_first
   let refused = put(
     &registry,
     &Put {
-      chain: Some(refusing.chain()),
+      chain: refusing.chain(),
       ..put_of(other.to_string_lossy())
     },
   )
@@ -972,7 +982,7 @@ fn the_app_verb_declares_a_screen_only_apps_two_settings_and_places_nothing() {
   put(
     &scratch.registry(),
     &Put {
-      chain: Some(service.chain()),
+      chain: service.chain(),
       ..put_of(folder.to_string_lossy())
     },
   )
@@ -1005,6 +1015,95 @@ fn the_app_verb_declares_a_screen_only_apps_two_settings_and_places_nothing() {
 
   assert_eq!(unnamed.status.code(), Some(1));
   assert!(String::from_utf8_lossy(&unnamed.stderr).contains("no account service is named"));
+  assert!(
+    String::from_utf8_lossy(&unnamed.stderr)
+      .contains("names no platform mode, so pocket judges as console mode"),
+    "a data root keeping no platform mode is judged in console mode, said once"
+  );
   assert_eq!(pocket(&["app"], address()).status.code(), Some(2));
   assert_eq!(service.kept().len(), 4);
+}
+
+// "The platform mode" (docs/api.md): in standalone mode the delegation chain is never asked, though the env file
+// names it, and `app`, `app-remove` and a put of an app's tool each go on saying what was not asked; in console mode
+// an account service unnamed, named without a token, or not answering refuses before anything is declared, and no
+// call carries an empty bearer.
+#[test]
+fn the_platform_mode_decides_whether_the_delegation_chain_is_asked() {
+  let scratch = Scratch::new();
+  let service = AccountService::start(false);
+  let address = format!("http://127.0.0.1:{}", service.port);
+  let file = scratch.data().join("app.toml");
+  let web = scratch.data().join("env/web.env");
+  let pocket = |args: &[&str]| {
+    Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
+      .arg("--data-root")
+      .arg(scratch.data())
+      .args(args)
+      .env_remove("WEB_ADDRESS")
+      .env_remove("WEB_TOKEN")
+      .env_remove("WEB_TOKEN_FILE")
+      .output()
+      .unwrap()
+  };
+  let app = "[app]\nkey = \"ledger\"\nname = \"Ledger\"\ndescription = \"Keeps the accounts.\"\n";
+
+  scratch.mode("standalone");
+  fs::write(&file, app).unwrap();
+  fs::write(&web, format!("WEB_ADDRESS={address}\nWEB_TOKEN=chain-token\n")).unwrap();
+
+  let declared = pocket(&["app", file.to_str().unwrap()]);
+
+  assert_eq!(declared.status.code(), Some(0), "{}", String::from_utf8_lossy(&declared.stderr));
+  assert_eq!(
+    String::from_utf8_lossy(&declared.stdout),
+    "standalone, no account service stands: the setting app.ledger.offered was not declared\n\
+     standalone, no account service stands: the setting app.ledger.on was not declared\n"
+  );
+
+  let removed = pocket(&["app-remove", "ledger"]);
+
+  assert_eq!(removed.status.code(), Some(0), "{}", String::from_utf8_lossy(&removed.stderr));
+  assert!(String::from_utf8_lossy(&removed.stdout).contains("the setting app.ledger.on was left be"));
+
+  let folder = scratch.source("ledger", &manifest("ledger", "tally", app, ""), "l");
+  let standalone = mcp_host::chain::Chain {
+    mode: mcp_host::platform_mode::PlatformMode::Standalone,
+    ..service.chain()
+  };
+
+  put(
+    &scratch.registry(),
+    &Put {
+      chain: standalone,
+      ..put_of(folder.to_string_lossy())
+    },
+  )
+  .unwrap();
+  assert!(scratch.registry().get("ledger").is_some());
+  assert!(service.kept().is_empty(), "standalone mode asks the account service nothing");
+
+  scratch.mode("console");
+
+  let refused = |named: String, why: &str| {
+    fs::write(&web, named).unwrap();
+
+    let refused = pocket(&["app", file.to_str().unwrap()]);
+
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(
+      String::from_utf8_lossy(&refused.stderr).contains(why),
+      "{}",
+      String::from_utf8_lossy(&refused.stderr)
+    );
+  };
+  let gone = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+
+  refused("WEB_TOKEN=chain-token\n".to_owned(), "no account service is named");
+  refused(format!("WEB_ADDRESS={address}\nWEB_TOKEN=\n"), "no account service token is named");
+  refused(format!("WEB_ADDRESS=http://127.0.0.1:{gone}\nWEB_TOKEN=chain-token\n"), "out of reach");
+  assert!(
+    service.kept().is_empty(),
+    "no call is made without a token, so none carries an empty bearer"
+  );
 }

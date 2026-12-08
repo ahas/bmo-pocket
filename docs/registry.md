@@ -122,8 +122,8 @@
   - **its schedules are said:** each schedule an entry declares is printed with its pattern, since the host will
     call that entry by itself.
   - **its app's settings are declared:** where the manifest names an `[app]`, its two settings are declared on the
-    account service's delegation chain and printed, and the put is refused where they are not taken (`docs/api.md`,
-    「An app on the delegation chain」).
+    account service's delegation chain and printed, and the put is refused where they are not taken; in standalone
+    mode none is declared (`docs/api.md`, 「An app on the delegation chain」).
 - **What is placed:**
   - with a `build` command, the command is run through `sh` in the tool's folder with `BMO_TOOL_OUT` naming the new
     version's staging folder and `BMO_CARGO_TARGET` the registry's own Cargo target folder, and the manifest, its

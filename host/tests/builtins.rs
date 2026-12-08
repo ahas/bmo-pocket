@@ -7,6 +7,8 @@ use std::fs;
 use std::path::Path;
 
 use mcp_host::builtin;
+use mcp_host::chain::Chain;
+use mcp_host::platform_mode::PlatformMode;
 
 use crate::registry::AccountService;
 
@@ -137,7 +139,7 @@ fn a_built_in_is_declared_listed_and_withdrawn_with_its_app_settings() {
   let chain = service.chain();
   let said = &mut Vec::new();
 
-  let built = builtin::declare(dir.path(), Some(&chain), &manifest, "note", false, said).unwrap();
+  let built = builtin::declare(dir.path(), &chain, &manifest, "note", false, said).unwrap();
 
   assert_eq!(built.publisher, "bmo");
   assert!(dir.path().join("tool-host").join("built-in").join("note.json").is_file());
@@ -161,8 +163,7 @@ fn a_built_in_is_declared_listed_and_withdrawn_with_its_app_settings() {
 
   assert_eq!(builtin::name_of(&manifest).unwrap(), "note", "the manifest is what names the extension");
 
-  builtin::withdraw(dir.path(), Some(&chain), &builtin::name_of(&manifest).unwrap(), &mut Vec::new())
-    .unwrap();
+  builtin::withdraw(dir.path(), &chain, &builtin::name_of(&manifest).unwrap(), &mut Vec::new()).unwrap();
 
   assert!(builtin::list(dir.path()).is_empty(), "the record goes with the withdrawal");
   assert_eq!(service.kept()[2..].len(), 2, "both settings are asked of again");
@@ -174,17 +175,49 @@ fn a_check_reads_a_manifest_where_it_stands_and_keeps_nothing() {
   let manifest = wrote(dir.path(), NOTE, None);
 
   assert!(!dir.path().join("tool-host").join("built-in").join("note.json").exists());
-  builtin::declare(dir.path(), None, &manifest, "note", true, &mut Vec::new()).unwrap();
+  builtin::declare(dir.path(), &Chain::default(), &manifest, "note", true, &mut Vec::new()).unwrap();
 
   assert!(!dir.path().join("tool-host").exists(), "a check writes no record");
+}
+
+#[test]
+fn standalone_mode_declares_and_withdraws_a_built_in_asking_nothing_and_console_mode_refuses_without_a_service()
+ {
+  let dir = tempfile::tempdir().unwrap();
+  let manifest = wrote(dir.path(), NOTE, None);
+  let unnamed = Chain::default();
+  let standalone = Chain {
+    mode: PlatformMode::Standalone,
+    ..Chain::default()
+  };
+
   assert!(
-    builtin::declare(dir.path(), None, &manifest, "note", false, &mut Vec::new())
+    builtin::declare(dir.path(), &unnamed, &manifest, "note", false, &mut Vec::new())
       .unwrap_err()
       .contains("no account service is named"),
-    "a built-in with no account service before it declares nothing"
+    "a built-in with no account service before it in console mode declares nothing"
+  );
+  assert!(builtin::list(dir.path()).is_empty());
+
+  let said = &mut Vec::new();
+
+  builtin::declare(dir.path(), &standalone, &manifest, "note", false, said).unwrap();
+  assert_eq!(
+    builtin::list(dir.path()).len(),
+    1,
+    "standalone mode keeps the record, asking no account service"
   );
   assert!(
-    builtin::withdraw(dir.path(), None, "note", &mut Vec::new()).is_ok(),
-    "a withdrawal on a machine with no account service says so and goes on"
+    said.iter().any(|line| line.ends_with("the setting app.note.on was not declared")),
+    "{said:?}"
   );
+  assert!(
+    builtin::withdraw(dir.path(), &unnamed, "note", &mut Vec::new())
+      .unwrap_err()
+      .contains("no account service is named"),
+    "console mode with no account service withdraws nothing"
+  );
+  assert_eq!(builtin::list(dir.path()).len(), 1);
+  builtin::withdraw(dir.path(), &standalone, "note", &mut Vec::new()).unwrap();
+  assert!(builtin::list(dir.path()).is_empty());
 }

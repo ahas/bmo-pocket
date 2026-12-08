@@ -342,7 +342,7 @@ fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode {
         .map_err(|why| why.to_string())
         .and_then(|text| serde_json::from_str(&text).map_err(|why| why.to_string()))
         .map_err(|why| format!("the bundle {} does not read: {why}", bundle.display()))?;
-      let chain = mcp_host::chain::Chain::named(data_root);
+      let chain = mcp_host::chain::Chain::of(data_root);
       let asked = Share {
         maker: &maker,
         unit: &unit,
@@ -353,7 +353,7 @@ fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode {
         language: language.as_deref(),
       };
 
-      record(kept::share(&catalogue, chain.as_ref(), &asked, &mut said))
+      record(kept::share(&catalogue, &chain, &asked, &mut said))
     })(),
     CatalogueVerb::Text {
       company,
@@ -629,7 +629,7 @@ fn main() -> ExitCode {
         service,
         placed,
         source,
-        chain: mcp_host::chain::Chain::named(&data_root),
+        chain: mcp_host::chain::Chain::of(&data_root),
       };
       let mut said = Vec::new();
       let registry = Registry::of(&data_root);
@@ -656,20 +656,20 @@ fn main() -> ExitCode {
     }
     Verb::App { file } => {
       let mut said = Vec::new();
-      let chain = mcp_host::chain::Chain::named(&data_root);
-      let done = install::app(&file, chain.as_ref(), &mut said);
+      let chain = mcp_host::chain::Chain::of(&data_root);
+      let done = install::app(&file, &chain, &mut said);
 
       finish(done, &said)
     }
     Verb::Extension { verb } => {
       let mut said = Vec::new();
-      let chain = mcp_host::chain::Chain::named(&data_root);
+      let chain = || mcp_host::chain::Chain::of(&data_root);
 
       let done = match verb {
         ExtensionVerb::Declare { file, service } => {
           let service = service.unwrap_or_else(|| "bmo".to_owned());
 
-          mcp_host::builtin::declare(&data_root, chain.as_ref(), &file, &service, false, &mut said)
+          mcp_host::builtin::declare(&data_root, &chain(), &file, &service, false, &mut said)
             .map(|built| serde_json::to_value(built).unwrap_or_default())
         }
         ExtensionVerb::Check { file, service } => {
@@ -680,7 +680,7 @@ fn main() -> ExitCode {
           })
         }
         ExtensionVerb::Withdraw { file } => mcp_host::builtin::name_of(&file).and_then(|name| {
-          mcp_host::builtin::withdraw(&data_root, chain.as_ref(), &name, &mut said)
+          mcp_host::builtin::withdraw(&data_root, &chain(), &name, &mut said)
             .map(|()| serde_json::json!({ "withdrawn": name }))
         }),
         ExtensionVerb::List => serde_json::to_value(mcp_host::builtin::list(&data_root))
@@ -704,8 +704,8 @@ fn main() -> ExitCode {
     }
     Verb::AppRemove { key } => {
       let mut said = Vec::new();
-      let chain = mcp_host::chain::Chain::named(&data_root);
-      let done = install::app_remove(&key, chain.as_ref(), &mut said);
+      let chain = mcp_host::chain::Chain::of(&data_root);
+      let done = install::app_remove(&key, &chain, &mut said);
 
       finish(done, &said)
     }

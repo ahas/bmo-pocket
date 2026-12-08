@@ -100,7 +100,8 @@
   all is answered by `list` and `describe`, so anyone on the machine reads what a tool takes from a plain shell
   (`bmo use --tools`, `bmo use <tool> --describe`). The toolbook stands on the loopback address as the whole tools
   face does, and what it answers — descriptions, manuals, argument schemas and the refusals a manual tables —
-  carries no secret.
+  carries no secret. It is read so in either platform mode: it names no person, acts for none and reads no
+  person's data, so no permission stands to be judged.
 - **They answer from the whole catalogue the host serves:** every entry of every namespace the deployment's placed
   tools declare, each whole, filtered by no record's namespaces, capabilities, `entries` or `shown`. No app is
   withheld, since no record is named whose organisation would withhold one. An entry for the system alone and

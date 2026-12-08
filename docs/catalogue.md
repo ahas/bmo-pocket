@@ -145,9 +145,9 @@
   given the service's `bmo-extension.toml`, which is what names the extension — a withdrawal reads the name there and
   nothing else, so a manifest whose icon no longer stands beside it does not hold a removal up. `check` reads
   and refuses without writing or declaring, for a repository's own guard; `list` prints every record as a JSON array,
-  which is how the store reads them (the agency's `docs/person-nodes.md`, 「Shared apps」). A machine that names no
-  account service declares no settings: `declare` refuses saying so, and `withdraw` says the settings were left be and
-  goes on.
+  which is how the store reads them (the agency's `docs/person-nodes.md`, 「Shared apps」). In standalone mode
+  `declare` and `withdraw` ask no account service, each saying the settings were not declared or left be; in console
+  mode an account service or token unnamed refuses both (`docs/api.md`, 「The platform mode」).
 
 ## Text in several languages
 
@@ -252,7 +252,9 @@
 - **A receiver's copy names the key:** it is put as the receiver's personal tool with `put --owner --app <key>`, its
   pointer naming the app (`docs/registry.md`, 「Put a personal tool」), so the host withholds it as the chain says for
   the receiver. The maker's own app is the maker's personal tool and names no shared key.
-- **A share with no account service named, or one it refuses, keeps nothing** and says why.
+- **A share the account service refuses, or in console mode one with no account service or token named, keeps
+  nothing** and says why; in standalone mode the settings are not declared and the share is kept (`docs/api.md`,
+  「The platform mode」).
 
 ## Targets
 

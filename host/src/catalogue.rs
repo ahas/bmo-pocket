@@ -965,7 +965,7 @@ fn read_manifest(scratch: &Path, bundle: &Bundle) -> Result<Manifest, String> {
 /// chain, neither offered nor on by default, the bundle kept and the version recorded with its hash. Answers the record as it stands.
 pub fn share(
   catalogue: &Catalogue,
-  chain: Option<&Chain>,
+  chain: &Chain,
   asked: &Share,
   said: &mut Vec<String>,
 ) -> Result<Record, String> {
@@ -1010,11 +1010,6 @@ pub fn share(
     .in_locale(&language)
     .unwrap_or_else(|| read.description.one())
     .to_owned();
-  let Some(chain) = chain else {
-    return Err(format!(
-      "the settings of the app {key} could not be declared: no account service is named"
-    ));
-  };
   let app = AppPart {
     key: key.clone(),
     name: read.title.clone(),
@@ -1025,7 +1020,11 @@ pub fn share(
     on: false,
   };
 
-  said.extend(chain.declare(&app).map_err(|why| format!("the app {key}: {why}"))?);
+  said.extend(
+    chain
+      .declare(&app)
+      .map_err(|why| format!("the settings of the app {key} could not be declared: {why}"))?,
+  );
 
   let _locked = catalogue.lock().map_err(|why| format!("the catalogue could not be locked: {why}"))?;
   let now = now_ms();

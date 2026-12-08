@@ -17,6 +17,7 @@ pub mod handler;
 pub mod held_sessions;
 pub mod install;
 pub mod placed;
+pub mod platform_mode;
 pub mod records;
 pub mod registry;
 pub mod relay;

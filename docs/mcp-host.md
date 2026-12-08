@@ -12,7 +12,9 @@
   reaches, which apps it does not reach, the owner whose personal tools it holds and where they run, and the
   variables and labels its tools are handed (「The session record」).
 - **The host asks no other unit.** What a session may do is what its record carries, so no call waits on an
-  account or permission service.
+  account or permission service, and the host judges no permission of its own in either platform mode; the mode
+  decides only whether `bmo-pocket` asks the account service's delegation chain (`docs/api.md`, 「The platform
+  mode」).
 - **Every tool is placed or registered as an external server:** a folder holding a built tool and its manifest,
   in any language, which the host reads at run time and whose own executable it runs for each call (「Placed
   tools」), or an MCP server a registration names, which the host connects to and whose tools it lists and

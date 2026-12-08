@@ -13,6 +13,8 @@ use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 
+use crate::platform_mode::PlatformMode;
+
 /// The unit every app's settings are declared by, so a later put of the same app declares them again.
 pub const DECLARED_BY: &str = "pocket";
 
@@ -23,9 +25,15 @@ const TOKEN: &str = "WEB_TOKEN";
 const TOKEN_FILE: &str = "WEB_TOKEN_FILE";
 const ENV_FILE: &str = "env/web.env";
 
-/// The account service the delegation chain is kept by: its base address and its bearer token.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a line said of a call standalone mode does not make opens with.
+const STANDALONE: &str = "standalone, no account service stands";
+
+/// The account service the delegation chain is kept by, as the platform mode reaches it: its base address and its
+/// bearer token, each empty where nothing names it. The default is console mode with nothing named, which refuses
+/// every call.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chain {
+  pub mode: PlatformMode,
   pub address: String,
   pub token: String,
 }
@@ -95,9 +103,19 @@ pub fn titles(app: &AppPart) -> Value {
 }
 
 impl Chain {
-  /// The account service the environment names, else the one the data root's env file names; none where neither
-  /// names an address.
-  pub fn named(data_root: &Path) -> Option<Self> {
+  /// The chain as the data root's platform mode reaches it, the mode read once here: in standalone mode no account
+  /// service is asked for; in console mode the one the environment names, else the one the data root's env file
+  /// names, its address or token left empty where neither names it.
+  pub fn of(data_root: &Path) -> Self {
+    let mode = PlatformMode::read(data_root);
+
+    if mode == PlatformMode::Standalone {
+      return Self {
+        mode,
+        ..Self::default()
+      };
+    }
+
     let file = env_file(&data_root.join(ENV_FILE));
     let named = |name: &str| {
       std::env::var(name)
@@ -106,7 +124,7 @@ impl Chain {
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
     };
-    let address = named(ADDRESS)?;
+    let address = named(ADDRESS).unwrap_or_default();
     let token = named(TOKEN)
       .or_else(|| {
         named(TOKEN_FILE)
@@ -115,16 +133,43 @@ impl Chain {
       })
       .unwrap_or_default();
 
-    Some(Self {
+    Self {
+      mode,
       address: address.trim_end_matches('/').to_owned(),
       token,
-    })
+    }
   }
 
-  /// Both settings of the app declared, a line said for each; or why the account service did not take one.
+  // Why no call on the chain may be made in console mode, where the account service's address or token is unnamed.
+  fn unnamed(&self) -> Option<&'static str> {
+    if self.address.trim().is_empty() {
+      Some("no account service is named")
+    } else if self.token.trim().is_empty() {
+      Some("no account service token is named")
+    } else {
+      None
+    }
+  }
+
+  /// Both settings of the app declared, a line said for each; or why the account service did not take one. In
+  /// standalone mode nothing is asked, a line said for each; in console mode an unnamed account service or token
+  /// refuses before anything is asked.
   pub fn declare(&self, app: &AppPart) -> Result<Vec<String>, String> {
     let chain = self.clone();
     let kinds = kinds(app);
+
+    if self.mode == PlatformMode::Standalone {
+      return Ok(
+        kinds
+          .iter()
+          .map(|(key, _)| format!("{STANDALONE}: the setting {key} was not declared"))
+          .collect(),
+      );
+    }
+
+    if let Some(why) = self.unnamed() {
+      return Err(why.to_owned());
+    }
 
     // A thread of its own, so a put asked from inside a runtime blocks no runtime's thread.
     std::thread::spawn(move || {
@@ -149,10 +194,19 @@ impl Chain {
   }
 
   /// Both settings of the app taken away from the delegation chain, with every link's word and rule of them, a line
-  /// said for each; a setting no longer declared is said as already gone.
+  /// said for each; a setting no longer declared is said as already gone. In standalone mode nothing is asked, a
+  /// line said for each; in console mode an unnamed account service or token refuses before anything is asked.
   pub fn withdraw(&self, app: &str) -> Result<Vec<String>, String> {
     let chain = self.clone();
     let keys = [kind_key(app, "offered"), kind_key(app, "on")];
+
+    if self.mode == PlatformMode::Standalone {
+      return Ok(keys.iter().map(|key| format!("{STANDALONE}: the setting {key} was left be")).collect());
+    }
+
+    if let Some(why) = self.unnamed() {
+      return Err(why.to_owned());
+    }
 
     std::thread::spawn(move || {
       let runtime = tokio::runtime::Builder::new_current_thread()

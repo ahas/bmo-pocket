@@ -848,11 +848,23 @@ system and is never withheld.
   word and rule of them, named in the account service's `DELETE /chain/kinds/{key}` as their declarer; a setting
   no longer declared is said as already gone. It touches nothing in the registry, so it is asked once the app's
   tool is taken and its screen stands no longer, or for an app declared and never published.
-- **A put or an `app` refused by the account service, or with no account service named, places nothing** and says
-  why.
+- **A put or an `app` refused by the account service, or in console mode with no account service or token named,
+  places nothing** and says why (「The platform mode」).
   The account service is the one `WEB_ADDRESS` names with the token `WEB_TOKEN`, or the file `WEB_TOKEN_FILE`
   names, each read from `bmo-pocket`'s environment and else from `env/web.env` under the data root, a file of
   `KEY=VALUE` lines whose value stands verbatim after its first `=`. It is reached over plain HTTP.
+#### The platform mode
+
+- **Whether the delegation chain is asked is the platform mode's,** `standalone` or `console`, the bare word bmo-web's
+  install keeps in `env/platform-mode` under the data root. `bmo-pocket` reads it once, as a verb that declares or
+  takes away settings starts; a file missing, unreadable, empty or naming any other word is console mode, said in
+  one line on standard error. Nothing else decides it: never whether `WEB_ADDRESS` or a token is named.
+- **In standalone mode no account service is asked for or called:** `put`, `app`, `app-remove`, `catalogue share`
+  and `extension declare` and `withdraw` go on, each saying the settings it did not declare or left be.
+- **In console mode every declaration and withdrawal is made, and refused where it cannot be:** an unnamed address
+  or token refuses before anything is asked, so no call carries an empty bearer; an account service that does not
+  answer, or answers other than 2xx, refuses too. A refusal places, keeps and withdraws nothing.
+
 - **What resolves the settings is not the host's.** A session's issuer reads both for the person the session acts
   for and names the apps that are not both offered and on in the record's `withheldAppsFile`.
 
