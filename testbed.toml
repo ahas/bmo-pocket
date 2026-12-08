@@ -78,6 +78,23 @@ health = 'curl -sf -H "Authorization: Bearer $(cat "${BMO_DATA_DIR:-$HOME/.local
 # stop」; the testbed's docs/deploy.md).
 quiet = "bin/bmo-pocket quiet"
 
+# The platform mode every unit reads once as it starts (bmo-web's docs/accounts.md, 「The platform mode」), written
+# before the flip as the value the install input `platform.mode` declares by default, `console`, where the data root
+# holds no word for it, so no unit starts on a value nobody wrote. A word standing there, kept by the install's
+# `--set` or by hand, is left as it stands.
+[[deploy.step]]
+id = "platform-mode"
+phase = "before-flip"
+command = '''
+set -eu
+mode="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/platform-mode"
+if ! grep -q '[^[:space:]]' "$mode" 2>/dev/null; then
+  mkdir -p "${mode%/*}"
+  printf 'console\n' > "$mode.writing"
+  mv "$mode.writing" "$mode"
+fi
+'''
+
 # The console face the deployment probes once the host is up (docs/api.md, 「The console face」): its loopback
 # address at the port the host's environment file under the data root names, the console token a console calls it
 # with, and the issuer token, the host's own, which the face refuses.

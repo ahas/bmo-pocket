@@ -858,7 +858,9 @@ system and is never withheld.
 - **Whether the delegation chain is asked is the platform mode's,** `standalone` or `console`, the bare word bmo-web's
   install keeps in `env/platform-mode` under the data root. `bmo-pocket` reads it once, as a verb that declares or
   takes away settings starts; a file missing, unreadable, empty or naming any other word is console mode, said in
-  one line on standard error. Nothing else decides it: never whether `WEB_ADDRESS` or a token is named.
+  one line on standard error. Nothing else decides it: never whether `WEB_ADDRESS` or a token is named. Each
+  deployment writes the input's default, `console`, there before the flip where the file holds no word (the
+  `platform-mode` deploy step), and leaves a word standing there as it is.
 - **In standalone mode no account service is asked for or called:** `put`, `app`, `app-remove`, `catalogue share`
   and `extension declare` and `withdraw` go on, each saying the settings it did not declare or left be.
 - **In console mode every declaration and withdrawal is made, and refused where it cannot be:** an unnamed address
