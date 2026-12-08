@@ -692,25 +692,25 @@ fn rooted(verb: Rooted, data_root: &Path, issuer_token_file: Option<&Path>) -> E
       let chain = || mcp_host::chain::Chain::of(data_root);
 
       let done = match verb {
-        ExtensionRooted::Declare { file, service } => {
+        ExtensionVerb::Declare { file, service } => {
           let service = service.unwrap_or_else(|| "bmo".to_owned());
 
           mcp_host::builtin::declare(data_root, &chain(), &file, &service, false, &mut said).and_then(
             |built| serde_json::to_value(built).map_err(|why| format!("the record does not write: {why}")),
           )
         }
-        ExtensionRooted::Check { file, service } => {
+        ExtensionVerb::Check { file, service } => {
           let service = service.unwrap_or_else(|| "bmo".to_owned());
 
           mcp_host::builtin::read(&file, &service).and_then(|built| {
             serde_json::to_value(built).map_err(|why| format!("the record does not write: {why}"))
           })
         }
-        ExtensionRooted::Withdraw { file } => mcp_host::builtin::name_of(&file).and_then(|name| {
+        ExtensionVerb::Withdraw { file } => mcp_host::builtin::name_of(&file).and_then(|name| {
           mcp_host::builtin::withdraw(data_root, &chain(), &name, &mut said)
             .map(|()| serde_json::json!({ "withdrawn": name }))
         }),
-        ExtensionRooted::List => serde_json::to_value(mcp_host::builtin::list(data_root))
+        ExtensionVerb::List => serde_json::to_value(mcp_host::builtin::list(data_root))
           .map_err(|why| format!("the records do not write: {why}")),
       };
 
