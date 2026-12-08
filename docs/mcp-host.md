@@ -131,7 +131,8 @@ flowchart TD
   record's `secretSpace` for that call alone, a secret missing there refusing the call by its name (`docs/api.md`,
   「The runner」).
 - **A call is relayed, the host's call contract unchanged** (`docs/api.md`, 「The runner」): the host starts its
-  relay, `bmo-pocket relay` beside its own binary, in the tool's placed folder here, in a process group of its own
+  relay, `bmo-pocket relay` beside its own binary (a call is refused, saying so, where the path of its own binary
+  does not read), in the tool's placed folder here, in a process group of its own
   and a clean environment of the host's path, home and runtime directory alone, and hands it the call on standard
   input as it would the tool's own executable, the record less its variables and with no call-back socket or helper.
   The relay asks the runner the record's `runner` names to run the version the host's copy is placed as, under the
@@ -352,8 +353,8 @@ issues it and keeps it standing, and the process reads its token from the file t
 
 ### The catalogue
 
-- **Read from every placed folder the host is given:** the folders under the tools root `--tools` names — each
-  tool folder's `.placed/` — and the placed version of every tool the registry holds (`docs/registry.md`); and
+- **Read from every placed folder the host is given:** the folders under the tools root `--tools` names, where it
+  names one — each tool folder's `.placed/` — and the placed version of every tool the registry holds (`docs/registry.md`); and
   from the tools every external server the registry holds last listed (「External servers」). A folder
   under the tools root whose name starts with `_` is no tool. A registered manifest with a `[helper]` table is a
   shared helper (「Shared helpers」); one under the tools root is left out, since helpers are found through the

@@ -814,6 +814,7 @@ impl AccountService {
       mode: mcp_host::platform_mode::PlatformMode::Console,
       address: format!("http://127.0.0.1:{}", self.port),
       token: "chain-token".to_owned(),
+      token_unread: None,
     }
   }
 
@@ -1101,6 +1102,10 @@ fn the_platform_mode_decides_whether_the_delegation_chain_is_asked() {
 
   refused("WEB_TOKEN=chain-token\n".to_owned(), "no account service is named");
   refused(format!("WEB_ADDRESS={address}\nWEB_TOKEN=\n"), "no account service token is named");
+  refused(
+    format!("WEB_ADDRESS={address}\nWEB_TOKEN_FILE={}\n", scratch.data().join("no-token").display()),
+    "that WEB_TOKEN_FILE names does not read",
+  );
   refused(format!("WEB_ADDRESS=http://127.0.0.1:{gone}\nWEB_TOKEN=chain-token\n"), "out of reach");
   assert!(
     service.kept().is_empty(),

@@ -381,14 +381,13 @@ pub struct Placed {
   pub relay: Vec<String>,
 }
 
-/// The relay beside the host's own binary: `bmo-pocket relay`, from the same `bin/`.
+/// The relay beside the host's own binary: `bmo-pocket relay`, from the same `bin/`; none where the binary's own
+/// path does not read, so a personal tool's call is refused saying so.
 pub fn default_relay() -> Vec<String> {
-  let beside = std::env::current_exe()
+  std::env::current_exe()
     .ok()
     .and_then(|exe| exe.parent().map(|bin| bin.join("bmo-pocket")))
-    .unwrap_or_else(|| PathBuf::from("bmo-pocket"));
-
-  vec![beside.to_string_lossy().into_owned(), "relay".to_owned()]
+    .map_or_else(Vec::new, |beside| vec![beside.to_string_lossy().into_owned(), "relay".to_owned()])
 }
 
 /// What the event stream was last told of each tool, by name: the folder it was served from, or its pointer

@@ -29,13 +29,14 @@ const ENV_FILE: &str = "env/web.env";
 const STANDALONE: &str = "standalone, no account service stands";
 
 /// The account service the delegation chain is kept by, as the platform mode reaches it: its base address and its
-/// bearer token, each empty where nothing names it. The default is console mode with nothing named, which refuses
-/// every call.
+/// bearer token, each empty where nothing names it, and why the token file `WEB_TOKEN_FILE` names did not read, where
+/// it did not. The default is console mode with nothing named, which refuses every call.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chain {
   pub mode: PlatformMode,
   pub address: String,
   pub token: String,
+  pub token_unread: Option<String>,
 }
 
 /// The kind key of an app's setting of this name.
@@ -105,7 +106,8 @@ pub fn titles(app: &AppPart) -> Value {
 impl Chain {
   /// The chain as the data root's platform mode reaches it, the mode read once here: in standalone mode no account
   /// service is asked for; in console mode the one the environment names, else the one the data root's env file
-  /// names, its address or token left empty where neither names it.
+  /// names, its address or token left empty where neither names it, and a token file that does not read kept as
+  /// the reason every call is refused.
   pub fn of(data_root: &Path) -> Self {
     let mode = PlatformMode::read(data_root);
 
@@ -125,27 +127,41 @@ impl Chain {
         .filter(|value| !value.is_empty())
     };
     let address = named(ADDRESS).unwrap_or_default();
-    let token = named(TOKEN)
-      .or_else(|| {
-        named(TOKEN_FILE)
-          .and_then(|path| std::fs::read_to_string(path).ok())
-          .map(|token| token.trim().to_owned())
-      })
-      .unwrap_or_default();
+    let (token, token_unread) = match (named(TOKEN), named(TOKEN_FILE)) {
+      (Some(token), _) => (token, None),
+      (None, Some(path)) => match std::fs::read_to_string(&path) {
+        Ok(token) => (token.trim().to_owned(), None),
+        Err(why) => (
+          String::new(),
+          Some(format!("the token file {path} that {TOKEN_FILE} names does not read: {why}")),
+        ),
+      },
+      (None, None) => (String::new(), None),
+    };
 
     Self {
       mode,
       address: address.trim_end_matches('/').to_owned(),
       token,
+      token_unread,
     }
   }
 
-  // Why no call on the chain may be made in console mode, where the account service's address or token is unnamed.
-  fn unnamed(&self) -> Option<&'static str> {
+  // Why no call on the chain may be made in console mode, where the account service's address or token is unnamed
+  // or its token file does not read.
+  fn unnamed(&self) -> Option<String> {
     if self.address.trim().is_empty() {
-      Some("no account service is named")
+      Some(format!(
+        "no account service is named: {ADDRESS} is set neither in the environment nor in {ENV_FILE} under the \
+         data root"
+      ))
+    } else if let Some(why) = &self.token_unread {
+      Some(format!("no account service token: {why}"))
     } else if self.token.trim().is_empty() {
-      Some("no account service token is named")
+      Some(format!(
+        "no account service token is named: {TOKEN} or {TOKEN_FILE} is set neither in the environment nor in \
+         {ENV_FILE} under the data root, or the token file is empty"
+      ))
     } else {
       None
     }
@@ -168,7 +184,7 @@ impl Chain {
     }
 
     if let Some(why) = self.unnamed() {
-      return Err(why.to_owned());
+      return Err(why);
     }
 
     // A thread of its own, so a put asked from inside a runtime blocks no runtime's thread.
@@ -205,7 +221,7 @@ impl Chain {
     }
 
     if let Some(why) = self.unnamed() {
-      return Err(why.to_owned());
+      return Err(why);
     }
 
     std::thread::spawn(move || {

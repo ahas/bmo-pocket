@@ -260,3 +260,54 @@ fn words_that_do_not_read_end_with_two() {
   assert_eq!(host.bmo_pocket(&["tool", "describe", "garden"]).status.code(), Some(2));
   assert_eq!(host.bmo_pocket(&["tool", "call", "garden/echo", "[]"]).status.code(), Some(2));
 }
+
+// Where nothing names the data root or the runtime directory (docs/api.md, 「The variables」, 「The control socket」):
+// a verb on the data root, `mcp` and the host's own start each refuse naming the variables left unset, and `quiet`
+// answers as for a host it cannot read.
+#[test]
+fn a_place_nothing_names_is_refused_naming_its_variables() {
+  let unplaced = |program: &str, args: &[&str]| {
+    Command::new(program)
+      .args(args)
+      .env_remove("BMO_DATA_DIR")
+      .env_remove("HOME")
+      .env_remove("XDG_RUNTIME_DIR")
+      .env_remove("BMO_MCP_HOST_SOCKET")
+      .output()
+      .unwrap()
+  };
+  let said = |output: &Output| String::from_utf8_lossy(&output.stderr).into_owned();
+  let pocket = env!("CARGO_BIN_EXE_bmo-pocket");
+
+  let listed = unplaced(pocket, &["list"]);
+
+  assert_eq!(listed.status.code(), Some(1));
+  assert!(
+    said(&listed).contains("neither --data-root nor BMO_DATA_DIR names one, and HOME is not set"),
+    "{}",
+    said(&listed)
+  );
+
+  let served = unplaced(pocket, &["mcp", "--token", "a-token"]);
+
+  assert_eq!(served.status.code(), Some(1));
+  assert!(
+    said(&served).contains("neither BMO_MCP_HOST_SOCKET nor XDG_RUNTIME_DIR is set"),
+    "{}",
+    said(&served)
+  );
+
+  let quiet = unplaced(pocket, &["quiet"]);
+
+  assert_eq!(quiet.status.code(), Some(0));
+  assert!(String::from_utf8_lossy(&quiet.stdout).contains("HOME is not set"));
+
+  let data = tempfile::tempdir().unwrap();
+  let host = unplaced(
+    env!("CARGO_BIN_EXE_mcp-host"),
+    &["serve", "--port", "0", "--data-root", data.path().to_str().unwrap()],
+  );
+
+  assert!(!host.status.success());
+  assert!(said(&host).contains("XDG_RUNTIME_DIR is not set"), "{}", said(&host));
+}

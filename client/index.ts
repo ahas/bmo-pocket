@@ -3,7 +3,6 @@
 // `openapi-fetch` over Bun's fetch on the Unix socket, each with the client's bearer token. A refusal of the host's
 // is thrown as a `PocketError` carrying its status, code and sentence.
 
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import createClient from "openapi-fetch";
@@ -81,9 +80,15 @@ export class PocketError extends Error {
 }
 
 /** The control socket's path where nothing names another: `BMO_MCP_HOST_SOCKET`, or `bmo/mcp-host.sock` under the
- * user's runtime directory. */
+ * user's runtime directory; thrown where neither `BMO_MCP_HOST_SOCKET` nor `XDG_RUNTIME_DIR` is set. */
 export function defaultSocket(): string {
-  return process.env.BMO_MCP_HOST_SOCKET ?? join(process.env.XDG_RUNTIME_DIR ?? tmpdir(), "bmo", "mcp-host.sock");
+  const named = process.env.BMO_MCP_HOST_SOCKET;
+  const runtime = process.env.XDG_RUNTIME_DIR;
+
+  if (named) return named;
+  if (runtime) return join(runtime, "bmo", "mcp-host.sock");
+
+  throw new Error("no control socket: neither BMO_MCP_HOST_SOCKET nor XDG_RUNTIME_DIR is set");
 }
 
 /** What a client is made with: the bearer token every call carries, the issuer's or a tool session's, and the

@@ -25,6 +25,7 @@ use mcp_host::drain::Drain;
 use mcp_host::handler::Host;
 use mcp_host::held_sessions;
 use mcp_host::placed::Placed;
+use mcp_host::places;
 use mcp_host::records::{Records, kept_token, now_ms};
 use mcp_host::registry::Registry;
 use mcp_host::running::sockets_beside;
@@ -78,7 +79,7 @@ enum Verb {
     schedule_every_ms: u64,
     #[command(flatten)]
     reach: Reach,
-    /// The placed tools' folder; `tools/` beside the `bin/` this binary stands in by default.
+    /// The placed tools' folder; where none is named, the registry's tools alone are read.
     #[arg(long)]
     tools: Option<PathBuf>,
     /// How long the changes under the tools' folder must have settled before it is read again.
@@ -105,7 +106,7 @@ enum Verb {
     /// The data root whose `tool-host/registry/` names the registered tools.
     #[arg(long, env = "BMO_DATA_DIR")]
     data_root: Option<PathBuf>,
-    /// The placed tools' folder; `tools/` beside the `bin/` this binary stands in by default.
+    /// The placed tools' folder; where none is named, the registry's tools alone are read.
     #[arg(long)]
     tools: Option<PathBuf>,
   },
@@ -202,8 +203,14 @@ fn main() -> ExitCode {
       wake_try_ms,
       console,
     } => {
-      let data_root = data_root.unwrap_or_else(default_data_root);
-      let control = control.unwrap_or_else(|| runtime_dir().join("bmo/mcp-host.sock"));
+      let data_root = match places::data_root(data_root) {
+        Ok(data_root) => data_root,
+        Err(why) => return refused(why),
+      };
+      let control = match control.map_or_else(default_control, Ok) {
+        Ok(control) => control,
+        Err(why) => return refused(why),
+      };
       let issuer_file = issuer_token_file.unwrap_or_else(|| data_root.join("tool-host/issuer-token"));
       let issuer = match kept_token(&issuer_file) {
         Ok(token) => token,
@@ -244,8 +251,12 @@ fn main() -> ExitCode {
       data_root,
       tools,
     } => {
-      let data_root = data_root.unwrap_or_else(default_data_root);
-      let placed = placed(tools, &data_root, &runtime_dir().join("bmo/mcp-host.sock"));
+      let (data_root, control) =
+        match places::data_root(data_root).and_then(|root| Ok((root, default_control()?))) {
+          Ok(found) => found,
+          Err(why) => return refused(why),
+        };
+      let placed = placed(tools, &data_root, &control);
 
       placed.reread();
       call(&namespace, &tool, Arc::new(reach.host(Arc::new(placed))))
@@ -253,25 +264,14 @@ fn main() -> ExitCode {
   }
 }
 
-fn home() -> PathBuf {
-  std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from)
+// The control socket where `--control` names none: `bmo/mcp-host.sock` under the user's runtime directory.
+fn default_control() -> Result<PathBuf, String> {
+  places::runtime_dir().map(|dir| dir.join("bmo/mcp-host.sock"))
 }
 
-fn default_data_root() -> PathBuf {
-  home().join(".local/share/bmo/data")
-}
-
-// The user's runtime directory, where the sockets of this machine's services stand.
-fn runtime_dir() -> PathBuf {
-  std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from)
-}
-
-// The placed tools' catalogue: the folder named, or `tools/` beside the `bin/` this binary stands in, and the
-// data root's registry beside it, its sockets beside the control socket.
+// The placed tools' catalogue: the folder named, where one is, and the data root's registry beside it, its sockets
+// beside the control socket.
 fn placed(tools: Option<PathBuf>, data_root: &Path, control: &Path) -> Placed {
-  let tools = tools
-    .or_else(|| std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("tools"))));
-
   Placed::new(tools, sockets_beside(control)).registered(Registry::of(data_root))
 }
 

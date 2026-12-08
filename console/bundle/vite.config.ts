@@ -23,7 +23,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
 const generated = join(root, ".nuxt");
 const packages = join(root, "node_modules");
-const out = process.env.BMO_POCKET_CONSOLE_OUT ?? join(root, ".output", "console");
+const out = process.env.BMO_POCKET_CONSOLE_OUT;
+
+if (!out) throw new Error("no output folder: BMO_POCKET_CONSOLE_OUT names none");
 
 const PAGE_MACRO = join(here, "page-meta.ts");
 

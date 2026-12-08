@@ -264,7 +264,10 @@ fn contributions_faults(bundle: &Bundle, kind: &str, contributes: &Contributes) 
     ("system_prompts", &contributes.system_prompts),
     ("memory_packs", &contributes.memory_packs),
   ];
-  let (_, own_file, own_points) = POINTS.iter().find(|(named, _, _)| *named == kind).unwrap_or(&POINTS[0]);
+  let (_, own_file, own_points) = POINTS
+    .iter()
+    .find(|(named, _, _)| *named == kind)
+    .ok_or_else(|| format!("{kind:?} is no kind an extension contributes through"))?;
   let mut named_own = false;
 
   for (point, named) in points {

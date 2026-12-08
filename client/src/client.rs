@@ -34,16 +34,13 @@ pub enum Failure {
 }
 
 /// The control socket's path where nothing names another: `BMO_MCP_HOST_SOCKET`, or `bmo/mcp-host.sock` under
-/// the user's runtime directory.
-pub fn default_socket() -> PathBuf {
-  std::env::var_os("BMO_MCP_HOST_SOCKET").map_or_else(
-    || {
-      std::env::var_os("XDG_RUNTIME_DIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join("bmo/mcp-host.sock")
-    },
-    PathBuf::from,
-  )
+/// the user's runtime directory; why where neither `BMO_MCP_HOST_SOCKET` nor `XDG_RUNTIME_DIR` is set.
+pub fn default_socket() -> Result<PathBuf, String> {
+  let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+
+  set("BMO_MCP_HOST_SOCKET")
+    .or_else(|| set("XDG_RUNTIME_DIR").map(|dir| dir.join("bmo/mcp-host.sock")))
+    .ok_or_else(|| "no control socket: neither BMO_MCP_HOST_SOCKET nor XDG_RUNTIME_DIR is set".to_owned())
 }
 
 /// The tool host's control socket, asked with one bearer token: the issuer's, or a tool session's.
@@ -119,9 +116,9 @@ impl Pocket {
     }
   }
 
-  /// The control socket at its default path, asked with this token.
-  pub fn standing(token: impl Into<String>) -> Self {
-    Self::at(default_socket(), token)
+  /// The control socket at its default path, asked with this token; why where no default path can be named.
+  pub fn standing(token: impl Into<String>) -> Result<Self, String> {
+    Ok(Self::at(default_socket()?, token))
   }
 
   pub fn socket(&self) -> &Path {

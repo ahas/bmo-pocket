@@ -100,7 +100,7 @@ pub async fn run(
   issuer_token_file: Option<&Path>,
 ) -> Result<Answered, String> {
   let issuer = issuer_token(data_root, issuer_token_file)?;
-  let client = Pocket::standing(issuer);
+  let client = Pocket::standing(issuer)?;
 
   match noun {
     Noun::List { words } => list(&client, &words).await,
@@ -114,7 +114,10 @@ pub async fn run(
 /// so. A host that cannot be read holds nothing it could be told of, so it is answered true, saying why.
 pub async fn quiet(data_root: &Path, issuer_token_file: Option<&Path>) -> (bool, String) {
   let read = match issuer_token(data_root, issuer_token_file) {
-    Ok(issuer) => Pocket::standing(issuer).health().await.map_err(|why| why.to_string()),
+    Ok(issuer) => match Pocket::standing(issuer) {
+      Ok(client) => client.health().await.map_err(|why| why.to_string()),
+      Err(why) => Err(why),
+    },
     Err(why) => Err(why),
   };
 

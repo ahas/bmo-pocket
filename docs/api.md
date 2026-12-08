@@ -245,7 +245,7 @@ flowchart TD
   exact version that release names, and the install applies the layer's own patches for it, its primitives and
   its icons, kept in `console/patches/`: a patch applies to the exact version it names alone.
 - **Its build, `bun run bundle`,** runs the layer's bundle build and writes into the folder `BMO_POCKET_CONSOLE_OUT`
-  names: `module.js`, whose default export holds the screen's route under `/pocket`; `style.css`, the utilities its
+  names, refusing where it names none: `module.js`, whose default export holds the screen's route under `/pocket`; `style.css`, the utilities its
   sources use beyond the layer's own; `words.json`, each locale's words under `pocket`; and the layer's own
   `layer.json`.
   - The layer's build is handed the bundle's name, `pocket` as the declaration names it, and those words, and
@@ -288,7 +288,9 @@ among them, does so on the control socket as the holder of a held session (「A 
 ## The control socket
 
 - **HTTP/1.1 over a Unix socket,** at the path `--control` names, or `bmo/mcp-host.sock` under the user's runtime
-  directory; a client finds it at `BMO_MCP_HOST_SOCKET` where it stands elsewhere. A host refuses to start where another host
+  directory; a client finds it at `BMO_MCP_HOST_SOCKET` where it stands elsewhere. Where neither `--control` (for a
+  client, `BMO_MCP_HOST_SOCKET`) nor `XDG_RUNTIME_DIR` is set, the host refuses to start and a client refuses before
+  it calls, naming them. A host refuses to start where another host
   still answers on that path, and takes it only where the socket left there answers nothing. Bodies are JSON both ways,
   but for `GET /discipline`, which answers text (「Discipline」), and `GET /events`, which streams server-sent
   events unless a page is asked for (「Events」).
@@ -649,8 +651,8 @@ A session the host issues and keeps standing itself, for a process that calls en
 |---|---|---|
 | `BMO_MCP_HOST_PORT` | the host; a harness's configuration | The loopback port the tools face listens on |
 | `BMO_MCP_HOST_CONSOLE_PORT` | the host; a console's settings | The loopback port the console face listens on, where it is opened (「The console face」) |
-| `BMO_POCKET_CONSOLE_OUT` | the console bundle's build | The folder the bundle's files are written into |
-| `BMO_DATA_DIR` | the host; `bmo-pocket` | The data root whose `tool-host/` folder holds the records, the held sessions' declarations, the registry and the issuer token |
+| `BMO_POCKET_CONSOLE_OUT` | the console bundle's build | The folder the bundle's files are written into; the build refuses where it is unset |
+| `BMO_DATA_DIR` | the host; `bmo-pocket` | The data root whose `tool-host/` folder holds the records, the held sessions' declarations, the registry and the issuer token; where neither it nor `--data-root` names one, the deployment's, `.local/share/bmo/data` under `HOME` (`testbed.toml`, `data_root`), and with `HOME` unset too the host refuses to start and `bmo-pocket`'s verbs on the data root refuse, naming the three |
 | `BMO_MCP_HOST_SOCKET` | the clients; the plugin; `bmo-pocket`'s `tool` nouns | Where the control socket stands, where it does not stand at the default path |
 | `BMO_POCKET_TOKEN` | `bmo-pocket mcp` | The tool session's token it calls with |
 | `BMO_MCP_TOKEN` | a harness's MCP configuration | The bearer token its configuration's header expands for the tools face |
@@ -864,7 +866,8 @@ system and is never withheld.
 - **In standalone mode no account service is asked for or called:** `put`, `app`, `app-remove`, `catalogue share`
   and `extension declare` and `withdraw` go on, each saying the settings it did not declare or left be.
 - **In console mode every declaration and withdrawal is made, and refused where it cannot be:** an unnamed address
-  or token refuses before anything is asked, so no call carries an empty bearer; an account service that does not
+  or token refuses before anything is asked, so no call carries an empty bearer, and so does a token file
+  `WEB_TOKEN_FILE` names that does not read, naming it; an account service that does not
   answer, or answers other than 2xx, refuses too. A refusal places, keeps and withdraws nothing.
 
 - **What resolves the settings is not the host's.** A session's issuer reads both for the person the session acts
@@ -1014,7 +1017,8 @@ name is refused, naming it.
   standard output: it ends 0 where `callsInHand` is 0, and 1 otherwise, naming how many stand in hand and each of
   them, oldest first, by its entry, its record's holder and how long it has run, as `3 tool calls in hand:
   bmo/wait (a-worker, 3d 4h), …`. A host it
-  cannot read holds nothing it could be told of, so it ends 0 there as well, saying why.
+  cannot read holds nothing it could be told of, so it ends 0 there as well, saying why; a data root or a control
+  socket that cannot be named is one it cannot read.
 - **The `tool` nouns read the running host on the control socket** (「The control socket」), at the path
   `BMO_MCP_HOST_SOCKET` names or the default, with the issuer token kept in the file `--issuer-token-file` names,
   else `tool-host/issuer-token` under the data root. Where that file does not stand, the host has not started, and

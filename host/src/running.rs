@@ -314,7 +314,10 @@ async fn relayed(
     return Err("the session's record names no runner its owner's personal tools run on".to_owned());
   };
   let Some((program, words)) = host.placed.relay.split_first() else {
-    return Err("the host names no relay".to_owned());
+    return Err(
+      "the host names no relay: the path of its own binary, beside which `bmo-pocket relay` stands, does not read"
+        .to_owned(),
+    );
   };
   let permissions = &tool.manifest.permissions;
 
