@@ -191,7 +191,10 @@ flowchart TD
   host's user alone and made by the host at the first start that opens the face where none stands. The deployment
   hands it to the console's settings. Neither the issuer token nor a session's reaches this face, and the console
   token reaches no other.
-- **The host's own choices in the contract:** the screen's role is `administrator`; no route asks for an owner key,
+- **A unit's key is taken beside the console token,** in console mode: a key whose unit holds `viewer` on
+  `pocket/host:root` reads, and a removal asks `admin` there of the person `Owner-Key` names, which the unit must
+  act for. A key refused is 403 `forbidden`.
+- **The host's own choices in the contract:** the screen's role is `administrator`; no read asks for an owner key,
   since what the host holds is the deployment's, not one owner's; the screen reads no event stream, opens no
   WebSocket, raises no notice, calls no other service and names no share read.
 - **The face reads, and removes what an account or a company deleted for good kept.** It issues, revokes and calls
@@ -299,6 +302,11 @@ among them, does so on the control socket as the holder of a held session (「A 
     system alone among them, and every schedule.
   - **a tool session's token,** answered by `POST /tool-sessions`. It sees the namespaces its record names, and in
     them the entries its record holds; it makes calls and claims under that record.
+  - **a unit's key,** in console mode: the key of a unit the account service says holds `viewer` on
+    `pocket/host:root` for a read and `editor` for any other call (`docs/mcp-host.md`, 「Tokens」). It is the
+    issuer's for the routes the issuer takes. A session issued under a key for an `ownerAccount` also asks that the
+    unit acts for that person, who must be a user by number. A key refused is 403 `forbidden`, one the account
+    service could not be asked of 401 `unauthorized`.
 - **The split is what keeps a session to its record.** A session's token can issue nothing, so no holder of one can
   hand itself a wider record.
 

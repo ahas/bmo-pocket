@@ -12,7 +12,7 @@ name; it reads their manifests.
 
 - **A document is optional.** Where one is written, it states concise structural facts and goals only, as
   "feature A works through B"; an existing one that says far more may be cut down to that.
-- **No dependency from another repository but the base libraries** `bmo-app-transport`, `bmo-chat`,
+- **No dependency from another repository but the base libraries** `bmo-app-transport`, `bmo-chain`, `bmo-chat`,
   `bmo-chat-client`, `bmo-console-face` and `bmo-ui`: no `bmo-*` crate or package of another unit, no path
   outside the repository, no git source. Another unit is reached over its documented API, on the road
   `bmo-app-transport` gives a unit standing on this machine. `tests/repository.rs` fails on any of these.

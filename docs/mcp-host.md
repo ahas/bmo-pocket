@@ -91,7 +91,7 @@ flowchart TD
   apps that do not reach them into the file the record's `withheldAppsFile` names, rewriting it as the person's
   settings move; the host reads the file afresh at every listing, description and call, so what the issuer writes
   holds from the session's next request. A file that does not stand or does not read withholds every app, said in
-  the host's log; a record naming none withholds nothing.
+  the host's log; a record naming none is judged as 「Tokens」 says.
 - **A withheld app's entries:**
   - are left out of the toolbook's `list`, the control socket's listings for the session's token and the claims;
   - are refused by the toolbook's `describe` and on every road a call takes — by their own name, through the
@@ -221,6 +221,22 @@ flowchart TD
   `tool-host/console-token` under the data root, or in the file `--console-token-file` names, readable by the
   host's user alone and made at the first start that opens the face. It reads what the issuer token reads and
   writes nothing, so a console holding it can show the host but never issue a session or call a tool.
+- **A unit's key** is the third road, in console mode: the file `env/identity/pocket.token` under the data root is
+  the host's own, and the key of another unit as its bearer is asked of the account service (`POST /callers/check`),
+  which answers the unit the key belongs to and whether it holds the relation the route asks on `pocket/host:root`.
+  A read asks `viewer`, any other call `editor`, and a removal on the console face `admin` of the person the console
+  names, which the unit must act for. A key no unit has or whose unit holds nothing is refused 403, and one the
+  account service could not be asked of 401. Both older tokens go on being taken beside it.
+- **The host's relations** stand in `relations.toml` at the repository's root, compiled in and declared to the
+  account service once it answers, in a task apart from the start. They name the units that call the host, who may
+  hold a session, and the shared toolbook, which a request with no `Authorization` header reads where the file gives
+  `public:anyone` its `viewer`. A put writes its tool's service as a member of each capability the tool names
+  (`pocket/capability:<capability>`), and a personal put its owner as the owner of their tools
+  (`pocket/personal:<account>`); the host writes the rows of what is registered already at its start.
+- **Where a record names no withheld-apps file,** console mode asks the account service what the session's person
+  holds: the apps they may reach (`viewer` on `pocket/app:<key>`) and their personal tools and the reach of them
+  (`owner` on `pocket/personal:<account>`). A record naming no account, an account that is no person by number, and
+  a person the account service does not answer for hold none. Standalone mode asks nothing and judges as before.
 - **A held session's token** is a tool session's token like any other, kept by the host itself in a file beside
   its declaration (「Held sessions」).
 - **Every token the host mints is written `sk-bmo-` and 32 random bytes in lowercase hexadecimal,** the issuer

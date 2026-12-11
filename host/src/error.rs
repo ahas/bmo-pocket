@@ -41,6 +41,12 @@ pub enum HostError {
   /// The token names no tool session.
   #[error("no tool session stands under that token")]
   UnknownSession,
+  /// A key whose unit does not hold the relation the call asks, or that no unit has.
+  #[error("the key's unit does not hold the relation `{0}` on the host")]
+  KeyNotHeld(String),
+  /// A key the account service could not be asked of, so nothing is held.
+  #[error("the key could not be checked: {0}")]
+  KeyUnchecked(String),
   /// A token on the console face other than the console token.
   #[error("the console token alone reaches the console face")]
   NotTheConsole,
@@ -85,10 +91,14 @@ pub enum HostError {
 impl HostError {
   pub fn code(&self) -> ErrorCode {
     match self {
-      Self::NoToken | Self::UnknownToken | Self::NotTheConsole => ErrorCode::Unauthorized,
-      Self::IssuerOnly | Self::SessionOnly | Self::GrantRefused(_) | Self::Withheld(_) => {
-        ErrorCode::Forbidden
+      Self::NoToken | Self::UnknownToken | Self::NotTheConsole | Self::KeyUnchecked(_) => {
+        ErrorCode::Unauthorized
       }
+      Self::IssuerOnly
+      | Self::SessionOnly
+      | Self::GrantRefused(_)
+      | Self::Withheld(_)
+      | Self::KeyNotHeld(_) => ErrorCode::Forbidden,
       Self::UnknownNamespace(_)
       | Self::UnknownEntry(_)
       | Self::UnknownCall(_)

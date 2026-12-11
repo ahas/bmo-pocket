@@ -257,9 +257,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "bmo-chain"
+version = "0.0.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "bmo-console-face"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "axum",
  "headers",
  "jsonschema",
@@ -1444,9 +1456,11 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 name = "mcp-host"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "axum",
  "base64 0.22.1",
  "bmo-app-transport",
+ "bmo-chain",
  "bmo-console-face",
  "bmo-pocket-client",
  "bmo-pocket-plugin",
@@ -1984,8 +1998,10 @@ checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "encoding_rs",
  "futures-core",
  "futures-util",
+ "h2",
  "http",
  "http-body",
  "http-body-util",
@@ -1994,6 +2010,7 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "log",
+ "mime",
  "percent-encoding",
  "pin-project-lite",
  "quinn",
@@ -2002,6 +2019,7 @@ dependencies = [
  "rustls-platform-verifier",
  "serde",
  "serde_json",
+ "serde_urlencoded",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",

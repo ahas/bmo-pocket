@@ -122,6 +122,7 @@ impl Scratch {
       placed: Arc::new(placed),
       pass_env: Vec::new(),
       drain: mcp_host::drain::Drain::default(),
+      account: Default::default(),
     })
   }
 
@@ -490,6 +491,7 @@ async fn a_registry_tool_displaced_by_a_name_collision_is_served_again_once_the_
     placed: Arc::new(placed),
     pass_env: Vec::new(),
     drain: mcp_host::drain::Drain::default(),
+    account: Default::default(),
   });
   let session = scratch.session(&[]);
   let pointer = registry.get("echo").unwrap();
@@ -814,10 +816,17 @@ impl AccountService {
       mode: mcp_host::platform_mode::PlatformMode::Console,
       address: format!("http://127.0.0.1:{}", self.port),
       token: "chain-token".to_owned(),
+      key: String::new(),
     }
   }
 
+  /// The calls on the delegation chain's kinds, in order.
   pub(crate) fn kept(&self) -> Vec<(String, String, Value)> {
+    self.asked().into_iter().filter(|one| one.0.starts_with("/chain/")).collect()
+  }
+
+  /// Every call the stand-in was asked, the relations a put writes among them.
+  pub(crate) fn asked(&self) -> Vec<(String, String, Value)> {
     self.kept.lock().unwrap().clone()
   }
 }

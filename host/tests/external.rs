@@ -126,6 +126,7 @@ impl Scratch {
       placed: Arc::new(placed),
       pass_env: Vec::new(),
       drain: mcp_host::drain::Drain::default(),
+      account: Default::default(),
     })
   }
 }

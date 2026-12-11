@@ -12,6 +12,7 @@ use http::{Method, Request, StatusCode};
 use http_body_util::{BodyExt, Empty};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
+use mcp_host::account::Account;
 use mcp_host::console;
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
@@ -21,7 +22,7 @@ use crate::units::fixture::{CONSOLE, Fixture, ISSUER};
 const MODULE: &str = "export default { routes: [] };\n";
 
 // The one release of bmo-ui `console/vendor/` holds, and the version its file is named by.
-fn vendored_release() -> (PathBuf, String) {
+pub(crate) fn vendored_release() -> (PathBuf, String) {
   let vendor = Path::new(env!("CARGO_MANIFEST_DIR")).join("../console/vendor");
   let mut releases: Vec<PathBuf> = std::fs::read_dir(&vendor)
     .unwrap()
@@ -57,11 +58,11 @@ fn face() -> ConsoleFace {
     .unwrap();
   std::fs::write(folder.path().join("layer.json"), json!({ "layer": layer }).to_string()).unwrap();
 
-  console::face(folder.path(), CONSOLE).unwrap_or_else(|why| panic!("{why}"))
+  console::face(folder.path(), CONSOLE, &Account::default()).unwrap_or_else(|why| panic!("{why}"))
 }
 
-struct Answer {
-  status: StatusCode,
+pub(crate) struct Answer {
+  pub(crate) status: StatusCode,
   body: Bytes,
 }
 
@@ -73,6 +74,20 @@ impl Answer {
   fn code(&self) -> String {
     self.json()["code"].as_str().unwrap_or_default().to_owned()
   }
+}
+
+// A request as built, sent on the console face's port.
+pub(crate) async fn send(port: u16, asked: Request<Empty<Bytes>>) -> Answer {
+  let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+  let (mut link, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
+
+  tokio::spawn(connection);
+
+  let answered = link.send_request(asked).await.unwrap();
+  let status = answered.status();
+  let body = answered.into_body().collect().await.unwrap().to_bytes();
+
+  Answer { status, body }
 }
 
 // One request on the console face, with the token and the role where each is given.
@@ -186,7 +201,7 @@ async fn the_reads_answer_the_console_token_alone_and_the_administrator() {
 fn a_bundle_folder_that_does_not_read_builds_no_face() {
   let folder = tempfile::tempdir().unwrap();
 
-  assert!(console::face(folder.path(), CONSOLE).is_err());
+  assert!(console::face(folder.path(), CONSOLE, &Account::default()).is_err());
 }
 
 #[tokio::test]

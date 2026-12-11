@@ -28,6 +28,7 @@ use rmcp::transport::streamable_http_server::session::never::NeverSessionManager
 use rmcp::transport::{StreamableHttpServerConfig, StreamableHttpService};
 use serde_json::Value;
 
+use crate::account::{Admission, HOST, TOOLBOOK as TOOLBOOK_SHARED, subject_of};
 use crate::async_calls::{self, Asked, AsyncCalls};
 use crate::error::HostError;
 use crate::events::Events;
@@ -50,23 +51,32 @@ fn bearer(request: &Request) -> Option<&str> {
 
 // Every namespace stands behind this: the token names a record, and the record goes on with the
 // request for the handler to serve by, with what its servers are marked reached by.
-async fn authorise(State(records): State<Arc<Records>>, request: Request, next: Next) -> Response {
+async fn authorise(
+  State(gate): State<(Arc<Records>, Arc<Host>)>,
+  request: Request,
+  next: Next,
+) -> Response {
   if !request.headers().contains_key(header::AUTHORIZATION) {
     return HostError::NoToken.into_response();
   }
 
-  authorise_where_named(State(records), request, next).await
+  authorise_where_named(State(gate), request, next).await
 }
 
 // The toolbook stands behind this: a request carrying no `Authorization` header at all goes on with no session,
-// read from the whole catalogue (docs/toolbook.md, 「Read with no session」); one carrying any is authorised as a
-// namespace's is, so a header of another scheme, a blank token or one that does not read is refused.
+// read from the whole catalogue (docs/toolbook.md, 「Read with no session」), where the host's own lines open that
+// read to everyone; one carrying any is authorised as a namespace's is, so a header of another scheme, a blank token
+// or one that does not read is refused.
 async fn authorise_where_named(
-  State(records): State<Arc<Records>>,
+  State((records, host)): State<(Arc<Records>, Arc<Host>)>,
   mut request: Request,
   next: Next,
 ) -> Response {
   if !request.headers().contains_key(header::AUTHORIZATION) {
+    if !host.account.opens_to_anyone("viewer", TOOLBOOK_SHARED) {
+      return HostError::NoToken.into_response();
+    }
+
     return next.run(request).await;
   }
 
@@ -77,6 +87,8 @@ async fn authorise_where_named(
     return HostError::UnknownToken.into_response();
   };
 
+  // What the person the session acts for holds is asked afresh as each request comes.
+  host.account.renew(&session).await;
   request.extensions_mut().insert::<Arc<Session>>(session);
   request.extensions_mut().insert(Reach {
     records: records.clone(),
@@ -149,15 +161,18 @@ pub fn tools(records: Arc<Records>, host: Arc<Host>, calls: Arc<AsyncCalls>) -> 
   );
   let read_where_named = Router::new()
     .route_service(&format!("/mcp/{TOOLBOOK}"), toolbook)
-    .layer(middleware::from_fn_with_state(records.clone(), authorise_where_named));
+    .layer(middleware::from_fn_with_state((records.clone(), host.clone()), authorise_where_named));
 
   Router::new()
     .route("/mcp/{namespace}", any(namespace))
     .route("/use", post(start_call).get(list_calls))
     .route("/use/{id}", get(one_call))
-    .with_state(Tools { host, calls })
+    .with_state(Tools {
+      host: host.clone(),
+      calls,
+    })
     .fallback(unknown_namespace)
-    .layer(middleware::from_fn_with_state(records, authorise))
+    .layer(middleware::from_fn_with_state((records, host), authorise))
     .merge(read_where_named)
 }
 
@@ -232,10 +247,13 @@ async fn use_page(
   Ok(Json(async_calls::page(calls)))
 }
 
-/// Who a control request was made by, as its token says: the issuer, or a tool session.
+/// Who a control request was made by, as its token says: the issuer, a unit calling under its key, or a tool
+/// session.
 #[derive(Clone)]
 pub enum Caller {
   Issuer,
+  /// A unit calling under a key the account service says holds the relation the route asks of it on the host.
+  Keyed(String),
   Session(Arc<Session>),
 }
 
@@ -244,7 +262,7 @@ impl Caller {
   // entries its record holds.
   fn entries(&self, host: &Host) -> Vec<Entry> {
     match self {
-      Self::Issuer => host.every(),
+      Self::Issuer | Self::Keyed(_) => host.every(),
       Self::Session(session) => host.reached(session),
     }
   }
@@ -252,22 +270,43 @@ impl Caller {
   fn session(&self) -> Result<&Arc<Session>, HostError> {
     match self {
       Self::Session(session) => Ok(session),
-      Self::Issuer => Err(HostError::SessionOnly),
+      Self::Issuer | Self::Keyed(_) => Err(HostError::SessionOnly),
     }
   }
 
   fn issuer(&self) -> Result<(), HostError> {
     match self {
-      Self::Issuer => Ok(()),
+      Self::Issuer | Self::Keyed(_) => Ok(()),
       Self::Session(_) => Err(HostError::IssuerOnly),
     }
   }
 }
 
-// Every control route stands behind this: the token is the issuer's or names a tool session, and who made the
-// request goes on with it.
+// What a request of this method asks of the unit that makes it, as a relation on the host: a read views it, any other
+// writes it.
+fn relation_for(method: &http::Method) -> &'static str {
+  if method == http::Method::GET || method == http::Method::HEAD {
+    "viewer"
+  } else {
+    "editor"
+  }
+}
+
+// A key the account service was asked of, as the caller it makes or the refusal it earns: refused 403 where its unit
+// does not hold the relation or no unit has the key, and 401 where the account service did not answer.
+async fn keyed(host: &Host, key: &str, relation: &str, person: Option<&str>) -> Result<Caller, HostError> {
+  match host.account.admit(key, relation, HOST, person).await {
+    None => Err(HostError::UnknownToken),
+    Some(Admission::Held(_)) => Ok(Caller::Keyed(key.to_owned())),
+    Some(Admission::Refused) => Err(HostError::KeyNotHeld(relation.to_owned())),
+    Some(Admission::Unchecked(why)) => Err(HostError::KeyUnchecked(why)),
+  }
+}
+
+// Every control route stands behind this: the token is the issuer's, names a tool session, or is the key of a unit
+// the account service says may make the call, and who made the request goes on with it.
 async fn authorise_control(
-  State((records, issuer)): State<(Arc<Records>, Arc<str>)>,
+  State((records, issuer, host)): State<(Arc<Records>, Arc<str>, Arc<Host>)>,
   mut request: Request,
   next: Next,
 ) -> Response {
@@ -278,8 +317,14 @@ async fn authorise_control(
     Caller::Issuer
   } else {
     match records.get(token) {
-      Some((_, session)) => Caller::Session(session),
-      None => return HostError::UnknownToken.into_response(),
+      Some((_, session)) => {
+        host.account.renew(&session).await;
+        Caller::Session(session)
+      }
+      None => match keyed(&host, token, relation_for(request.method()), None).await {
+        Ok(caller) => caller,
+        Err(refusal) => return refusal.into_response(),
+      },
     }
   };
 
@@ -675,6 +720,20 @@ async fn issue(
     eprintln!("mcp-host: a session record was refused: {why}");
     HostError::MalformedRecord(why.to_string())
   })?;
+  // A unit calling under its key issues for a person only where it acts for them and they may hold a session.
+  if let (Caller::Keyed(key), Some(account)) = (&caller, &asked.owner_account) {
+    let person = subject_of(account).ok_or_else(|| {
+      HostError::KeyNotHeld(format!("act for the account {account}, no person by number"))
+    })?;
+    let object = format!("pocket/session:{}", person.trim_start_matches("user:"));
+
+    match control.host.account.admit(key, "member", &object, Some(&person)).await {
+      Some(Admission::Held(_)) => {}
+      Some(Admission::Unchecked(why)) => return Err(HostError::KeyUnchecked(why)),
+      _ => return Err(HostError::KeyNotHeld(format!("act for {person}"))),
+    }
+  }
+
   let session = asked.issued_at(crate::records::now_ms());
   let token = control
     .records
@@ -996,7 +1055,7 @@ pub fn control(
   calls: Arc<AsyncCalls>,
   issuer: String,
 ) -> Router {
-  let gate: (Arc<Records>, Arc<str>) = (records.clone(), issuer.into());
+  let gate = (records.clone(), Arc::<str>::from(issuer), host.clone());
   let state = Control {
     records,
     host,
@@ -1036,17 +1095,46 @@ pub struct Screen {
   pub face: ConsoleFace,
 }
 
-// The host's own guard of the reads it lays under the console face: the console token, and no other, reaches them,
-// and they are answered as the issuer's.
-async fn authorise_console(State(token): State<Arc<str>>, mut request: Request, next: Next) -> Response {
-  match bearer(&request) {
-    None => return HostError::NoToken.into_response(),
-    Some(given) if given != &*token => return HostError::NotTheConsole.into_response(),
-    Some(_) => {}
+// The host's own guard of the reads it lays under the console face: the console token reaches them, as does the key of
+// a unit the account service says views the host, and they are answered as the issuer's. A removal under a key is
+// asked of the person the console relays, who must hold `admin` on the host where the unit acts for them.
+async fn authorise_console(
+  State((token, host)): State<(Arc<str>, Arc<Host>)>,
+  mut request: Request,
+  next: Next,
+) -> Response {
+  let Some(given) = bearer(&request) else {
+    return HostError::NoToken.into_response();
+  };
+
+  if given == &*token {
+    request.extensions_mut().insert(Caller::Issuer);
+    return next.run(request).await;
   }
 
-  request.extensions_mut().insert(Caller::Issuer);
-  next.run(request).await
+  let asked = if request.method() == http::Method::DELETE {
+    let person = request
+      .headers()
+      .get(bmo_console_face::OWNER_KEY_HEADER)
+      .and_then(|value| value.to_str().ok())
+      .and_then(subject_of);
+
+    match person {
+      Some(person) => keyed(&host, given, "admin", Some(&person)).await,
+      None => Err(HostError::KeyNotHeld("admin, for a person the console names by number".to_owned())),
+    }
+  } else {
+    keyed(&host, given, "viewer", None).await
+  };
+
+  match asked {
+    Ok(caller) => {
+      request.extensions_mut().insert(caller);
+      next.run(request).await
+    }
+    Err(HostError::UnknownToken) => HostError::NotTheConsole.into_response(),
+    Err(refusal) => refusal.into_response(),
+  }
 }
 
 /// The company a unit's removal names.
@@ -1124,6 +1212,7 @@ pub fn console(
   calls: Arc<AsyncCalls>,
   screen: Screen,
 ) -> Router {
+  let gate = host.clone();
   let state = Control {
     records,
     host,
@@ -1147,7 +1236,10 @@ pub fn console(
   screen
     .face
     .guard_screens(reads)
-    .route_layer(middleware::from_fn_with_state(Arc::<str>::from(screen.token), authorise_console))
+    .route_layer(middleware::from_fn_with_state(
+      (Arc::<str>::from(screen.token), gate),
+      authorise_console,
+    ))
     .merge(screen.face.router())
     .fallback(unknown_route)
     .method_not_allowed_fallback(method_not_allowed)

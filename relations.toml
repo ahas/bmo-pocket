@@ -1,0 +1,69 @@
+# What the tool host's design allows, as relations, declared to the account service when the host starts
+# (docs/api.md, 「Relations」). Every object is in the namespace `pocket`.
+#
+# Written at run time, not here, since each stands on a tool or a person that is put:
+#   (service:<service of a tool>, member, pocket/capability:<capability>)  a tool's service offers a capability
+#   (user:<id>, owner, pocket/personal:<id>)                                a person owns their personal tools
+
+[[relation]]
+subject = "system:root"
+relation = "owner"
+object = "pocket/host:root"
+why = "The platform owns the host's control socket and the console's reads of it; no person or unit owns it."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "pocket/host:root"
+why = "The supervisor service issues and revokes tool sessions, lists the standing ones, reads the catalogue and the event stream, and lists the asynchronous calls."
+
+[[relation]]
+subject = "service:agency"
+relation = "act_for"
+object = "pocket/user:*"
+why = "The supervisor service issues a tool session for the person whose personal tools and settings it carries."
+
+[[relation]]
+subject = "service:web"
+relation = "viewer"
+object = "pocket/host:root"
+why = "The console reads the host's screen: namespaces, tools, schedules, sessions, servers and calls."
+
+[[relation]]
+subject = "service:web"
+relation = "act_for"
+object = "pocket/user:*"
+why = "The console removes an account's or a unit's tools for the platform administrator who asks."
+
+[[relation]]
+subject = "service:testbed"
+relation = "viewer"
+object = "pocket/host:root"
+why = "The deployment's health probe reads the host's health."
+
+[[relation]]
+subject = "user:*"
+relation = "member"
+object = "pocket/session:*"
+why = "Every signed-in person may have a tool session issued for them by a unit that acts for them."
+
+[[relation]]
+subject = "user:*"
+relation = "viewer"
+object = "pocket/app:*"
+why = "Every signed-in person reaches the apps of a session whose issuer wrote no withheld-apps file; a file narrows it."
+
+[[relation]]
+subject = "public:anyone"
+relation = "viewer"
+object = "pocket/toolbook:shared"
+why = "A harness with no session lists and describes the shared catalogue through the toolbook; calling a tool needs a session."
+
+# no relation: the operator's command `bmo-pocket` (put, take, list, app, extension, quiet, tool nouns) and `mcp-host call` run as the person at the machine, who holds the data root and the issuer token file.
+# no relation: the control socket and its session records are reached through the operating system's file modes, 0600 and 0700, of the host's own user.
+# no relation: a tool session's token names a record the issuer wrote; the tools face, the call-back socket and the asynchronous calls act under it as that session, and it is no principal of the account service.
+# no relation: the console token and the issuer token are the old roads, kept beside the key until the item that removes them.
+# no relation: the host's calls to the external MCP servers it serves, and to a personal tool's runner, go to services outside the account service.
+# no relation: the harness plugin `bmo-pocket mcp` speaks as the session whose token it is handed.
+# no relation: the host's own scheduled calls run as the host, under a record it writes for each, and reach no person's apps.
+# no relation: the wake call to the receiver is an outgoing call under the host's own key; the receiver holds the line that admits it.

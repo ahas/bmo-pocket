@@ -13,6 +13,8 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+# The console face's key check, a trait the crate declares.
+async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 # A screen's file, carried in base64 on the runner's passage.
 base64 = "0.22.1"

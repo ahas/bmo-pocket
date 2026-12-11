@@ -13,7 +13,7 @@ use std::process::Command;
 
 use bmo_tool::manifest::{AppPart, MANIFEST, Manifest};
 
-use crate::chain::Chain;
+use crate::chain::{Chain, NAMESPACE};
 use crate::external::{REGISTRATION, Registration};
 use crate::placed::{platform_faults, schema_faults};
 use crate::records::now_ms;
@@ -282,6 +282,58 @@ fn stage(
   }
 }
 
+/// The relations a put of a tool writes on the account service: its service is a member of each capability its
+/// entries, bundles and resources name, `(service:<service>, member, pocket/capability:<capability>)`, the service
+/// being the one the tool is registered for and the host itself for a tool put by hand. Each is a line said, and a
+/// relation not written is said as such: nothing is judged by it where it is missing, so the put stands.
+pub async fn capability_relations(
+  chain: &Chain,
+  service: Option<&str>,
+  capabilities: &BTreeSet<String>,
+) -> Vec<String> {
+  let member = format!("service:{}", service.filter(|name| namespace_name(name)).unwrap_or(NAMESPACE));
+  let mut said = Vec::new();
+
+  // Where no account service stands to be asked, nothing is written and nothing is said of it.
+  if !chain.is_named() {
+    return said;
+  }
+
+  for capability in capabilities {
+    let object = format!("{NAMESPACE}/capability:{capability}");
+
+    said.push(match chain.relate("PUT", (&member, "member", &object)).await {
+      Ok(line) => line,
+      Err(why) => format!("the capability {capability} is not on the account service: {why}"),
+    });
+  }
+
+  said
+}
+
+// A service's name as the account service names a service: lowercase letters, digits, `-` and `_`.
+fn namespace_name(name: &str) -> bool {
+  !name.is_empty()
+    && name
+      .bytes()
+      .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
+}
+
+// Run to the end where a verb of the registry, which stands in no runtime, writes a relation.
+fn blocking<T: Send + 'static>(
+  work: impl std::future::Future<Output = T> + Send + 'static,
+) -> Result<T, String> {
+  std::thread::spawn(move || {
+    tokio::runtime::Builder::new_current_thread()
+      .enable_all()
+      .build()
+      .map_err(|why| why.to_string())
+      .map(|runtime| runtime.block_on(work))
+  })
+  .join()
+  .map_err(|_| "the relation's thread failed".to_owned())?
+}
+
 /// A tool put: checked, staged as a version of its own, read again as the host reads it, then placed and pointed
 /// at under the registry's lock; its `after_deploy` run once it stands.
 pub fn put(registry: &Registry, asked: &Put, said: &mut Vec<String>) -> Result<(), String> {
@@ -376,6 +428,12 @@ pub fn put(registry: &Registry, asked: &Put, said: &mut Vec<String>) -> Result<(
     Some(was) => format!("upgraded {name} from {} to {version}", was.version),
     None => format!("put {name} {version} from {origin}"),
   });
+
+  let (chain, service) = (asked.chain.clone(), asked.service.clone());
+
+  said.extend(blocking(async move {
+    capability_relations(&chain, service.as_deref(), &capabilities).await
+  })?);
 
   if let Some(words) = &manifest.tool.after_deploy {
     let ran = Command::new(&words[0]).args(&words[1..]).current_dir(&placed).output();
@@ -602,6 +660,7 @@ pub fn put_owned(
   owner: &str,
   folder: &Path,
   (version, app): (Option<&str>, Option<&str>),
+  chain: &Chain,
   said: &mut Vec<String>,
 ) -> Result<(), String> {
   let owned = owned(registry, owner)?;
@@ -627,6 +686,9 @@ pub fn put_owned(
   };
 
   clash(&owned, &name, &manifest)?;
+
+  // The person holds their own personal tools as the account service says, so it says so before any is placed.
+  said.push(own_relation(chain, owner)?);
 
   let placed = owned.version_dir(&name, &version);
   let staged = owned.versions().join(&name).join(format!(".staging-{version}-{}", fresh()));
@@ -695,6 +757,23 @@ pub fn put_owned(
   said.extend(manifest.entries.iter().map(|entry| format!("{name} serves {}", entry.full_name())));
 
   Ok(())
+}
+
+// The owner written as the owner of their personal tools, `(user:<id>, owner, pocket/personal:<id>)`: why where the
+// account service did not take it. An account that is no person by number is said, and left to hold nothing where the
+// account service judges.
+fn own_relation(chain: &Chain, owner: &str) -> Result<String, String> {
+  let Some(person) = crate::account::subject_of(owner) else {
+    return Ok(format!(
+      "{owner} is no person by number, so no relation says they own their personal tools"
+    ));
+  };
+  let object = format!("{NAMESPACE}/personal:{owner}");
+  let chain = chain.clone();
+
+  blocking(async move { chain.relate("PUT", (&person, "owner", &object)).await })?.map_err(|why| {
+    format!("{owner}'s standing as the owner of their personal tools was not written: {why}")
+  })
 }
 
 /// An owner's personal tool taken: its pointer removed under the owner's registry's lock, its versions left for the

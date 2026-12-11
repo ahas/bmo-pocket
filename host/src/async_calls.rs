@@ -390,8 +390,13 @@ impl AsyncCalls {
   async fn awake(&self, request: &Kept, state: &str, summary: &str) -> Result<i64, String> {
     let address = published("RECEIVER_ADDRESS", &self.data_root, "env/receiver.env")
       .ok_or("no receiver address: RECEIVER_ADDRESS is set nowhere")?;
-    let token = published("RECEIVER_TOKEN", &self.data_root, "env/receiver.env")
-      .ok_or("no receiver token: RECEIVER_TOKEN is set nowhere")?;
+    // The receiver takes the host's own key as its bearer, which the data root holds where the unit was installed
+    // under the account service; the receiver's token is the old road, for a data root that holds none.
+    let token = match bmo_chain::identity_key(&self.data_root, crate::chain::NAMESPACE) {
+      Ok(key) => key,
+      Err(_) => published("RECEIVER_TOKEN", &self.data_root, "env/receiver.env")
+        .ok_or("no receiver token: RECEIVER_TOKEN is set nowhere, and the host holds no key")?,
+    };
     let body = fact(request, state, summary);
 
     post_json(&address, "/instructions", &token, &body).await

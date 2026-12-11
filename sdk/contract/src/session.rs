@@ -115,37 +115,35 @@ impl Session {
       .map_err(|why| format!("its variables file {} is no object of strings: {why}", file.display()))
   }
 
-  /// The apps the session does not reach, read afresh from its `withheldAppsFile`: none where it names no file,
-  /// and why where the file does not stand or does not read as `{"apps": [<key>…]}`, which its reader takes as
-  /// every app withheld.
-  pub fn withheld_apps(&self) -> Result<Withheld, String> {
+  /// The apps the session does not reach, read afresh from its `withheldAppsFile`: none said where it names no file,
+  /// which the host's reader judges by the relations the session's person holds, and why where the file does not
+  /// stand or does not read as `{"apps": [<key>…]}`, which its reader takes as every app withheld.
+  pub fn withheld_apps(&self) -> Result<Option<Withheld>, String> {
     let Some(file) = &self.withheld_apps_file else {
-      return Ok(Withheld::default());
+      return Ok(None);
     };
     let text = std::fs::read_to_string(file)
       .map_err(|why| format!("its withheld-apps file {}: {why}", file.display()))?;
     let read: WithheldFile = serde_json::from_str(&text)
       .map_err(|why| format!("its withheld-apps file {} does not read: {why}", file.display()))?;
 
-    Ok(Withheld::Some(read.apps))
+    Ok(Some(Withheld::Some(read.apps)))
   }
 
   /// What its owner's personal tools may reach beyond their own folders, read afresh from its `withheldAppsFile`:
-  /// both where it names no file, and the file's `personal` otherwise, neither where it says nothing of them; why
-  /// where the file does not stand or does not read, which its reader takes as neither.
-  pub fn personal_reach(&self) -> Result<Reach, String> {
+  /// the file's `personal`, neither where it says nothing of them; none said where it names no file, which the
+  /// host's reader judges by the relations the session's person holds; why where the file does not stand or does
+  /// not read, which its reader takes as neither.
+  pub fn personal_reach(&self) -> Result<Option<Reach>, String> {
     let Some(file) = &self.withheld_apps_file else {
-      return Ok(Reach {
-        network: true,
-        secrets: true,
-      });
+      return Ok(None);
     };
     let text = std::fs::read_to_string(file)
       .map_err(|why| format!("its withheld-apps file {}: {why}", file.display()))?;
     let read: WithheldFile = serde_json::from_str(&text)
       .map_err(|why| format!("its withheld-apps file {} does not read: {why}", file.display()))?;
 
-    Ok(read.personal)
+    Ok(Some(read.personal))
   }
 }
 
@@ -166,6 +164,8 @@ pub enum Withheld {
   Some(BTreeSet<String>),
   /// Every app: its file did not read.
   Every,
+  /// Every app but those named: the apps a person holds a relation on.
+  Except(BTreeSet<String>),
 }
 
 impl Default for Withheld {
@@ -180,6 +180,7 @@ impl Withheld {
     match self {
       Self::Some(apps) => apps.contains(app),
       Self::Every => true,
+      Self::Except(reached) => !reached.contains(app),
     }
   }
 }

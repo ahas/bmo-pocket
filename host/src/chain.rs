@@ -3,6 +3,7 @@
 //! app is offered, which a link below only narrows, and whether it is on, which the nearest link decides and a
 //! person's own link only raises. The host reads neither; a session's issuer resolves them.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use bmo_tool::manifest::{AppPart, Text};
@@ -12,6 +13,8 @@ use hyper::{Request, Uri};
 use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
+
+use bmo_chain::CALLER_KEY;
 
 use crate::platform_mode::PlatformMode;
 
@@ -36,7 +39,13 @@ pub struct Chain {
   pub mode: PlatformMode,
   pub address: String,
   pub token: String,
+  /// The key this unit calls the account service under, from the data root's `env/identity/pocket.token`; empty
+  /// where none stands, which the account service answers as a call with no key.
+  pub key: String,
 }
+
+/// The unit's namespace: the key it calls under and the objects it writes relations on.
+pub const NAMESPACE: &str = "pocket";
 
 /// The kind key of an app's setting of this name.
 pub fn kind_key(app: &str, setting: &str) -> String {
@@ -103,6 +112,14 @@ pub fn titles(app: &AppPart) -> Value {
 }
 
 impl Chain {
+  /// The chain where no console stands: nothing is declared, written or asked.
+  pub fn standalone() -> Self {
+    Self {
+      mode: PlatformMode::Standalone,
+      ..Self::default()
+    }
+  }
+
   /// The chain as the data root's platform mode reaches it, the mode read once here: in standalone mode no account
   /// service is asked for; in console mode the one the environment names, else the one the data root's env file
   /// names, its address or token left empty where neither names it.
@@ -137,7 +154,13 @@ impl Chain {
       mode,
       address: address.trim_end_matches('/').to_owned(),
       token,
+      key: bmo_chain::identity_key(data_root, NAMESPACE).unwrap_or_default(),
     }
+  }
+
+  /// Whether an account service stands to be asked: console mode, with its address and its token named.
+  pub fn is_named(&self) -> bool {
+    self.mode == PlatformMode::Console && self.unnamed().is_none()
   }
 
   // Why no call on the chain may be made in console mode, where the account service's address or token is unnamed.
@@ -242,51 +265,12 @@ impl Chain {
   // One call on a kind: a declaration put, or the kind taken away in this unit's name; true where it was done, false
   // where a kind taken away stood no longer.
   async fn ask(&self, method: &str, key: &str, kind: Option<&Value>) -> Result<bool, String> {
-    let address = &self.address;
-    let base: Uri = address
-      .parse()
-      .map_err(|why| format!("the account service address `{address}` does not read: {why}"))?;
-    let host = base
-      .host()
-      .ok_or_else(|| format!("the account service address `{address}` names no host"))?
-      .to_owned();
-    let port = base.port_u16().unwrap_or(80);
-    let path = format!("{}/chain/kinds/{key}", base.path().trim_end_matches('/'));
-    let stream = TcpStream::connect((host.as_str(), port))
-      .await
-      .map_err(|why| format!("the account service at {address} is out of reach: {why}"))?;
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-      .await
-      .map_err(|why| format!("the account service at {address} could not be spoken to: {why}"))?;
+    let path = format!("/chain/kinds/{key}");
+    let (status, said) = self.send(method, &path, &[("declared-by", DECLARED_BY)], kind).await?;
 
-    tokio::spawn(connection);
-
-    let request = Request::builder()
-      .method(method)
-      .uri(path)
-      .header("host", format!("{host}:{port}"))
-      .header("authorization", format!("Bearer {}", self.token))
-      .header("content-type", "application/json")
-      .header("declared-by", DECLARED_BY)
-      .body(Full::new(Bytes::from(kind.map(Value::to_string).unwrap_or_default())))
-      .map_err(|why| format!("the call on {key} could not be built: {why}"))?;
-    let answer = sender
-      .send_request(request)
-      .await
-      .map_err(|why| format!("the account service at {address} is out of reach: {why}"))?;
-    let status = answer.status();
-    let body = answer
-      .into_body()
-      .collect()
-      .await
-      .map_err(|why| format!("the account service at {address} answered unreadably: {why}"))?
-      .to_bytes();
-
-    if status.is_success() {
+    if (200..300).contains(&status) {
       return Ok(true);
     }
-
-    let said: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
 
     if method == "DELETE" && said["code"] == "no-such-kind" {
       return Ok(false);
@@ -298,6 +282,143 @@ impl Chain {
       said["error"].as_str().unwrap_or_default()
     ))
   }
+
+  /// One call on the account service under this unit's token and key: its status and the JSON it answered, an empty
+  /// body as null. The call is made where the address and the token are named, whatever the mode says.
+  pub async fn send(
+    &self,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Option<&Value>,
+  ) -> Result<(u16, Value), String> {
+    if let Some(why) = self.unnamed() {
+      return Err(why.to_owned());
+    }
+
+    let address = &self.address;
+    let base: Uri = address
+      .parse()
+      .map_err(|why| format!("the account service address `{address}` does not read: {why}"))?;
+    let host = base
+      .host()
+      .ok_or_else(|| format!("the account service address `{address}` names no host"))?
+      .to_owned();
+    let port = base.port_u16().unwrap_or(80);
+    let path = format!("{}{path}", base.path().trim_end_matches('/'));
+    let stream = TcpStream::connect((host.as_str(), port))
+      .await
+      .map_err(|why| format!("the account service at {address} is out of reach: {why}"))?;
+    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+      .await
+      .map_err(|why| format!("the account service at {address} could not be spoken to: {why}"))?;
+
+    tokio::spawn(connection);
+
+    let mut request = Request::builder()
+      .method(method)
+      .uri(&path)
+      .header("host", format!("{host}:{port}"))
+      .header("authorization", format!("Bearer {}", self.token))
+      .header("content-type", "application/json");
+
+    if !self.key.is_empty() {
+      request = request.header(CALLER_KEY, &self.key);
+    }
+
+    for (name, value) in headers {
+      request = request.header(*name, *value);
+    }
+
+    let request = request
+      .body(Full::new(Bytes::from(body.map(Value::to_string).unwrap_or_default())))
+      .map_err(|why| format!("the call on {path} could not be built: {why}"))?;
+    let answer = sender
+      .send_request(request)
+      .await
+      .map_err(|why| format!("the account service at {address} is out of reach: {why}"))?;
+    let status = answer.status().as_u16();
+    let said = answer
+      .into_body()
+      .collect()
+      .await
+      .map_err(|why| format!("the account service at {address} answered unreadably: {why}"))?
+      .to_bytes();
+
+    Ok((status, serde_json::from_slice(&said).unwrap_or(Value::Null)))
+  }
+
+  /// Whether the relation holds: `POST /relations/check`. A refusal or a failure is the error, never a hold.
+  pub async fn holds(&self, subject: &str, relation: &str, object: &str) -> Result<bool, String> {
+    let asked = json!({ "subject": subject, "relation": relation, "object": object });
+    let (status, said) = self.send("POST", "/relations/check", &[], Some(&asked)).await?;
+
+    match said["allowed"].as_bool() {
+      Some(allowed) if status == 200 => Ok(allowed),
+      _ => Err(format!("the account service answered {status} to the relation check")),
+    }
+  }
+
+  /// The objects of a kind a subject holds a relation on: `POST /relations/objects`, every one of the kind or those
+  /// named.
+  pub async fn held_of(&self, subject: &str, relation: &str, kind: &str) -> Result<Held, String> {
+    let asked = json!({ "subject": subject, "relation": relation, "kind": kind });
+    let (status, said) = self.send("POST", "/relations/objects", &[], Some(&asked)).await?;
+
+    if status != 200 {
+      return Err(format!("the account service answered {status} to the objects asked"));
+    }
+
+    if said["every"].as_bool() == Some(true) {
+      return Ok(Held::Every);
+    }
+
+    Ok(Held::Only(
+      said["objects"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|name| name.as_str().and_then(|name| name.split_once(':')).map(|(_, id)| id.to_owned()))
+        .collect(),
+    ))
+  }
+
+  /// A relation written on an object of this unit's own (`PUT /relations` under its key), or taken away
+  /// (`DELETE`): why where the account service did not take it. In standalone mode nothing is written, said as such.
+  pub async fn relate(
+    &self,
+    method: &str,
+    (subject, relation, object): (&str, &str, &str),
+  ) -> Result<String, String> {
+    if self.mode == PlatformMode::Standalone {
+      return Ok(format!("{STANDALONE}: the relation {subject} {relation} {object} was left be"));
+    }
+
+    let asked = json!({ "subject": subject, "relation": relation, "object": object });
+    let (status, said) = self.send(method, "/relations", &[], Some(&asked)).await?;
+
+    if (200..300).contains(&status) {
+      return Ok(format!(
+        "{} the relation {subject} {relation} {object}",
+        if method == "DELETE" { "took away" } else { "wrote" }
+      ));
+    }
+
+    Err(format!(
+      "the account service did not take the relation {subject} {relation} {object}: {status} {}: {}",
+      said["code"].as_str().unwrap_or("refused"),
+      said["error"].as_str().unwrap_or_default()
+    ))
+  }
+}
+
+/// The objects of one kind a subject holds a relation on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Held {
+  /// Every object of the kind.
+  Every,
+  /// These ids alone.
+  Only(BTreeSet<String>),
 }
 
 // The `KEY=VALUE` lines of the deployment's env file, each value verbatim after its line's first `=`, as the data

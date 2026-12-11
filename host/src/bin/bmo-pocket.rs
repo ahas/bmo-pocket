@@ -617,6 +617,7 @@ fn main() -> ExitCode {
           &owner,
           &folder,
           (version.as_deref(), app.as_deref()),
+          &mcp_host::chain::Chain::of(&data_root),
           &mut said,
         );
 
