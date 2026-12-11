@@ -11,9 +11,12 @@ use std::time::Duration;
 use bmo_chain::{Designed, opens_to_anyone, read_designed};
 use bmo_tool::{Kept, Reach, Session, Withheld};
 
-use crate::chain::{CAPABILITY_RELATION, Chain, Held, NAMESPACE, capability_object, capability_subject};
+use crate::chain::{
+  CAPABILITY_RELATION, Chain, Held, NAMESPACE, Unwritten, capability_object, capability_subject,
+};
 use crate::external::{REGISTRATION, Registration};
 use crate::handler::Host;
+use crate::owed::{Pace, Row, Rows, Settled};
 use crate::placed::{Catalogue, PlacedTool};
 use crate::platform_mode::PlatformMode;
 
@@ -72,6 +75,9 @@ struct Judging {
   chain: Chain,
   callers: bmo_chain::Chain,
   designed: Vec<Designed>,
+  /// The rows the catalogue names that the account service has not taken yet.
+  rows: Rows,
+  pace: Pace,
 }
 
 impl Account {
@@ -82,6 +88,11 @@ impl Account {
 
   /// The account service as this chain reaches it: none in standalone mode.
   pub fn reaching(chain: Chain) -> Self {
+    Self::paced(chain, Pace::default())
+  }
+
+  /// The same, writing the rows it owes at this pace.
+  pub fn paced(chain: Chain, pace: Pace) -> Self {
     if chain.mode == PlatformMode::Standalone {
       return Self::default();
     }
@@ -97,6 +108,8 @@ impl Account {
         chain,
         callers,
         designed,
+        rows: Rows::default(),
+        pace,
       })),
     }
   }
@@ -104,6 +117,11 @@ impl Account {
   /// Whether the account service judges here: console mode.
   pub fn judges(&self) -> bool {
     self.judging.is_some()
+  }
+
+  /// How many rows the host owes the account service now.
+  pub fn owes(&self) -> usize {
+    self.judging.as_ref().map_or(0, |judging| judging.rows.owed().len())
   }
 
   /// The account service as the registry's verbs reach it, or the one that stands for none.
@@ -142,15 +160,15 @@ impl Account {
   }
 
   /// The relations the host declares, declared as soon as the account service answers, in a task of its own that
-  /// never blocks the start; a refusal is said once, and the declaration stops there. Once they stand, the rows of
-  /// what is registered already are written: each tool's service, and each external server's, a member of the
-  /// capabilities it names, which a call of it is asked for (`unheld`), and each owner of personal tools the owner
-  /// of them.
+  /// never blocks the start; a refusal is said once, and the declaration stops there. Beside it a second task keeps
+  /// the rows the catalogue names written (`keep_rows`).
   pub fn declare(&self, data_root: &Path, host: Arc<Host>) {
     let Some(judging) = self.judging.clone() else {
       return;
     };
     let data_root = data_root.to_owned();
+
+    tokio::spawn(self.clone().keep_rows(host));
 
     tokio::spawn(async move {
       let key = match bmo_chain::identity_key(&data_root, NAMESPACE) {
@@ -163,32 +181,68 @@ impl Account {
 
       if let Err(why) = judging.callers.declare_when_answered(&key, &judging.designed, PAUSE).await {
         eprintln!("mcp-host: {why}");
-        return;
-      }
-
-      let catalogue = host.placed.current();
-
-      for (service, capabilities) in registered_capabilities(&host, &catalogue) {
-        for line in
-          crate::install::capability_relations(&judging.chain, service.as_deref(), &capabilities).await
-        {
-          if line.contains("is not on the account service") {
-            eprintln!("mcp-host: {line}");
-          }
-        }
-      }
-
-      for owner in catalogue.personal.keys() {
-        let Some(person) = subject_of(owner) else {
-          continue;
-        };
-        let object = format!("{NAMESPACE}/personal:{owner}");
-
-        if let Err(why) = judging.chain.relate("PUT", (&person, "owner", &object)).await {
-          eprintln!("mcp-host: {why}");
-        }
       }
     });
+  }
+
+  /// The rows of what is placed written, for as long as the host runs: each tool's service, and each external
+  /// server's, a member of the capabilities it names, which a call of it is asked for (`unheld`), and each owner of
+  /// personal tools the owner of them. A row is owed as the catalogue first names it, whether the put that placed
+  /// it wrote it or not, since a put runs in a process of its own and cannot tell the host. A row the account
+  /// service did not take for want of an answer is written again after a pause that doubles to a bound; one it
+  /// refused is said once and dropped.
+  async fn keep_rows(self, host: Arc<Host>) {
+    let Some(judging) = self.judging.clone() else {
+      return;
+    };
+    let mut seen: Option<Arc<Catalogue>> = None;
+    let mut pause = judging.pace.first;
+
+    while !host.drain.is_stopping() {
+      let catalogue = host.placed.current();
+
+      if !seen.as_ref().is_some_and(|seen| Arc::ptr_eq(seen, &catalogue)) {
+        judging.rows.owe(rows_of(&host, &catalogue));
+        seen = Some(catalogue);
+      }
+
+      pause = if self.write_owed().await {
+        judging.pace.first
+      } else {
+        judging.pace.after_failure(pause)
+      };
+      tokio::time::sleep(pause).await;
+    }
+  }
+
+  /// Every row owed written once: true where none is owed after it. A row the account service did not answer for
+  /// stays owed, and one it refused is dropped.
+  async fn write_owed(&self) -> bool {
+    let Some(judging) = &self.judging else {
+      return true;
+    };
+    let mut done = true;
+
+    for row in judging.rows.owed() {
+      let (subject, relation, object) = &row;
+
+      match judging.chain.write("PUT", (subject, relation, object)).await {
+        Ok(_) => judging.rows.settle(&row, Settled::Written),
+        Err(Unwritten::Later(why)) => {
+          done = false;
+
+          if judging.rows.first_failure(&row) {
+            eprintln!("mcp-host: the relation {subject} {relation} {object} is not written yet: {why}");
+          }
+        }
+        Err(Unwritten::Refused(why)) => {
+          eprintln!("mcp-host: the relation {subject} {relation} {object} is dropped: {why}");
+          judging.rows.settle(&row, Settled::Dropped);
+        }
+      }
+    }
+
+    done
   }
 
   /// Why a call of this tool, needing these capabilities, is refused where the account service judges: its service is
@@ -206,8 +260,13 @@ impl Account {
 
     for capability in capabilities.iter().collect::<BTreeSet<_>>() {
       let object = capability_object(capability);
+      let held = judging.chain.holds(&subject, CAPABILITY_RELATION, &object).await;
 
-      match judging.chain.holds(&subject, CAPABILITY_RELATION, &object).await {
+      if held != Ok(true) && self.written_now(&subject, &object).await {
+        continue;
+      }
+
+      match held {
         Ok(true) => {}
         Ok(false) => return Some(format!("{subject} holds no {CAPABILITY_RELATION} of {object}")),
         Err(why) => {
@@ -219,6 +278,22 @@ impl Account {
     }
 
     None
+  }
+
+  // Whether the row of a capability, owed, is written right now, before the call it would let through is refused:
+  // every row owed is written once, and the call is let through where this row stands written by it.
+  async fn written_now(&self, subject: &str, object: &str) -> bool {
+    let Some(judging) = &self.judging else {
+      return false;
+    };
+    let row: Row = (subject.to_owned(), CAPABILITY_RELATION.to_owned(), object.to_owned());
+
+    if !judging.rows.is_owed(&row) {
+      return false;
+    }
+
+    self.write_owed().await;
+    judging.rows.is_written(&row)
   }
 
   /// The judgement of the session's person renewed from the account service: the apps they reach and whether they
@@ -310,11 +385,12 @@ impl Account {
   }
 }
 
-// The capabilities each service's tools name, for the rows the host writes at its start: every placed tool but a
-// personal one, and every external server registered whose tools are not listed yet, which the catalogue does not
-// hold until its server answers.
-fn registered_capabilities(host: &Host, catalogue: &Catalogue) -> Vec<(Option<String>, BTreeSet<String>)> {
-  let mut rows: Vec<(Option<String>, BTreeSet<String>)> = catalogue
+// The rows the catalogue names, which the host writes: every placed tool's service a member of each capability its
+// entries, bundles and resources name, but a personal tool's; the same for every external server registered whose
+// tools are not listed yet, which the catalogue does not hold until its server answers; and each owner of personal
+// tools their owner.
+fn rows_of(host: &Host, catalogue: &Catalogue) -> Vec<Row> {
+  let mut capabilities: Vec<(Option<String>, BTreeSet<String>)> = catalogue
     .tools
     .iter()
     .map(|tool| (tool.service.clone(), crate::install::asks(&tool.manifest).0))
@@ -330,10 +406,25 @@ fn registered_capabilities(host: &Host, catalogue: &Catalogue) -> Vec<(Option<St
       if pointer.dir.join(REGISTRATION).exists()
         && let Ok(registration) = Registration::read(&pointer.dir)
       {
-        rows.push((pointer.service.clone(), registration.capabilities.into_iter().collect()));
+        capabilities.push((pointer.service.clone(), registration.capabilities.into_iter().collect()));
       }
     }
   }
+
+  let mut rows: Vec<Row> = capabilities
+    .into_iter()
+    .flat_map(|(service, capabilities)| {
+      let member = capability_subject(service.as_deref());
+
+      capabilities.into_iter().map(move |capability| {
+        (member.clone(), CAPABILITY_RELATION.to_owned(), capability_object(&capability))
+      })
+    })
+    .collect();
+
+  rows.extend(catalogue.personal.keys().filter_map(|owner| {
+    subject_of(owner).map(|person| (person, OWNS.to_owned(), format!("{NAMESPACE}/personal:{owner}")))
+  }));
 
   rows
 }

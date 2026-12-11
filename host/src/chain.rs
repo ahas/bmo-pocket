@@ -422,17 +422,24 @@ impl Chain {
 
   /// A relation written on an object of this unit's own (`PUT /relations` under its key), or taken away
   /// (`DELETE`): why where the account service did not take it. In standalone mode nothing is written, said as such.
-  pub async fn relate(
+  pub async fn relate(&self, method: &str, line: (&str, &str, &str)) -> Result<String, String> {
+    self.write(method, line).await.map_err(Unwritten::said)
+  }
+
+  /// The same, the failure told by whether asking again may be taken: the account service not answering, failing or
+  /// refusing for now is `Later`, and a refusal of the line itself is `Refused`.
+  pub async fn write(
     &self,
     method: &str,
     (subject, relation, object): (&str, &str, &str),
-  ) -> Result<String, String> {
+  ) -> Result<String, Unwritten> {
     if self.mode == PlatformMode::Standalone {
       return Ok(format!("{STANDALONE}: the relation {subject} {relation} {object} was left be"));
     }
 
     let asked = json!({ "subject": subject, "relation": relation, "object": object });
-    let (status, said) = self.send(method, "/relations", &[], Some(&asked)).await?;
+    let (status, said) =
+      self.send(method, "/relations", &[], Some(&asked)).await.map_err(Unwritten::Later)?;
 
     if (200..300).contains(&status) {
       return Ok(format!(
@@ -441,11 +448,36 @@ impl Chain {
       ));
     }
 
-    Err(format!(
+    let why = format!(
       "the account service did not take the relation {subject} {relation} {object}: {status} {}: {}",
       said["code"].as_str().unwrap_or("refused"),
       said["error"].as_str().unwrap_or_default()
-    ))
+    );
+
+    // A refusal for now: the service failing, asked too early or too often, or timing the call out.
+    Err(if status >= 500 || matches!(status, 408 | 425 | 429) {
+      Unwritten::Later(why)
+    } else {
+      Unwritten::Refused(why)
+    })
+  }
+}
+
+/// Why a relation was not written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unwritten {
+  /// The account service did not answer, failed, or refused for now: asking again may be taken.
+  Later(String),
+  /// The account service refused the line itself: asking again does not change it.
+  Refused(String),
+}
+
+impl Unwritten {
+  /// The reason, as a line.
+  pub fn said(self) -> String {
+    match self {
+      Self::Later(why) | Self::Refused(why) => why,
+    }
   }
 }
 

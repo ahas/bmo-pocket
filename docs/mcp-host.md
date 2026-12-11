@@ -233,9 +233,17 @@ flowchart TD
   hold a session, and the shared toolbook, which a request with no `Authorization` header reads where the file gives
   `public:anyone` its `viewer`. A put writes its tool's service as a member of each capability the tool names
   (`pocket/capability:<capability>`), and a personal put its owner as the owner of their tools
-  (`pocket/personal:<account>`); the host writes the rows of what is registered already at its start, an external
+  (`pocket/personal:<account>`); the host writes the rows of what is registered already at its start and as it reads a tool, an external
   server's among them. The service is the one the tool is registered for, and the host itself (`service:pocket`)
   for a tool put by hand.
+- **A row the account service did not take is owed, and the running host writes it.** A put runs in a process of its
+  own, so the host cannot be told that a row failed; it owes every row the catalogue names that it has not written,
+  from its start and from each reading that places a tool, and writes them in a task of its own. A row the account
+  service did not answer for, or refused for now (5xx, 408, 425, 429), is written again after a pause that starts at
+  5 seconds and doubles to 60; any other 4xx is said once and dropped. A call whose row is owed writes the owed rows
+  once before it refuses, so a tool registered while the account service was down is not refused until a restart.
+  A row written, or dropped, is not written again in the run, so a row the account service later takes away stays
+  away. The same holds for the owner rows of personal tools.
 - **A call is judged by those rows too.** In console mode, before a tool of a service runs for a call, a claim or a
   resource, the host asks the account service (`POST /relations/check`) whether the tool's service is a `member` of
   `pocket/capability:<capability>` for each capability the call needs: the entry's own, or the bundle's in the

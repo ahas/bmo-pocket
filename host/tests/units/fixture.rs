@@ -21,7 +21,7 @@ use tokio::net::UnixListener;
 
 // The stand-in's executable: it keeps what each call was handed beside itself, then breaks for `broken`, answers a
 // failed result for the text `fail`, and says the text back otherwise.
-const SCRIPT: &str = r#"
+pub const SCRIPT: &str = r#"
 import json, os, sys
 
 handed = json.load(sys.stdin)
@@ -49,7 +49,7 @@ else:
     print(json.dumps({"content": [{"type": "text", "text": "noted:" + text}], "isError": False}))
 "#;
 
-const SCHEMA: &str = r#"{ "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"], "additionalProperties": false }"#;
+pub const SCHEMA: &str = r#"{ "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"], "additionalProperties": false }"#;
 
 /// The stand-in's manifest: a read-only entry with an icon, a listing line and a schedule; an acting one under a
 /// grant; and one for the system alone that breaks.
