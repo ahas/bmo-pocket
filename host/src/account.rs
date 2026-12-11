@@ -11,8 +11,10 @@ use std::time::Duration;
 use bmo_chain::{Designed, opens_to_anyone, read_designed};
 use bmo_tool::{Kept, Reach, Session, Withheld};
 
-use crate::chain::{Chain, Held, NAMESPACE};
+use crate::chain::{CAPABILITY_RELATION, Chain, Held, NAMESPACE, capability_object, capability_subject};
+use crate::external::{REGISTRATION, Registration};
 use crate::handler::Host;
+use crate::placed::{Catalogue, PlacedTool};
 use crate::platform_mode::PlatformMode;
 
 /// The host's own declaration, compiled in: the relations its design holds and why.
@@ -141,8 +143,9 @@ impl Account {
 
   /// The relations the host declares, declared as soon as the account service answers, in a task of its own that
   /// never blocks the start; a refusal is said once, and the declaration stops there. Once they stand, the rows of
-  /// what is registered already are written: each tool's service a member of the capabilities it names, and each
-  /// owner of personal tools the owner of them.
+  /// what is registered already are written: each tool's service, and each external server's, a member of the
+  /// capabilities it names, which a call of it is asked for (`unheld`), and each owner of personal tools the owner
+  /// of them.
   pub fn declare(&self, data_root: &Path, host: Arc<Host>) {
     let Some(judging) = self.judging.clone() else {
       return;
@@ -165,11 +168,9 @@ impl Account {
 
       let catalogue = host.placed.current();
 
-      for tool in catalogue.tools.iter().filter(|tool| tool.owner.is_none()) {
-        let (capabilities, _) = crate::install::asks(&tool.manifest);
-
+      for (service, capabilities) in registered_capabilities(&host, &catalogue) {
         for line in
-          crate::install::capability_relations(&judging.chain, tool.service.as_deref(), &capabilities).await
+          crate::install::capability_relations(&judging.chain, service.as_deref(), &capabilities).await
         {
           if line.contains("is not on the account service") {
             eprintln!("mcp-host: {line}");
@@ -188,6 +189,36 @@ impl Account {
         }
       }
     });
+  }
+
+  /// Why a call of this tool, needing these capabilities, is refused where the account service judges: its service is
+  /// no member of one of them (`pocket/capability:<capability>`, the row a put of the tool wrote), or the account
+  /// service did not answer, so nothing is held. None where every one is held, where no account service judges, and
+  /// for a personal tool, whose owner holds it as their own and which writes no such row.
+  pub async fn unheld(&self, tool: &PlacedTool, capabilities: &[String]) -> Option<String> {
+    let judging = self.judging.as_ref()?;
+
+    if tool.owner.is_some() {
+      return None;
+    }
+
+    let subject = capability_subject(tool.service.as_deref());
+
+    for capability in capabilities.iter().collect::<BTreeSet<_>>() {
+      let object = capability_object(capability);
+
+      match judging.chain.holds(&subject, CAPABILITY_RELATION, &object).await {
+        Ok(true) => {}
+        Ok(false) => return Some(format!("{subject} holds no {CAPABILITY_RELATION} of {object}")),
+        Err(why) => {
+          return Some(format!(
+            "whether {subject} holds {CAPABILITY_RELATION} of {object} is not judged: {why}"
+          ));
+        }
+      }
+    }
+
+    None
   }
 
   /// The judgement of the session's person renewed from the account service: the apps they reach and whether they
@@ -277,6 +308,34 @@ impl Account {
       secrets: reaches,
     }
   }
+}
+
+// The capabilities each service's tools name, for the rows the host writes at its start: every placed tool but a
+// personal one, and every external server registered whose tools are not listed yet, which the catalogue does not
+// hold until its server answers.
+fn registered_capabilities(host: &Host, catalogue: &Catalogue) -> Vec<(Option<String>, BTreeSet<String>)> {
+  let mut rows: Vec<(Option<String>, BTreeSet<String>)> = catalogue
+    .tools
+    .iter()
+    .map(|tool| (tool.service.clone(), crate::install::asks(&tool.manifest).0))
+    .collect();
+  let served: BTreeSet<&str> = catalogue.tools.iter().map(|tool| tool.folder.as_str()).collect();
+
+  if let Some(registry) = &host.placed.registry {
+    for pointer in registry.entries().0 {
+      if pointer.owner.is_some() || served.contains(pointer.name.as_str()) {
+        continue;
+      }
+
+      if pointer.dir.join(REGISTRATION).exists()
+        && let Ok(registration) = Registration::read(&pointer.dir)
+      {
+        rows.push((pointer.service.clone(), registration.capabilities.into_iter().collect()));
+      }
+    }
+  }
+
+  rows
 }
 
 // The account a session's record names, and the subject the account service knows them by: a person is a user by

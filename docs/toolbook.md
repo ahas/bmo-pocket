@@ -129,6 +129,8 @@
     capabilities, or a bundle of it), or the call is refused as an unknown tool, by the same words either way;
   - the tool's app, where it names one, must not be one the record withholds, or the call is refused saying it
     is turned off by the organisation's settings;
+  - in console mode, the tool's service must be a member of each capability the call needs on the account service,
+    or the call is refused, as it is where the account service does not answer (`docs/mcp-host.md`, 「Tokens」);
   - for a tool declaring a grant, the record's grants must hold it (`docs/mcp-host.md`, 「Grants」);
   - the tool runs with the session's record and its answer is returned unchanged.
 - **A call takes as long as its tool does either way.** The toolbook adds no wait and no cut of its own, so an

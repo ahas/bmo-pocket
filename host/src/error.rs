@@ -62,6 +62,10 @@ pub enum HostError {
   /// The session's grants do not hold the entry's grant; the sentence names it.
   #[error("{0}")]
   GrantRefused(String),
+  /// The tool's service holds no row for a capability the call needs, or the account service did not answer, so
+  /// none is held; the sentence says which.
+  #[error("{0}")]
+  CapabilityRefused(String),
   /// The entry's app is one the session's record withholds; the sentence says so.
   #[error("{0}")]
   Withheld(String),
@@ -97,6 +101,7 @@ impl HostError {
       Self::IssuerOnly
       | Self::SessionOnly
       | Self::GrantRefused(_)
+      | Self::CapabilityRefused(_)
       | Self::Withheld(_)
       | Self::KeyNotHeld(_) => ErrorCode::Forbidden,
       Self::UnknownNamespace(_)

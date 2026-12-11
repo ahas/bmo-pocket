@@ -13,7 +13,7 @@ use std::process::Command;
 
 use bmo_tool::manifest::{AppPart, MANIFEST, Manifest};
 
-use crate::chain::{Chain, NAMESPACE};
+use crate::chain::{CAPABILITY_RELATION, Chain, NAMESPACE, capability_object, capability_subject};
 use crate::external::{REGISTRATION, Registration};
 use crate::placed::{platform_faults, schema_faults};
 use crate::records::now_ms;
@@ -285,13 +285,15 @@ fn stage(
 /// The relations a put of a tool writes on the account service: its service is a member of each capability its
 /// entries, bundles and resources name, `(service:<service>, member, pocket/capability:<capability>)`, the service
 /// being the one the tool is registered for and the host itself for a tool put by hand. Each is a line said, and a
-/// relation not written is said as such: nothing is judged by it where it is missing, so the put stands.
+/// relation not written is said as such: the put stands, and every call of the tool is refused in console mode until
+/// the row stands, which the host writes again at its start. A tool taken leaves its rows, since another
+/// registration of the service may name the same capability.
 pub async fn capability_relations(
   chain: &Chain,
   service: Option<&str>,
   capabilities: &BTreeSet<String>,
 ) -> Vec<String> {
-  let member = format!("service:{}", service.filter(|name| namespace_name(name)).unwrap_or(NAMESPACE));
+  let member = capability_subject(service);
   let mut said = Vec::new();
 
   // Where no account service stands to be asked, nothing is written and nothing is said of it.
@@ -300,23 +302,15 @@ pub async fn capability_relations(
   }
 
   for capability in capabilities {
-    let object = format!("{NAMESPACE}/capability:{capability}");
+    let object = capability_object(capability);
 
-    said.push(match chain.relate("PUT", (&member, "member", &object)).await {
+    said.push(match chain.relate("PUT", (&member, CAPABILITY_RELATION, &object)).await {
       Ok(line) => line,
       Err(why) => format!("the capability {capability} is not on the account service: {why}"),
     });
   }
 
   said
-}
-
-// A service's name as the account service names a service: lowercase letters, digits, `-` and `_`.
-fn namespace_name(name: &str) -> bool {
-  !name.is_empty()
-    && name
-      .bytes()
-      .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
 }
 
 // Run to the end where a verb of the registry, which stands in no runtime, writes a relation.
@@ -532,6 +526,13 @@ pub fn register_server(registry: &Registry, asked: &Put, said: &mut Vec<String>)
     Some(was) => format!("upgraded {name} from {} to {version}", was.version),
     None => format!("registered the external server {name} {version} from {origin}"),
   });
+
+  let (chain, service) = (asked.chain.clone(), asked.service.clone());
+  let capabilities: BTreeSet<String> = registration.capabilities.iter().cloned().collect();
+
+  said.extend(blocking(async move {
+    capability_relations(&chain, service.as_deref(), &capabilities).await
+  })?);
 
   Ok(())
 }

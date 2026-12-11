@@ -12,11 +12,12 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{post, put};
 use axum::{Json, Router};
 use bmo_pocket_client::transport::request;
-use bmo_pocket_client::{ErrorCode, Failure, Pocket, SessionRequest};
+use bmo_pocket_client::{ErrorCode, Failure, Pocket, SessionRequest, ToolCallRequest};
 use bmo_tool::Session;
 use http::Method;
 use mcp_host::account::{Account, RELATIONS};
-use mcp_host::chain::Chain;
+use mcp_host::chain::{Chain, capability_subject};
+use mcp_host::handler::Refusal;
 use mcp_host::platform_mode::PlatformMode;
 use serde_json::{Value, json};
 
@@ -95,7 +96,16 @@ async fn callers(State(stood): State<Shared>, Json(asked): Json<Value>) -> (Stat
 }
 
 async fn checked(State(stood): State<Shared>, Json(asked): Json<Value>) -> (StatusCode, Json<Value>) {
-  let stood = stood.lock().unwrap();
+  let mut stood = stood.lock().unwrap();
+
+  stood
+    .asked
+    .push(format!("relation {} {} {}", asked["subject"], asked["relation"], asked["object"]));
+
+  if stood.down {
+    return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({})));
+  }
+
   let held = stood.persons.get(asked["subject"].as_str().unwrap()).cloned().unwrap_or_default();
   let allowed = holds(&held, asked["relation"].as_str().unwrap(), asked["object"].as_str().unwrap());
 
@@ -650,4 +660,200 @@ async fn the_control_socket_answers_a_call_with_no_token_as_it_did() {
   let answer = request(&socket, Method::GET, "/health", None, None).await.unwrap();
 
   assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+}
+
+const MEMBER_READ: (&str, &str) = ("member", "pocket/capability:notes.read");
+
+// "the capability rows that are written are what the host checks": a call of a tool whose service holds no row for a
+// capability the call needs is refused and the tool is not run; with the row it passes; and each capability the call
+// needs is asked, so the row of another does not stand in for it.
+#[tokio::test]
+async fn a_call_is_refused_where_the_tools_service_holds_no_row_for_its_capability() {
+  let stand = Stand::start().await;
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, stand.account());
+  let session = fixture.session(&["notes.read", "notes.write"], &["notes.keep"]);
+  let host = &fixture.host;
+  let read = host.find(&session, "notes", "read_note").unwrap();
+  let write = host.find(&session, "notes", "write_note").unwrap();
+
+  match host.attempt(&read, &session, json!({ "text": "a" })).await {
+    Err(Refusal::Unheld(why)) => assert!(why.contains("pocket/capability:notes.read"), "{why}"),
+    other => panic!("a call with no row ran: {other:?}"),
+  }
+
+  assert!(fixture.handed().is_empty());
+
+  // The row of the capability stands: the read passes, the write, whose capability has no row, is still refused.
+  stand.person("service:pocket", &[MEMBER_READ]);
+
+  let answered = host.attempt(&read, &session, json!({ "text": "a" })).await.unwrap();
+
+  assert_eq!(answered["content"][0]["text"], "noted:a");
+  assert!(matches!(
+    host.attempt(&write, &session, json!({ "text": "b" })).await,
+    Err(Refusal::Unheld(_))
+  ));
+  assert_eq!(fixture.handed().len(), 1);
+  assert!(
+    stand
+      .stood
+      .lock()
+      .unwrap()
+      .asked
+      .contains(&r#"relation "service:pocket" "member" "pocket/capability:notes.write""#.to_owned())
+  );
+
+  // An entry that names no capability needs no row.
+  let system = host.find_full(&session, "notes/broken", true).unwrap();
+
+  assert!(!matches!(
+    host.attempt(&system, &session, json!({ "text": "c" })).await,
+    Err(Refusal::Unheld(_))
+  ));
+}
+
+// The same over the control socket: 403, the tool not run, and the row lets the call through.
+#[tokio::test]
+async fn the_control_socket_refuses_a_call_with_no_capability_row_and_serves_it_with_the_row() {
+  let stand = Stand::start().await;
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, stand.account());
+  let socket = fixture.serve(Arc::new(mcp_host::schedule::Schedules::default()));
+  let issued = Pocket::at(&socket, ISSUER).issue(&issuing(None)).await.unwrap();
+  let session = Pocket::at(&socket, &issued.token);
+  let call = ToolCallRequest {
+    namespace: "notes".to_owned(),
+    name: "read_note".to_owned(),
+    input: serde_json::from_value(json!({ "text": "a" })).unwrap(),
+  };
+
+  assert_eq!(code(session.call(&call).await), (StatusCode::FORBIDDEN, ErrorCode::Forbidden));
+  assert!(fixture.handed().is_empty());
+
+  stand.person("service:pocket", &[MEMBER_READ]);
+  assert_eq!(session.call(&call).await.unwrap().result.content.len(), 1);
+}
+
+// "the account service down refuses": never a call let through where the row cannot be asked.
+#[tokio::test]
+async fn a_call_is_refused_where_the_account_service_does_not_answer() {
+  let stand = Stand::start().await;
+
+  stand.person("service:pocket", &[MEMBER_READ]);
+  stand.stood.lock().unwrap().down = true;
+
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, stand.account());
+  let session = fixture.session(&["notes.read"], &[]);
+  let read = fixture.host.find(&session, "notes", "read_note").unwrap();
+
+  match fixture.host.attempt(&read, &session, json!({ "text": "a" })).await {
+    Err(Refusal::Unheld(why)) => assert!(why.contains("not judged"), "{why}"),
+    other => panic!("a call ran with the account service down: {other:?}"),
+  }
+
+  assert!(fixture.handed().is_empty());
+
+  // An account service no address names is the same: console mode, nothing to ask.
+  let unnamed = Account::reaching(Chain {
+    address: String::new(),
+    ..stand.chain()
+  });
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, unnamed);
+  let read = fixture.host.find(&session, "notes", "read_note").unwrap();
+
+  assert!(matches!(
+    fixture.host.attempt(&read, &session, json!({ "text": "a" })).await,
+    Err(Refusal::Unheld(_))
+  ));
+}
+
+// Standalone mode asks nothing: a call passes with no account service standing.
+#[tokio::test]
+async fn a_call_asks_nothing_in_standalone_mode() {
+  let fixture = Fixture::new();
+  let session = fixture.session(&["notes.read"], &[]);
+  let read = fixture.host.find(&session, "notes", "read_note").unwrap();
+
+  assert!(fixture.host.attempt(&read, &session, json!({ "text": "a" })).await.is_ok());
+
+  let standalone = Fixture::judged_by(MANIFEST_TEXT, Account::reaching(Chain::standalone()));
+  let read = standalone.host.find(&session, "notes", "read_note").unwrap();
+
+  assert!(standalone.host.attempt(&read, &session, json!({ "text": "a" })).await.is_ok());
+}
+
+// A tool is asked for under the service it is registered for, and the host's own where it names none or names
+// what the account service cannot hold.
+#[test]
+fn a_tools_capabilities_are_asked_of_its_service() {
+  assert_eq!(capability_subject(Some("agent-a")), "service:agent-a");
+  assert_eq!(capability_subject(None), "service:pocket");
+  assert_eq!(capability_subject(Some("Agent A")), "service:pocket");
+  assert_eq!(capability_subject(Some("")), "service:pocket");
+}
+
+// What a put wrote is what a call asks: the rows the start writes for what is registered already are the rows a call
+// of it is asked for.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rows_written_at_the_start_are_the_rows_a_call_is_asked_for() {
+  let stand = Stand::start().await;
+  let data = tempfile::tempdir().unwrap();
+
+  std::fs::create_dir_all(data.path().join("env/identity")).unwrap();
+  std::fs::write(data.path().join("env/identity/pocket.token"), "pocket-key\n").unwrap();
+
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, stand.account());
+
+  fixture.host.account.declare(data.path(), fixture.host.clone());
+  wait_for(|| stand.stood.lock().unwrap().writes.len() >= 2).await;
+
+  let written: Vec<(String, String)> = stand
+    .stood
+    .lock()
+    .unwrap()
+    .writes
+    .iter()
+    .map(|(_, line, _)| {
+      (
+        line["subject"].as_str().unwrap().to_owned(),
+        line["object"].as_str().unwrap().to_owned(),
+      )
+    })
+    .collect();
+
+  for capability in ["notes.read", "notes.write"] {
+    assert!(written.contains(&("service:pocket".to_owned(), format!("pocket/capability:{capability}"))));
+  }
+}
+
+// A registered external server is a tool of its service too: its registration writes the rows its calls are asked for.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_registered_external_server_writes_its_capabilities_for_its_service() {
+  use mcp_host::install::{Put, register_server};
+  use mcp_host::registry::Registry;
+
+  let stand = Stand::start().await;
+  let scratch = tempfile::tempdir().unwrap();
+  let registry = Registry::of(&scratch.path().join("data"));
+  let file = scratch.path().join("server.toml");
+
+  std::fs::write(
+    &file,
+    "name = \"outer\"\nnamespace = \"outer\"\ncapabilities = [\"outer.use\"]\n\n[stdio]\ncommand = [\"true\"]\n",
+  )
+  .unwrap();
+
+  let asked = Put {
+    tool: file.display().to_string(),
+    allow: vec!["outer.use".to_owned()],
+    service: Some("agent-a".to_owned()),
+    chain: stand.chain(),
+    ..Put::default()
+  };
+
+  register_server(&registry, &asked, &mut Vec::new()).unwrap();
+
+  assert_eq!(
+    stand.stood.lock().unwrap().writes[0].1,
+    json!({ "subject": "service:agent-a", "relation": "member", "object": "pocket/capability:outer.use" })
+  );
 }

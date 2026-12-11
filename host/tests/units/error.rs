@@ -31,6 +31,7 @@ async fn each_case_answers_the_common_code_of_its_status() {
     (HostError::IssuerOnly, StatusCode::FORBIDDEN, "forbidden"),
     (HostError::SessionOnly, StatusCode::FORBIDDEN, "forbidden"),
     (HostError::GrantRefused("no grant".into()), StatusCode::FORBIDDEN, "forbidden"),
+    (HostError::CapabilityRefused("no row".into()), StatusCode::FORBIDDEN, "forbidden"),
     (HostError::UnknownNamespace("garden".into()), StatusCode::NOT_FOUND, "not-found"),
     (HostError::UnknownSession, StatusCode::NOT_FOUND, "not-found"),
     (HostError::UnknownRoute("/x".into()), StatusCode::NOT_FOUND, "no-route"),

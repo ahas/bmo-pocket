@@ -2,7 +2,8 @@
 # (docs/api.md, 「Relations」). Every object is in the namespace `pocket`.
 #
 # Written at run time, not here, since each stands on a tool or a person that is put:
-#   (service:<service of a tool>, member, pocket/capability:<capability>)  a tool's service offers a capability
+#   (service:<service of a tool>, member, pocket/capability:<capability>)  a tool's service offers a capability;
+#                                                                          each call of the tool asks for it
 #   (user:<id>, owner, pocket/personal:<id>)                                a person owns their personal tools
 
 [[relation]]
