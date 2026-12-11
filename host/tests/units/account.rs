@@ -17,12 +17,13 @@ use bmo_tool::Session;
 use http::Method;
 use mcp_host::account::{Account, RELATIONS};
 use mcp_host::chain::{Chain, capability_subject};
-use mcp_host::handler::Refusal;
+use mcp_host::handler::{Host, Refusal};
+use mcp_host::owed::Pace;
 use mcp_host::platform_mode::PlatformMode;
 use serde_json::{Value, json};
 
 use super::console::{send, vendored_release};
-use super::fixture::{CONSOLE, Fixture, ISSUER, MANIFEST_TEXT};
+use super::fixture::{CONSOLE, Fixture, ISSUER, MANIFEST_TEXT, SCHEMA, SCRIPT};
 
 /// What the key of one unit holds, as the stand-in answers it.
 #[derive(Default, Clone)]
@@ -42,6 +43,10 @@ struct Stood {
   writes: Vec<(String, Value, Option<String>)>,
   asked: Vec<String>,
   down: bool,
+  /// The status a relation written is refused with; zero takes it.
+  write_status: u16,
+  /// How many relations were asked to be written, taken or not.
+  tried: usize,
 }
 
 type Shared = Arc<Mutex<Stood>>;
@@ -124,8 +129,24 @@ async fn objects(State(stood): State<Shared>, Json(asked): Json<Value>) -> (Stat
 
 async fn written(State(stood): State<Shared>, headers: HeaderMap, Json(asked): Json<Value>) -> StatusCode {
   let key = headers.get("caller-key").and_then(|value| value.to_str().ok()).map(str::to_owned);
+  let mut stood = stood.lock().unwrap();
 
-  stood.lock().unwrap().writes.push(("PUT".to_owned(), asked, key));
+  stood.tried += 1;
+
+  if stood.down {
+    return StatusCode::INTERNAL_SERVER_ERROR;
+  }
+
+  if stood.write_status != 0 {
+    return StatusCode::from_u16(stood.write_status).unwrap();
+  }
+
+  // A relation taken stands, so what it says is what a check of it answers.
+  stood.persons.entry(asked["subject"].as_str().unwrap().to_owned()).or_default().push((
+    asked["relation"].as_str().unwrap().to_owned(),
+    asked["object"].as_str().unwrap().to_owned(),
+  ));
+  stood.writes.push(("PUT".to_owned(), asked, key));
   StatusCode::NO_CONTENT
 }
 
@@ -856,4 +877,220 @@ async fn a_registered_external_server_writes_its_capabilities_for_its_service() 
     stand.stood.lock().unwrap().writes[0].1,
     json!({ "subject": "service:agent-a", "relation": "member", "object": "pocket/capability:outer.use" })
   );
+}
+
+// The pause is a pace the test sets, so no test waits on the account service's real pause.
+const QUICK: Pace = Pace {
+  first: std::time::Duration::from_millis(1),
+  longest: std::time::Duration::from_millis(4),
+};
+
+// A pace that never comes round within a test: only a call writes what is owed.
+const NEVER: Pace = Pace {
+  first: std::time::Duration::from_secs(3_600),
+  longest: std::time::Duration::from_secs(3_600),
+};
+
+fn identity() -> tempfile::TempDir {
+  let data = tempfile::tempdir().unwrap();
+
+  std::fs::create_dir_all(data.path().join("env/identity")).unwrap();
+  std::fs::write(data.path().join("env/identity/pocket.token"), "pocket-key\n").unwrap();
+  data
+}
+
+// "a row that could not be written stays owed": a put made while the account service is down, the running host reading
+// the tool into its catalogue; the account service answers, and the host's own task writes the row, with no restart,
+// and the tool's call passes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_row_a_put_could_not_write_is_written_by_the_running_host_once_the_service_answers() {
+  use mcp_host::install::{Put, put};
+  use mcp_host::placed::Placed;
+  use mcp_host::registry::Registry;
+
+  let stand = Stand::start().await;
+  let data = identity();
+  let scratch = tempfile::tempdir().unwrap();
+  let sockets = tempfile::Builder::new().prefix("ct").tempdir_in("/tmp").unwrap();
+  let registry = Registry::of(&scratch.path().join("data"));
+  let tool = scratch.path().join("almanac");
+
+  stand.stood.lock().unwrap().down = true;
+  std::fs::create_dir_all(&tool).unwrap();
+  std::fs::write(tool.join("tool.toml"), MANIFEST_TEXT).unwrap();
+  std::fs::write(tool.join("note.json"), SCHEMA).unwrap();
+  std::fs::write(tool.join("almanac.py"), SCRIPT).unwrap();
+
+  // The host runs, serving nothing yet.
+  let placed = Placed::new(None, sockets.path().to_owned()).registered(registry.clone());
+
+  placed.reread();
+
+  let host = Arc::new(Host {
+    placed: Arc::new(placed),
+    pass_env: Vec::new(),
+    drain: mcp_host::drain::Drain::default(),
+    account: Account::paced(stand.chain(), QUICK),
+  });
+
+  host.account.declare(data.path(), host.clone());
+
+  // The put, which is a process of its own, finds the account service down: the tool stands, its row does not.
+  let asked = Put {
+    tool: tool.display().to_string(),
+    allow: vec!["notes.read".to_owned(), "notes.write".to_owned(), "notes.keep".to_owned()],
+    service: Some("agent-a".to_owned()),
+    chain: stand.chain(),
+    ..Put::default()
+  };
+  let mut said = Vec::new();
+
+  put(&registry, &asked, &mut said).unwrap();
+  assert!(said.iter().any(|line| line.contains("is not on the account service")), "{said:?}");
+  assert!(stand.stood.lock().unwrap().writes.is_empty());
+
+  // The host reads the tool as it watches the registry, and its call is refused: the row is owed.
+  host.placed.reread();
+
+  let session = Session {
+    holder_name: "tester".to_owned(),
+    namespaces: ["notes".to_owned()].into(),
+    capabilities: ["notes.read".to_owned()].into(),
+    ..Session::default()
+  };
+  let read = host.find(&session, "notes", "read_note").unwrap();
+
+  assert!(matches!(
+    host.attempt(&read, &session, json!({ "text": "a" })).await,
+    Err(Refusal::Unheld(_))
+  ));
+  wait_for(|| stand.stood.lock().unwrap().tried >= 3 && host.account.owes() > 0).await;
+
+  // The account service answers: nothing but the host's task writes the rows.
+  stand.stood.lock().unwrap().down = false;
+  wait_for(|| host.account.owes() == 0).await;
+
+  let kept = stand.stood.lock().unwrap().writes.clone();
+
+  assert!(kept.iter().all(|(_, _, key)| key.as_deref() == Some("own-key")));
+  assert!(
+    kept
+      .iter()
+      .any(|(_, line, _)| *line
+        == json!({ "subject": "service:agent-a", "relation": "member", "object": "pocket/capability:notes.read" }))
+  );
+
+  let answered = host.attempt(&read, &session, json!({ "text": "a" })).await.unwrap();
+
+  assert_eq!(answered["content"][0]["text"], "noted:a");
+}
+
+// The rows of what is placed at the start, written while the account service is down, are written when it answers.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rows_the_start_could_not_write_are_written_when_the_service_answers() {
+  let stand = Stand::start().await;
+  let data = identity();
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, Account::paced(stand.chain(), QUICK));
+
+  stand.stood.lock().unwrap().down = true;
+  fixture.host.account.declare(data.path(), fixture.host.clone());
+  wait_for(|| stand.stood.lock().unwrap().tried >= 4).await;
+  assert!(stand.stood.lock().unwrap().writes.is_empty());
+  assert_eq!(fixture.host.account.owes(), 2);
+
+  stand.stood.lock().unwrap().down = false;
+  wait_for(|| fixture.host.account.owes() == 0).await;
+
+  let session = fixture.session(&["notes.read", "notes.write"], &["notes.keep"]);
+  let write = fixture.host.find(&session, "notes", "write_note").unwrap();
+
+  assert!(fixture.host.attempt(&write, &session, json!({ "text": "b" })).await.is_ok());
+}
+
+// A call whose row is owed writes the owed rows once before it refuses, so a tool is not refused for the pause's sake.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_whose_row_is_owed_writes_the_owed_rows_before_it_refuses() {
+  let stand = Stand::start().await;
+  let data = identity();
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, Account::paced(stand.chain(), NEVER));
+  let session = fixture.session(&["notes.read", "notes.write"], &["notes.keep"]);
+  let read = fixture.host.find(&session, "notes", "read_note").unwrap();
+
+  stand.stood.lock().unwrap().down = true;
+  fixture.host.account.declare(data.path(), fixture.host.clone());
+  wait_for(|| stand.stood.lock().unwrap().tried >= 2).await;
+
+  // Still down: refused, and the rows stay owed.
+  assert!(matches!(
+    fixture.host.attempt(&read, &session, json!({ "text": "a" })).await,
+    Err(Refusal::Unheld(_))
+  ));
+  assert_eq!(fixture.host.account.owes(), 2);
+
+  // Answering again, with the task's next pass an hour off: the call itself writes them.
+  stand.stood.lock().unwrap().down = false;
+
+  assert_eq!(
+    fixture.host.attempt(&read, &session, json!({ "text": "a" })).await.unwrap()["content"][0]["text"],
+    "noted:a"
+  );
+  assert_eq!(fixture.host.account.owes(), 0);
+  assert_eq!(stand.stood.lock().unwrap().writes.len(), 2);
+}
+
+// A row the account service refuses for good is said once and dropped: it is asked no more, by the task or by a call,
+// and the call stays refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_row_the_account_service_refuses_is_dropped_and_asked_no_more() {
+  let stand = Stand::start().await;
+  let data = identity();
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, Account::paced(stand.chain(), QUICK));
+  let session = fixture.session(&["notes.read"], &[]);
+  let read = fixture.host.find(&session, "notes", "read_note").unwrap();
+
+  stand.stood.lock().unwrap().write_status = 400;
+  fixture.host.account.declare(data.path(), fixture.host.clone());
+  wait_for(|| fixture.host.account.owes() == 0 && stand.stood.lock().unwrap().tried >= 2).await;
+
+  let tried = stand.stood.lock().unwrap().tried;
+
+  assert_eq!(tried, 2);
+  assert!(matches!(
+    fixture.host.attempt(&read, &session, json!({ "text": "a" })).await,
+    Err(Refusal::Unheld(_))
+  ));
+  assert_eq!(stand.stood.lock().unwrap().tried, tried);
+
+  // A refusal for now is not one for good: it is asked again.
+  let stand = Stand::start().await;
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, Account::paced(stand.chain(), QUICK));
+
+  stand.stood.lock().unwrap().write_status = 429;
+  fixture.host.account.declare(data.path(), fixture.host.clone());
+  wait_for(|| stand.stood.lock().unwrap().tried >= 6).await;
+  assert_eq!(fixture.host.account.owes(), 2);
+}
+
+// The pause doubles to its bound and no further, and never falls below the first.
+#[test]
+fn the_pause_doubles_to_its_bound() {
+  use std::time::Duration;
+
+  let pace = Pace::default();
+  let mut pause = pace.first;
+  let mut seen = Vec::new();
+
+  for _ in 0..6 {
+    pause = pace.after_failure(pause);
+    seen.push(pause.as_secs());
+  }
+
+  assert_eq!(seen, [10, 20, 40, 60, 60, 60]);
+
+  let odd = Pace {
+    first: Duration::from_secs(8),
+    longest: Duration::from_secs(2),
+  };
+
+  assert_eq!(odd.after_failure(Duration::from_secs(8)), Duration::from_secs(8));
 }

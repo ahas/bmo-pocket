@@ -286,8 +286,9 @@ fn stage(
 /// entries, bundles and resources name, `(service:<service>, member, pocket/capability:<capability>)`, the service
 /// being the one the tool is registered for and the host itself for a tool put by hand. Each is a line said, and a
 /// relation not written is said as such: the put stands, and every call of the tool is refused in console mode until
-/// the row stands, which the host writes again at its start. A tool taken leaves its rows, since another
-/// registration of the service may name the same capability.
+/// the row stands, which the running host writes as it reads the tool into its catalogue, again until the account
+/// service takes it, and which every start writes. A tool taken leaves its rows, since another registration of the
+/// service may name the same capability.
 pub async fn capability_relations(
   chain: &Chain,
   service: Option<&str>,
