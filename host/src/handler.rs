@@ -233,12 +233,14 @@ impl Entry {
 }
 
 /// Why the host did not hand a call's answer on: the arguments do not fit, the session's grants do not hold the
-/// entry's grant, the tool failed before answering a tool result, or the call was cancelled as its record went. A
+/// entry's grant, the tool's service holds no row for a capability the call needs or the account service did not
+/// answer, the tool failed before answering a tool result, or the call was cancelled as its record went. A
 /// session's model reads each as a failed tool result; the control socket answers each by its status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
   Misfit(String),
   Denied(String),
+  Unheld(String),
   Withheld(String),
   Failed(String),
   Cancelled(String),
@@ -250,6 +252,7 @@ impl Refusal {
     match self {
       Self::Misfit(said)
       | Self::Denied(said)
+      | Self::Unheld(said)
       | Self::Withheld(said)
       | Self::Failed(said)
       | Self::Cancelled(said) => said,
@@ -566,8 +569,9 @@ impl Host {
     self.placed.current().namespaces()
   }
 
-  /// One call of a tool the session holds: its arguments checked against its schema in the form held, its grant
-  /// against the session's grants, then the tool, whose tool result goes back unchanged; or why the host did not
+  /// One call of a tool the session holds: the tool's service against the account service for each capability the
+  /// call needs (console mode), its arguments checked against its schema in the form held, its grant against the
+  /// session's grants, then the tool, whose tool result goes back unchanged; or why the host did not
   /// hand one on.
   pub async fn attempt(
     self: &Arc<Self>,
@@ -577,6 +581,10 @@ impl Host {
   ) -> Result<Value, Refusal> {
     if entry.withheld() {
       return Err(Refusal::Withheld(entry.turned_off()));
+    }
+
+    if let Some(why) = self.account.unheld(&entry.tool, &entry.capabilities()).await {
+      return Err(Refusal::Unheld(format!("{} was not called: {why}", entry.full_name())));
     }
 
     let arguments = if arguments.is_null() { json!({}) } else { arguments };
@@ -654,7 +662,9 @@ impl Host {
     for entry in self.reached(session) {
       let declared = entry.declared();
 
-      if !declared.claims(address) {
+      if !declared.claims(address)
+        || self.account.unheld(&entry.tool, &entry.capabilities()).await.is_some()
+      {
         continue;
       }
 
@@ -682,9 +692,10 @@ impl Host {
     lacking
   }
 
-  // The placed tools serving resources under a namespace to this session.
-  fn serving(&self, session: &Session, namespace: &str) -> Vec<Arc<PlacedTool>> {
-    self
+  // The placed tools serving resources under a namespace to this session, and why each the session holds the
+  // capabilities of is left out where its service holds no row for them.
+  async fn serving(&self, session: &Session, namespace: &str) -> (Vec<Arc<PlacedTool>>, Vec<String>) {
+    let tools: Vec<Arc<PlacedTool>> = self
       .placed
       .current()
       .tools
@@ -697,14 +708,32 @@ impl Host {
           .is_some_and(|served| served.namespace == namespace && session.holds(&served.capabilities))
       })
       .cloned()
-      .collect()
+      .collect();
+    let mut serving = Vec::new();
+    let mut left = Vec::new();
+
+    for tool in tools {
+      let capabilities = tool.manifest.resources.as_ref().map(|served| served.capabilities.clone());
+
+      match self.account.unheld(&tool, &capabilities.unwrap_or_default()).await {
+        None => serving.push(tool),
+        Some(why) => left.push(format!("tools/{} serves no resource: {why}", tool.folder)),
+      }
+    }
+
+    (serving, left)
   }
 
   /// The resources a namespace lists this session: each placed tool's serving it.
   pub async fn list_resources(self: &Arc<Self>, session: &Session, namespace: &str) -> Vec<Value> {
     let mut listed = Vec::new();
+    let (serving, left) = self.serving(session, namespace).await;
 
-    for tool in self.serving(session, namespace) {
+    for why in left {
+      eprintln!("mcp-host: {why}");
+    }
+
+    for tool in serving {
       match ask(self, &tool, session, Asked::ResourcesList).await {
         Ok(answer) => listed.extend(answer["resources"].as_array().cloned().unwrap_or_default()),
         Err(why) => eprintln!("mcp-host: tools/{} could not list its resources: {why}", tool.folder),
@@ -723,8 +752,13 @@ impl Host {
     uri: &str,
   ) -> Result<Value, String> {
     let mut why = format!("Resource {uri} not found");
+    let (serving, left) = self.serving(session, namespace).await;
 
-    for tool in self.serving(session, namespace) {
+    if let Some(refused) = left.into_iter().next() {
+      why = format!("Resource {uri} is not read: {refused}");
+    }
+
+    for tool in serving {
       let asked = Asked::ResourcesRead {
         uri: uri.to_owned(),
       };

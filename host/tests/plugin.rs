@@ -81,6 +81,9 @@ async fn the_plugin_started_with_a_session_token_lists_and_calls_the_hosts_tools
   let sockets = tempfile::Builder::new().prefix("pl").tempdir_in("/tmp").unwrap();
   let control = sockets.path().join("control.sock");
 
+  // No account service stands in this test, so the host judges nothing by one.
+  std::fs::create_dir_all(data.path().join("env")).unwrap();
+  std::fs::write(data.path().join("env/platform-mode"), "standalone\n").unwrap();
   place(&data.path().join("tools"));
 
   let mut host = Command::new(env!("CARGO_BIN_EXE_mcp-host"));

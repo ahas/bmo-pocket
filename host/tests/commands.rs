@@ -108,6 +108,10 @@ fn start() -> Running {
   let tools = data.path().join("tools");
   let staged = tools.join("garden/.placing");
 
+  // No account service stands in these tests, so the host judges nothing by one.
+  fs::create_dir_all(data.path().join("env")).unwrap();
+  fs::write(data.path().join("env/platform-mode"), "standalone\n").unwrap();
+
   fs::create_dir_all(&staged).unwrap();
   fs::write(staged.join("tool.toml"), MANIFEST).unwrap();
   fs::write(staged.join("any.json"), r#"{ "type": "object" }"#).unwrap();

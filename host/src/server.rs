@@ -546,6 +546,7 @@ async fn call_found(
     Ok(result) => result,
     Err(Refusal::Misfit(why)) => return Err(HostError::ArgumentsMisfit(why)),
     Err(Refusal::Denied(why)) => return Err(HostError::GrantRefused(why)),
+    Err(Refusal::Unheld(why)) => return Err(HostError::CapabilityRefused(why)),
     Err(Refusal::Withheld(why)) => return Err(HostError::Withheld(why)),
     Err(Refusal::Failed(why) | Refusal::Cancelled(why)) => return Err(HostError::ToolFailed(why)),
   };

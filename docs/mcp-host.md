@@ -233,7 +233,17 @@ flowchart TD
   hold a session, and the shared toolbook, which a request with no `Authorization` header reads where the file gives
   `public:anyone` its `viewer`. A put writes its tool's service as a member of each capability the tool names
   (`pocket/capability:<capability>`), and a personal put its owner as the owner of their tools
-  (`pocket/personal:<account>`); the host writes the rows of what is registered already at its start.
+  (`pocket/personal:<account>`); the host writes the rows of what is registered already at its start, an external
+  server's among them. The service is the one the tool is registered for, and the host itself (`service:pocket`)
+  for a tool put by hand.
+- **A call is judged by those rows too.** In console mode, before a tool of a service runs for a call, a claim or a
+  resource, the host asks the account service (`POST /relations/check`) whether the tool's service is a `member` of
+  `pocket/capability:<capability>` for each capability the call needs: the entry's own, or the bundle's in the
+  bundle's form, or the resources' of a tool serving them. A capability with no row, and an account service that
+  does not answer or is not named, refuse the call (`forbidden`, 403, or a failed tool result on the tools face); a
+  call is never let through unasked. A personal tool is asked no row: its owner holds it as their own. Standalone
+  mode asks nothing. A take leaves the rows, since another registration of the service may name the same capability;
+  a row with no tool opens nothing, since a call needs a tool to run.
 - **Where a record names no withheld-apps file,** console mode asks the account service what the session's person
   holds: the apps they may reach (`viewer` on `pocket/app:<key>`) and their personal tools and the reach of them
   (`owner` on `pocket/personal:<account>`). A record naming no account, an account that is no person by number, and

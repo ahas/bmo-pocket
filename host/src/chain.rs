@@ -48,6 +48,27 @@ pub struct Chain {
 /// The unit's namespace: the key it calls under and the objects it writes relations on.
 pub const NAMESPACE: &str = "pocket";
 
+/// The relation a tool's service holds on a capability: written when its tool is put, asked when its tool is called.
+pub const CAPABILITY_RELATION: &str = "member";
+
+/// The object a capability stands on, in the unit's namespace.
+pub fn capability_object(capability: &str) -> String {
+  format!("{NAMESPACE}/capability:{capability}")
+}
+
+/// The subject a tool's capabilities are written for and asked of: the service the tool is registered for, and the
+/// host itself for a tool put by hand or a service named otherwise than the account service names one.
+pub fn capability_subject(service: Option<&str>) -> String {
+  let named = service.filter(|name| {
+    !name.is_empty()
+      && name
+        .bytes()
+        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
+  });
+
+  format!("service:{}", named.unwrap_or(NAMESPACE))
+}
+
 /// The kind key of an app's setting of this name.
 pub fn kind_key(app: &str, setting: &str) -> String {
   format!("app.{app}.{setting}")

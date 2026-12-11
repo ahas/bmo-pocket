@@ -49,6 +49,9 @@ impl Scratch {
     };
 
     fs::create_dir_all(scratch.calls()).unwrap();
+    // No account service stands in these tests, so the host judges nothing by one.
+    fs::create_dir_all(scratch.data.path().join("env")).unwrap();
+    fs::write(scratch.data.path().join("env/platform-mode"), "standalone\n").unwrap();
     scratch
   }
 
