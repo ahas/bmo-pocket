@@ -64,6 +64,7 @@ impl Scratch {
       placed: Arc::new(placed),
       pass_env: Vec::new(),
       drain: Drain::default(),
+      account: Default::default(),
     })
   }
 }

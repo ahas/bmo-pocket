@@ -643,6 +643,7 @@ fn rooted(verb: Rooted, data_root: &Path, issuer_token_file: Option<&Path>) -> E
           &owner,
           &folder,
           (version.as_deref(), app.as_deref()),
+          &mcp_host::chain::Chain::of(&data_root),
           &mut said,
         );
 

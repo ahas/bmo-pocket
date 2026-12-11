@@ -22,6 +22,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::account::Account;
 use crate::caller;
 use crate::drain::Drain;
 use crate::placed::{Placed, PlacedTool};
@@ -37,6 +38,8 @@ pub struct Host {
   pub pass_env: Vec<String>,
   /// The host's stop, and what it waits on.
   pub drain: Drain,
+  /// How the host judges a session's person and the units that call it: by the account service in console mode.
+  pub account: Account,
 }
 
 /// One namespace as the protocol serves it, made for each request on its path.
@@ -273,12 +276,16 @@ fn placed_held(declared: &Declared, session: &Session) -> Option<(Held, Option<S
 }
 
 // The apps a session does not reach, read afresh from its record's file: every app where the file does not read,
-// said in the host's log.
-fn withheld_apps(session: &Session) -> Withheld {
-  session.withheld_apps().unwrap_or_else(|why| {
-    eprintln!("mcp-host: the record held by {} withholds every app: {why}", session.holder_name);
-    Withheld::Every
-  })
+// said in the host's log, and where the record names none, the apps its person holds no relation on.
+fn withheld_apps(account: &Account, session: &Session) -> Withheld {
+  match session.withheld_apps() {
+    Ok(Some(withheld)) => withheld,
+    Ok(None) => account.withheld(session),
+    Err(why) => {
+      eprintln!("mcp-host: the record held by {} withholds every app: {why}", session.holder_name);
+      Withheld::Every
+    }
+  }
 }
 
 /// Who claims an address among the entries a session holds.
@@ -476,7 +483,7 @@ impl Host {
   /// An entry of a withheld app is among them, marked so (docs/mcp-host.md, 「Apps」).
   pub fn held(&self, session: &Session) -> Vec<Entry> {
     let catalogue = self.placed.current();
-    let withheld = withheld_apps(session);
+    let withheld = withheld_apps(&self.account, session);
     let mut held = Vec::new();
 
     for tool in &catalogue.tools {
@@ -497,8 +504,13 @@ impl Host {
     }
 
     // Its owner's personal tools, each entry held whole and booked: its owner is who holds it, whatever capabilities
-    // it names (docs/mcp-host.md, 「Personal tools」).
-    let owned = session.owner_account.as_ref().and_then(|owner| catalogue.personal.get(owner));
+    // it names, where the account service says the person holds them as their own (docs/mcp-host.md, 「Personal
+    // tools」).
+    let owned = session
+      .owner_account
+      .as_ref()
+      .filter(|_| self.account.holds_personal(session))
+      .and_then(|owner| catalogue.personal.get(owner));
 
     for tool in owned.into_iter().flatten() {
       let off = tool.manifest.app.as_ref().is_some_and(|app| withheld.holds(&app.key));

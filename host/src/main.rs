@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use bmo_tool::SessionRequest;
 use clap::{Args, Parser, Subcommand};
+use mcp_host::account::Account;
 use mcp_host::async_calls::{AsyncCalls, WakeTries};
 use mcp_host::console::{self, bundle_beside_binary};
 use mcp_host::drain::Drain;
@@ -137,7 +138,7 @@ struct Opened {
 impl ConsoleFace {
   // The face opened where a port is named, its token kept and its face built from the bundle; why not where its token
   // could not be kept. A bundle that does not build a face opens none, said in the log, and the host stands on.
-  fn open(self, data_root: &Path) -> Result<Option<Opened>, String> {
+  fn open(self, data_root: &Path, account: &Account) -> Result<Option<Opened>, String> {
     let Some(port) = self.console_port else {
       return Ok(None);
     };
@@ -149,7 +150,7 @@ impl ConsoleFace {
       return Ok(None);
     };
 
-    match console::face(&folder, &token) {
+    match console::face(&folder, &token, account) {
       Ok(face) => Ok(Some(Opened {
         port,
         screen: Screen { token, face },
@@ -178,11 +179,12 @@ fn refused(why: impl std::fmt::Display) -> ExitCode {
 }
 
 impl Reach {
-  fn host(self, placed: Arc<Placed>) -> Host {
+  fn host(self, placed: Arc<Placed>, account: Account) -> Host {
     Host {
       placed,
       pass_env: self.pass_env,
       drain: Drain::default(),
+      account,
     }
   }
 }
@@ -218,12 +220,13 @@ fn main() -> ExitCode {
           return refused(format!("the issuer token {} could not be kept: {why}", issuer_file.display()));
         }
       };
-      let console = match console.open(&data_root) {
+      let account = Account::of(&data_root);
+      let console = match console.open(&data_root, &account) {
         Ok(console) => console,
         Err(why) => return refused(why),
       };
       let placed = Arc::new(placed(tools, &data_root, &control));
-      let host = Arc::new(reach.host(placed));
+      let host = Arc::new(reach.host(placed, account));
 
       match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(runtime) => runtime.block_on(serve(
@@ -259,7 +262,8 @@ fn main() -> ExitCode {
       let placed = placed(tools, &data_root, &control);
 
       placed.reread();
-      call(&namespace, &tool, Arc::new(reach.host(Arc::new(placed))))
+      // The operator's own call of one tool, as the person at the machine: no account service judges it.
+      call(&namespace, &tool, Arc::new(reach.host(Arc::new(placed), Account::default())))
     }
   }
 }
@@ -373,6 +377,9 @@ async fn serve(
   if let Err(why) = host.placed.watch(beats.settle) {
     return refused(format!("the placed tools could not be watched: {why}"));
   }
+
+  // The host's own relations declared once the account service answers, and the rows of what is registered written.
+  host.account.declare(data_root, host.clone());
 
   let tcp = match TcpListener::bind(("127.0.0.1", port)).await {
     Ok(listener) => listener,

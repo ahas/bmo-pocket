@@ -8,6 +8,7 @@ use std::sync::Arc;
 use bmo_console_face::ConsoleFace;
 use bmo_tool::manifest::{MANIFEST, PLACED};
 use bmo_tool::{Granted, Session};
+use mcp_host::account::Account;
 use mcp_host::async_calls::{AsyncCalls, WakeTries};
 use mcp_host::handler::Host;
 use mcp_host::placed::Placed;
@@ -106,6 +107,11 @@ pub struct Fixture {
 impl Fixture {
   /// The stand-in placed with this manifest, and a host that read it once.
   pub fn with(manifest: &str) -> Self {
+    Self::judged_by(manifest, Account::default())
+  }
+
+  /// The same, the host judging as `account` says.
+  pub fn judged_by(manifest: &str, account: Account) -> Self {
     let dir = tempfile::tempdir().unwrap();
     let sockets = tempfile::Builder::new().prefix("ct").tempdir_in("/tmp").unwrap();
     let placed = dir.path().join("tools/almanac").join(PLACED);
@@ -123,6 +129,7 @@ impl Fixture {
       placed: Arc::new(placed),
       pass_env: Vec::new(),
       drain: mcp_host::drain::Drain::default(),
+      account,
     });
 
     let calls = Arc::new(AsyncCalls::new(dir.path().join("calls"), WakeTries::default()));

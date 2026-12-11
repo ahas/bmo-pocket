@@ -103,20 +103,25 @@ fn the_withheld_apps_are_read_afresh_and_a_file_that_does_not_read_is_said() {
   assert!(record.withheld_apps().unwrap_err().contains("withheld.json"));
 
   std::fs::write(&file, json!({ "apps": ["garden-plan"] }).to_string()).unwrap();
-  assert!(record.withheld_apps().unwrap().holds("garden-plan"));
-  assert!(!record.withheld_apps().unwrap().holds("almanac"));
+  assert!(record.withheld_apps().unwrap().unwrap().holds("garden-plan"));
+  assert!(!record.withheld_apps().unwrap().unwrap().holds("almanac"));
 
   std::fs::write(&file, json!({ "apps": [] }).to_string()).unwrap();
-  assert!(!record.withheld_apps().unwrap().holds("garden-plan"));
+  assert!(!record.withheld_apps().unwrap().unwrap().holds("garden-plan"));
 
   // What else the issuer keeps in the file is read past.
   std::fs::write(&file, json!({ "apps": ["almanac"], "account": "a1" }).to_string()).unwrap();
-  assert!(record.withheld_apps().unwrap().holds("almanac"));
+  assert!(record.withheld_apps().unwrap().unwrap().holds("almanac"));
 
   std::fs::write(&file, json!(["garden-plan"]).to_string()).unwrap();
   assert!(record.withheld_apps().is_err());
   assert!(Withheld::Every.holds("anything"));
-  assert_eq!(Session::default().withheld_apps().unwrap(), Withheld::default());
+  assert!(Withheld::Except(["almanac".to_owned()].into()).holds("garden-plan"));
+  assert!(!Withheld::Except(["almanac".to_owned()].into()).holds("almanac"));
+
+  // A record naming no file says nothing of the apps or of the personal reach: its host judges them by relations.
+  assert_eq!(Session::default().withheld_apps().unwrap(), None);
+  assert_eq!(Session::default().personal_reach().unwrap(), None);
 
   let handed = Handed::new(Asked::Start, record);
 

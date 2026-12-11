@@ -322,13 +322,17 @@ async fn relayed(
   let permissions = &tool.manifest.permissions;
 
   if permissions.asks() {
-    let reach = session.personal_reach().unwrap_or_else(|why| {
-      eprintln!(
-        "mcp-host: the record held by {} reaches neither the network nor a secret: {why}",
-        session.holder_name
-      );
-      Reach::default()
-    });
+    let reach = match session.personal_reach() {
+      Ok(Some(reach)) => reach,
+      Ok(None) => host.account.personal_reach(session),
+      Err(why) => {
+        eprintln!(
+          "mcp-host: the record held by {} reaches neither the network nor a secret: {why}",
+          session.holder_name
+        );
+        Reach::default()
+      }
+    };
 
     for (asks, reaches, what) in [
       (!permissions.network.is_empty(), reach.network, "the network"),

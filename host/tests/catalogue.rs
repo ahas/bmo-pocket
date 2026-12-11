@@ -273,10 +273,25 @@ fn a_received_tool_is_read_as_of_the_shared_app_its_pointer_names() {
   }
 
   assert!(
-    install::put_owned(&registry, "21", &folder, (Some("v1"), Some("Not A Key")), &mut said).is_err()
+    install::put_owned(
+      &registry,
+      "21",
+      &folder,
+      (Some("v1"), Some("Not A Key")),
+      &Chain::standalone(),
+      &mut said
+    )
+    .is_err()
   );
-  install::put_owned(&registry, "21", &folder, (Some("v1"), Some("shared-3-17-weekly")), &mut said)
-    .unwrap();
+  install::put_owned(
+    &registry,
+    "21",
+    &folder,
+    (Some("v1"), Some("shared-3-17-weekly")),
+    &Chain::standalone(),
+    &mut said,
+  )
+  .unwrap();
 
   let pointer = registry.owned("21").get("weekly").unwrap();
 
