@@ -7,12 +7,6 @@
 #   (user:<id>, owner, pocket/personal:<id>)                                a person owns their personal tools
 
 [[relation]]
-subject = "system:root"
-relation = "owner"
-object = "pocket/host:root"
-why = "The platform owns the host's control socket and the console's reads of it; no person or unit owns it."
-
-[[relation]]
 subject = "service:agency"
 relation = "editor"
 object = "pocket/host:root"
@@ -74,3 +68,5 @@ why = "A harness with no session lists and describes the shared catalogue throug
 # no relation: the harness plugin `bmo-pocket mcp` speaks as the session whose token it is handed.
 # no relation: the host's own scheduled calls run as the host, under a record it writes for each, and reach no person's apps.
 # no relation: the wake call to the receiver is an outgoing call under the host's own key; the receiver holds the line that admits it.
+# no relation: no call asks as `system:root` for `pocket/host:root`: the units reach the host on their `service:` lines,
+#   and a platform administrator holds it by the store's own rules.
