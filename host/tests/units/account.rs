@@ -42,6 +42,8 @@ struct Stood {
   declare_status: u16,
   writes: Vec<(String, Value, Option<String>)>,
   asked: Vec<String>,
+  /// The `Caller-Key` each caller check carried.
+  checked_under: Vec<Option<String>>,
   down: bool,
   /// The status a relation written is refused with; zero takes it.
   write_status: u16,
@@ -73,10 +75,17 @@ fn holds(held: &[(String, String)], relation: &str, object: &str) -> bool {
     .any(|(given, on)| covers(given, relation) && (on == object || *on == kind_wide(object)))
 }
 
-async fn callers(State(stood): State<Shared>, Json(asked): Json<Value>) -> (StatusCode, Json<Value>) {
+async fn callers(
+  State(stood): State<Shared>,
+  headers: HeaderMap,
+  Json(asked): Json<Value>,
+) -> (StatusCode, Json<Value>) {
   let mut stood = stood.lock().unwrap();
 
   stood.asked.push(format!("callers {asked}"));
+  stood
+    .checked_under
+    .push(headers.get("caller-key").and_then(|value| value.to_str().ok()).map(str::to_owned));
 
   if stood.down {
     return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({})));
@@ -287,6 +296,22 @@ async fn a_key_the_account_service_does_not_answer_held_is_refused_and_a_held_ke
 
   // The issuer token, the old road, still passes.
   assert!(Pocket::at(&socket, ISSUER).health().await.unwrap().ready);
+}
+
+#[tokio::test]
+async fn a_caller_is_asked_about_under_the_hosts_own_key_where_it_holds_one() {
+  let stand = Stand::start().await;
+
+  for key in ["own-key", ""] {
+    let account = Account::reaching(Chain {
+      key: key.to_owned(),
+      ..stand.chain()
+    });
+
+    account.admit("reader", "viewer", "pocket/host:root", None).await.unwrap();
+  }
+
+  assert_eq!(stand.stood.lock().unwrap().checked_under, [Some("own-key".to_owned()), None]);
 }
 
 #[tokio::test]
