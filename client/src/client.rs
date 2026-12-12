@@ -43,11 +43,13 @@ pub fn default_socket() -> Result<PathBuf, String> {
     .ok_or_else(|| "no control socket: neither BMO_MCP_HOST_SOCKET nor XDG_RUNTIME_DIR is set".to_owned())
 }
 
-/// The tool host's control socket, asked with one bearer token: the issuer's, or a tool session's.
+/// The tool host's control socket, asked with one bearer: a unit's key, the issuer's token or a tool session's, and
+/// once more with an old token where the host refuses the first.
 #[derive(Clone, Debug)]
 pub struct Pocket {
   socket: PathBuf,
   token: String,
+  fallback: Option<String>,
 }
 
 // A route's path and query, its segments encoded.
@@ -113,7 +115,16 @@ impl Pocket {
     Self {
       socket: socket.into(),
       token: token.into(),
+      fallback: None,
     }
+  }
+
+  /// The same client, its request made once more under `token` where the host answers 401 or 403 to the first: the
+  /// old token of a host that takes no key. None, or an empty one, leaves a refusal to stand.
+  #[must_use]
+  pub fn with_fallback(mut self, token: Option<String>) -> Self {
+    self.fallback = token.filter(|token| !token.is_empty());
+    self
   }
 
   /// The control socket at its default path, asked with this token; why where no default path can be named.
@@ -125,10 +136,17 @@ impl Pocket {
     &self.socket
   }
 
-  async fn ask(&self, method: Method, path: &str, sent: Option<&Value>) -> Result<Reply, Failure> {
-    request(&self.socket, method, path, Some(&self.token), sent)
-      .await
-      .map_err(Failure::Unreachable)
+  /// One request on the socket, its answer as it came.
+  pub async fn ask(&self, method: Method, path: &str, sent: Option<&Value>) -> Result<Reply, Failure> {
+    let under = |token| request(&self.socket, method.clone(), path, Some(token), sent);
+    let reply = under(self.token.as_str()).await.map_err(Failure::Unreachable)?;
+
+    match &self.fallback {
+      Some(old) if matches!(reply.status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => {
+        under(old.as_str()).await.map_err(Failure::Unreachable)
+      }
+      _ => Ok(reply),
+    }
   }
 
   /// `GET /health`: whether the host is ready, and its version.

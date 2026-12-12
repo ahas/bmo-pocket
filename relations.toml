@@ -37,6 +37,12 @@ object = "pocket/user:*"
 why = "The console removes an account's or a unit's tools for the platform administrator who asks."
 
 [[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "pocket/host:root"
+why = "The receiver issues the tool session it hears voice messages under."
+
+[[relation]]
 subject = "service:testbed"
 relation = "viewer"
 object = "pocket/host:root"
