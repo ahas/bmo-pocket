@@ -101,7 +101,8 @@ impl Account {
       eprintln!("mcp-host: {why}, so the host declares none and opens nothing to anyone");
       Vec::new()
     });
-    let callers = bmo_chain::Chain::new(&chain.address, &chain.token, NAMESPACE, Duration::from_secs(10));
+    let callers = bmo_chain::Chain::new(&chain.address, &chain.token, NAMESPACE, Duration::from_secs(10))
+      .keyed(chain.key.clone());
 
     Self {
       judging: Some(Arc::new(Judging {
