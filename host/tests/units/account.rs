@@ -223,6 +223,7 @@ impl Stand {
       mode: PlatformMode::Console,
       address: format!("http://127.0.0.1:{}", self.port),
       token: "account-token".to_owned(),
+      token_unread: None,
       key: "own-key".to_owned(),
     }
   }
