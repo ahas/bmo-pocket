@@ -91,8 +91,9 @@ export function defaultSocket(): string {
   throw new Error("no control socket: neither BMO_MCP_HOST_SOCKET nor XDG_RUNTIME_DIR is set");
 }
 
-/** What a client is made with: the bearer token every call carries, the issuer's or a tool session's, and the
- * control socket, its default path where none is named. */
+/** What a client is made with: the bearer token every call carries, the issuer's, a tool session's or a
+ * unit's key, and the control socket, its default path where none is named. Where a call below says the
+ * issuer's token, a unit's key holding the relation on the host counts as it does. */
 export interface PocketOptions {
   token: string;
   socket?: string;

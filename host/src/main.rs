@@ -350,8 +350,9 @@ struct Beats {
   wake: WakeTries,
 }
 
-// The host served: the tools face on the loopback port, the control socket at its path behind the issuer token and
-// the tool sessions' tokens, and the console face on its own loopback port where it is opened.
+// The host served: the tools face on the loopback port, the control socket at its path behind the issuer
+// token, the tool sessions' tokens and the units' keys, and the console face on its own loopback port where
+// it is opened.
 async fn serve(
   (port, console): (u16, Option<Opened>),
   data_root: &Path,

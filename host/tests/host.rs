@@ -2528,7 +2528,8 @@ hints = { read_only = true }
 "#;
 
 // How the stand-in receiver meets a wake: cuts each connection as it opens, holds it open and never answers, reads
-// the wake and keeps it but cuts the connection before answering, or queues it and answers its id.
+// the wake and keeps it but cuts the connection before answering, queues it and answers its id, or queues
+// it under its own token alone, any other bearer refused.
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
 enum Meets {
@@ -2536,6 +2537,7 @@ enum Meets {
   Silent,
   Swallowed,
   Queued,
+  TokenAlone,
 }
 
 // The receiver standing in on a loopback port, meeting each wake as it is set to; every wake it read is kept, in
@@ -2545,6 +2547,8 @@ struct Receiver {
   meets: Arc<AtomicU8>,
   connections: Arc<AtomicUsize>,
   queued: Arc<Mutex<Vec<Value>>>,
+  /// The bearer each wake read came under, in order.
+  bearers: Arc<Mutex<Vec<String>>>,
   serving: tokio::task::JoinHandle<()>,
 }
 
@@ -2561,7 +2565,9 @@ impl Receiver {
     let meets = Arc::new(AtomicU8::new(Meets::Cut as u8));
     let connections = Arc::new(AtomicUsize::new(0));
     let queued = Arc::new(Mutex::new(Vec::new()));
-    let (meeting, counted, kept) = (meets.clone(), connections.clone(), queued.clone());
+    let bearers = Arc::new(Mutex::new(Vec::new()));
+    let (meeting, counted, kept, heard) =
+      (meets.clone(), connections.clone(), queued.clone(), bearers.clone());
     let serving = tokio::spawn(async move {
       // The connections a silent receiver holds, which go with this task.
       let mut held = Vec::new();
@@ -2578,11 +2584,27 @@ impl Receiver {
           _ => {}
         }
 
-        let (kept, meeting) = (kept.clone(), meeting.clone());
+        let (kept, meeting, heard) = (kept.clone(), meeting.clone(), heard.clone());
         let answer = service_fn(move |asked: Request<Incoming>| {
-          let (kept, meeting) = (kept.clone(), meeting.clone());
+          let (kept, meeting, heard) = (kept.clone(), meeting.clone(), heard.clone());
 
           async move {
+            let bearer = asked
+              .headers()
+              .get(http::header::AUTHORIZATION)
+              .and_then(|value| value.to_str().ok())
+              .and_then(|value| value.strip_prefix("Bearer "))
+              .unwrap_or_default()
+              .to_owned();
+
+            heard.lock().unwrap().push(bearer.clone());
+
+            if meeting.load(Ordering::SeqCst) == Meets::TokenAlone as u8 && bearer != "receiver-token" {
+              let refused = Full::new(Bytes::from(json!({ "code": "forbidden" }).to_string()));
+
+              return Ok(http::Response::builder().status(StatusCode::FORBIDDEN).body(refused).unwrap());
+            }
+
             let body = asked.into_body().collect().await.map_err(std::io::Error::other)?.to_bytes();
             let id = {
               let mut kept = kept.lock().unwrap();
@@ -2610,6 +2632,7 @@ impl Receiver {
       meets,
       connections,
       queued,
+      bearers,
       serving,
     }
   }
@@ -2739,6 +2762,38 @@ async fn a_wake_the_receiver_cuts_is_owed_and_asked_again_until_it_is_queued() {
   assert_eq!((fact["use"].as_str(), fact["state"].as_str()), (Some(id.as_str()), Some("done")));
   assert!(receiver.connections.load(Ordering::SeqCst) > 2);
   assert!(scratch.log().contains("failed its try 2"), "{}", scratch.log());
+}
+
+// "The wake goes under the host's key, and once more under the receiver's token where the receiver refuses
+// the key" (docs/api.md, 「Asynchronous calls」).
+#[tokio::test]
+async fn a_wake_goes_under_the_hosts_key_and_once_more_under_the_token_where_the_key_is_refused() {
+  for (meets, expected) in [
+    (Meets::Queued, vec!["pocket-key"]),
+    (Meets::TokenAlone, vec!["pocket-key", "receiver-token"]),
+  ] {
+    let scratch = Scratch::new();
+    let receiver = Receiver::closed().await;
+    let identity = scratch.data.path().join("env/identity");
+
+    receiver.publish(&scratch);
+    receiver.meet(meets);
+    fs::create_dir_all(&identity).unwrap();
+    fs::write(identity.join("pocket.token"), "pocket-key\n").unwrap();
+
+    let (host, token) = waiting_host(&scratch).await;
+    let id = wait_call(&scratch, &host, &token, "quick", true).await;
+
+    until("the wake queued", || {
+      let end = end_of(&scratch, &id);
+
+      async move { end.is_some_and(|end| end["wake"].get("id").is_some()) }
+    })
+    .await;
+
+    assert_eq!(*receiver.bearers.lock().unwrap(), expected);
+    assert_eq!(receiver.queued().len(), 1);
+  }
 }
 
 // "At its start the host settles every record it keeps" (docs/api.md, 「Asynchronous calls」): a host killed with one

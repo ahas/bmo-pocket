@@ -11,13 +11,14 @@ pub enum HostError {
   /// No bearer token came with the request.
   #[error("a bearer token is required")]
   NoToken,
-  /// The token is neither the issuer's nor a tool session's: never issued, revoked, or past its `expiresAt`.
+  /// The token is neither the issuer's, a tool session's nor a unit's key: never issued, revoked, or past
+  /// its `expiresAt`.
   #[error("the token names no session")]
   UnknownToken,
-  /// A tool session's token on a route the issuer token alone takes.
+  /// A tool session's token on a route the issuer takes: the issuer token's, or a unit's key.
   #[error(
-    "the issuer token alone issues, revokes and lists tool sessions, lists the external servers and reads the \
-     event stream"
+    "a tool session's token does not issue, revoke or list tool sessions, list the external servers or the kept \
+     calls, or read the event stream: the issuer token or a unit's key does"
   )]
   IssuerOnly,
   /// The issuer token on a route a tool session's token alone takes.
@@ -47,8 +48,8 @@ pub enum HostError {
   /// A key the account service could not be asked of, so nothing is held.
   #[error("the key could not be checked: {0}")]
   KeyUnchecked(String),
-  /// A token on the console face other than the console token.
-  #[error("the console token alone reaches the console face")]
+  /// A token on the console face that is neither the console token nor a unit's key.
+  #[error("the console face takes the console token or the key of a unit that views the host")]
   NotTheConsole,
   /// What was handed to be issued cannot be a session record.
   #[error("the session record is malformed: {0}")]

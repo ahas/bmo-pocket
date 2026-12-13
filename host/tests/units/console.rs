@@ -172,7 +172,10 @@ async fn the_reads_answer_the_console_token_alone_and_the_administrator() {
       let refused = ask(port, Method::GET, path, Some(other), Some("administrator")).await;
 
       assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{path}");
-      assert_eq!(refused.json()["error"], "the console token alone reaches the console face");
+      assert_eq!(
+        refused.json()["error"],
+        "the console face takes the console token or the key of a unit that views the host"
+      );
     }
 
     for role in [None, Some("member")] {

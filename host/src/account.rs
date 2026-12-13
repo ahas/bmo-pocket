@@ -1,7 +1,8 @@
-//! What the host asks the account service in console mode (docs/api.md, 「Relations」): whether the unit behind a key
-//! holds a relation on one of the host's objects, which relations a session's person holds where the issuer's file
-//! says nothing, and the host's own declaration, its `relations.toml`. In standalone mode no account service stands
-//! and nothing is asked: the host judges as it did before there was a console.
+//! What the host asks the account service in console mode (docs/mcp-host.md, 「Tokens」): whether the unit
+//! behind a key holds a relation on one of the host's objects, which relations a session's person holds
+//! where the issuer's file says nothing, and the host's own declaration, its `relations.toml`. In
+//! standalone mode no account service stands and nothing is asked: the host judges as it did before there
+//! was a console.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -23,7 +24,8 @@ use crate::platform_mode::PlatformMode;
 /// The host's own declaration, compiled in: the relations its design holds and why.
 pub const RELATIONS: &str = include_str!("../../relations.toml");
 
-/// The object the control socket and the console face stand on: viewer reads, editor writes, admin removes.
+/// The object the control socket and the console face stand on: viewer reads, editor writes, and a removal
+/// of what an account or a company kept asks admin of the person it is made for.
 pub const HOST: &str = "pocket/host:root";
 
 /// The object the shared catalogue's anonymous reads stand on.
@@ -44,8 +46,10 @@ pub const PAUSE: Duration = Duration::from_secs(5);
 pub enum Admission {
   /// The key's unit holds it, and this is the unit.
   Held(String),
-  /// The key is no unit's, or its unit does not hold it.
+  /// The key is some unit's, and that unit does not hold it.
   Refused,
+  /// The key is no unit's.
+  Unknown,
   /// The account service did not answer, so nothing is held.
   Unchecked(String),
 }
@@ -154,7 +158,8 @@ impl Account {
     Some(match judging.callers.check_caller(key, relation, object, person).await {
       Ok(verdict) => match verdict.caller {
         Some(caller) if verdict.holds => Admission::Held(caller),
-        _ => Admission::Refused,
+        Some(_) => Admission::Refused,
+        None => Admission::Unknown,
       },
       Err(why) => Admission::Unchecked(why),
     })

@@ -1,7 +1,9 @@
 //! The host's faces: the namespaces sessions call on the loopback port, each behind a tool session's bearer token;
-//! the control socket, where every route takes the issuer token or a tool session's; and the console face, where
-//! the console token reaches the screen's bundle and the control socket's reads (docs/mcp-host.md, 「Tokens」;
-//! docs/api.md, 「The control socket」 and 「The console face」).
+//! the control socket, where every route takes the issuer token, a tool session's or a unit's key; and the
+//! console face, where the console token or a unit's key reaches the screen's bundle and the control
+//! socket's reads (docs/mcp-host.md, 「Tokens」; docs/api.md, 「The control socket」 and 「The console face」).
+//! "The issuer" below is the holder of the issuer token or a unit calling under a key that holds the
+//! relation the route asks.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -224,8 +226,9 @@ struct Control {
   calls: Arc<AsyncCalls>,
 }
 
-// Every asynchronous call the host keeps, for the issuer alone: across every session, oldest first, each as one
-// call is answered, narrowed to a state and to the agent a call's wake is for where the query names them.
+// Every asynchronous call the host keeps, for the issuer and no session: across every session, oldest
+// first, each as one call is answered, narrowed to a state and to the agent a call's wake is for where the
+// query names them.
 async fn use_page(
   State(control): State<Control>,
   Extension(caller): Extension<Caller>,
@@ -293,10 +296,11 @@ fn relation_for(method: &http::Method) -> &'static str {
 }
 
 // A key the account service was asked of, as the caller it makes or the refusal it earns: refused 403 where its unit
-// does not hold the relation or no unit has the key, and 401 where the account service did not answer.
+// does not hold the relation, and 401 where no unit has the key, as a token nothing knows is, or where the
+// account service did not answer.
 async fn keyed(host: &Host, key: &str, relation: &str, person: Option<&str>) -> Result<Caller, HostError> {
   match host.account.admit(key, relation, HOST, person).await {
-    None => Err(HostError::UnknownToken),
+    None | Some(Admission::Unknown) => Err(HostError::UnknownToken),
     Some(Admission::Held(_)) => Ok(Caller::Keyed(key.to_owned())),
     Some(Admission::Refused) => Err(HostError::KeyNotHeld(relation.to_owned())),
     Some(Admission::Unchecked(why)) => Err(HostError::KeyUnchecked(why)),
@@ -758,7 +762,8 @@ async fn revoke(
   Ok(StatusCode::NO_CONTENT)
 }
 
-// A tool session revoked by its record's id, to the issuer alone: the way back for a session whose token is lost.
+// A tool session revoked by its record's id, by the issuer and no session: the way back for a session whose
+// token is lost.
 async fn revoke_record(
   State(control): State<Control>,
   Extension(caller): Extension<Caller>,
@@ -773,8 +778,8 @@ async fn revoke_record(
   Ok(StatusCode::NO_CONTENT)
 }
 
-// The tool sessions standing, to the issuer alone, told by their ids, holders, records and times; a holder's alone
-// where one is named.
+// The tool sessions standing, to the issuer and no session, told by their ids, holders, records and times;
+// a holder's alone where one is named.
 async fn tool_session_page(
   State(control): State<Control>,
   Extension(caller): Extension<Caller>,
@@ -802,7 +807,8 @@ async fn tool_session_page(
   Ok(Json(SessionPage { items, more }))
 }
 
-// One standing tool session by its token, to the issuer alone, with the servers its clients reached.
+// One standing tool session by its token, to the issuer and no session, with the servers its clients
+// reached.
 async fn one_tool_session(
   State(control): State<Control>,
   Extension(caller): Extension<Caller>,
@@ -908,8 +914,8 @@ fn held_after(events: &Events, after: Option<i64>) -> Result<Vec<Event>, HostErr
   })
 }
 
-// The event stream, to the issuer alone: server-sent events after the cursor and on as each is published, or with
-// `Accept: application/json` a page of the events held.
+// The event stream, to the issuer and no session: server-sent events after the cursor and on as each is
+// published, or with `Accept: application/json` a page of the events held.
 async fn events(
   State(control): State<Control>,
   Extension(caller): Extension<Caller>,
@@ -971,7 +977,7 @@ async fn events(
   Ok(response)
 }
 
-// The external servers the host read a registration of, to the issuer alone, listed or not.
+// The external servers the host read a registration of, to the issuer and no session, listed or not.
 async fn server_page(
   State(control): State<Control>,
   Extension(caller): Extension<Caller>,
@@ -1045,10 +1051,10 @@ async fn method_not_allowed() -> HostError {
   HostError::MethodNotAllowed
 }
 
-/// The control socket, each route behind the issuer token or a tool session's: health; the discipline; the event
-/// stream; the namespaces, one of them, a namespace's tools and one tool; a call and a claim under a tool session;
-/// the tool sessions standing, one read, one issued and one revoked; the external servers; and the schedules. Any
-/// other path or method is refused in the common error shape.
+/// The control socket, each route behind the issuer token, a tool session's or a unit's key: health; the
+/// discipline; the event stream; the namespaces, one of them, a namespace's tools and one tool; a call and
+/// a claim under a tool session; the tool sessions standing, one read, one issued and one revoked; the
+/// external servers; and the schedules. Any other path or method is refused in the common error shape.
 pub fn control(
   records: Arc<Records>,
   host: Arc<Host>,
@@ -1204,8 +1210,8 @@ async fn remove_unit(
 }
 
 /// The console face: the manifest and the bundle's files as the crate answers them, and the control socket's reads,
-/// as the issuer is answered them, under the crate's screens' guard and the console token. Any other path or method
-/// is refused in the common error shape.
+/// as the issuer is answered them, under the crate's screens' guard and the console token or a unit's key.
+/// Any other path or method is refused in the common error shape.
 pub fn console(
   records: Arc<Records>,
   host: Arc<Host>,

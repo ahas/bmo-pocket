@@ -82,6 +82,10 @@ beforeAll(async () => {
 
   const socket = join(sockets, "c.sock");
 
+  // No account service stands beside this host, so it judges as a standalone deployment does.
+  mkdirSync(join(scratch, "data", "env"), { recursive: true });
+  writeFileSync(join(scratch, "data", "env", "platform-mode"), "standalone\n");
+
   host = Bun.spawn([binary, "serve", "--port", "0", "--data-root", join(scratch, "data"), "--control", socket, "--tools", join(scratch, "tools")], {
     stdout: "pipe",
     stderr: "ignore",

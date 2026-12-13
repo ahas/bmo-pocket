@@ -1,8 +1,8 @@
-//! What the host asks the account service in console mode (docs/api.md, 「Relations」): the control socket and the
-//! console face admit the key of a unit that holds the relation the call asks and refuse any other, the toolbook is
-//! opened to everyone by the host's own line, a session's person is judged where the issuer's file says nothing, a put
-//! writes its relations, and the host's declaration reads and stays inside the unit's own namespace. The account
-//! service is a stand-in on a port of the test's own.
+//! What the host asks the account service in console mode (docs/mcp-host.md, 「Tokens」): the control socket
+//! and the console face admit the key of a unit that holds the relation the call asks and refuse any other,
+//! the toolbook is opened to everyone by the host's own line, a session's person is judged where the
+//! issuer's file says nothing, a put writes its relations, and the host's declaration reads and stays
+//! inside the unit's own namespace. The account service is a stand-in on a port of the test's own.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -49,6 +49,10 @@ struct Stood {
   write_status: u16,
   /// How many relations were asked to be written, taken or not.
   tried: usize,
+  /// The status a relation check carrying a `Caller-Key` is refused with; zero takes the key.
+  key_status: u16,
+  /// The `Caller-Key` each relation check carried.
+  relations_under: Vec<Option<String>>,
 }
 
 type Shared = Arc<Mutex<Stood>>;
@@ -109,8 +113,19 @@ async fn callers(
   (StatusCode::OK, Json(json!({ "caller": key.caller, "holds": allowed })))
 }
 
-async fn checked(State(stood): State<Shared>, Json(asked): Json<Value>) -> (StatusCode, Json<Value>) {
+async fn checked(
+  State(stood): State<Shared>,
+  headers: HeaderMap,
+  Json(asked): Json<Value>,
+) -> (StatusCode, Json<Value>) {
   let mut stood = stood.lock().unwrap();
+  let key = headers.get("caller-key").and_then(|value| value.to_str().ok()).map(str::to_owned);
+
+  stood.relations_under.push(key.clone());
+
+  if stood.key_status != 0 && key.is_some() {
+    return (StatusCode::from_u16(stood.key_status).unwrap(), Json(json!({})));
+  }
 
   stood
     .asked
@@ -260,7 +275,7 @@ fn issuing(owner: Option<&str>) -> SessionRequest {
 }
 
 // "the key of a unit the account service answers holds nothing is refused 403": a key whose unit holds no relation on
-// the host, one no unit has, and one whose unit only views where the call writes.
+// the host and one whose unit only views where the call writes. A key no unit has is refused 401.
 #[tokio::test]
 async fn a_key_the_account_service_does_not_answer_held_is_refused_and_a_held_key_passes() {
   let stand = Stand::start().await;
@@ -272,14 +287,15 @@ async fn a_key_the_account_service_does_not_answer_held_is_refused_and_a_held_ke
   let fixture = Fixture::judged_by(MANIFEST_TEXT, stand.account());
   let socket = fixture.serve(Arc::new(mcp_host::schedule::Schedules::default()));
 
-  // A key whose unit holds nothing, and a key no unit has, are refused 403.
+  // A key whose unit holds nothing is refused 403, and one no unit has 401, as a revoked session's token
+  // is.
   assert_eq!(
     code(Pocket::at(&socket, "nothing").health().await),
     (StatusCode::FORBIDDEN, ErrorCode::Forbidden)
   );
   assert_eq!(
     code(Pocket::at(&socket, "unknown").health().await),
-    (StatusCode::FORBIDDEN, ErrorCode::Forbidden)
+    (StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized)
   );
 
   // A key viewing the host reads, and its unit is not let write.
@@ -312,6 +328,27 @@ async fn a_caller_is_asked_about_under_the_hosts_own_key_where_it_holds_one() {
   }
 
   assert_eq!(stand.stood.lock().unwrap().checked_under, [Some("own-key".to_owned()), None]);
+}
+
+// The account service that refuses the host's key, as one holding no such key file does, is asked once more
+// under the token alone, so the old road goes on answering.
+#[tokio::test]
+async fn a_call_the_account_service_refuses_with_the_hosts_key_is_made_once_more_under_the_token() {
+  for status in [0, 401, 403] {
+    let stand = Stand::start().await;
+
+    stand.person("user:7", &[("owner", "pocket/personal:7")]);
+    stand.stood.lock().unwrap().key_status = status;
+
+    let held = stand.chain().holds("user:7", "owner", "pocket/personal:7").await;
+    let expected = match status {
+      0 => vec![Some("own-key".to_owned())],
+      _ => vec![Some("own-key".to_owned()), None],
+    };
+
+    assert_eq!(held, Ok(true), "{status}");
+    assert_eq!(stand.stood.lock().unwrap().relations_under, expected, "{status}");
+  }
 }
 
 #[tokio::test]
@@ -371,6 +408,68 @@ fn a_key_holds_no_standing_where_the_host_judges_nothing() {
   assert!(Account::reaching(Chain::standalone()).chain().is_none());
 }
 
+// A bundle folder as the build of `console/` writes it.
+fn bundle() -> tempfile::TempDir {
+  let folder = tempfile::tempdir().unwrap();
+  let (_, layer) = vendored_release();
+
+  std::fs::write(folder.path().join("module.js"), "export default { routes: [] };\n").unwrap();
+  std::fs::write(folder.path().join("style.css"), ".pocket {}\n").unwrap();
+  std::fs::write(folder.path().join("words.json"), r#"{"en":{"pocket":{"title":{"screen":"Tools"}}}}"#)
+    .unwrap();
+  std::fs::write(folder.path().join("layer.json"), json!({ "layer": layer }).to_string()).unwrap();
+
+  folder
+}
+
+// The deployment's console probe asks the face's four paths under the host's own issuer token and takes 401
+// alone (the testbed's docs/deploy.md, 「The console probe」), in console mode as in any, and whether or not
+// the account service answers; the reads and the tools face refuse it 401 as well.
+#[tokio::test]
+async fn the_issuer_token_is_refused_401_on_the_console_face_and_the_tools_face() {
+  let stand = Stand::start().await;
+
+  stand.key("console", "unit-w", &[("viewer", "pocket/host:root")], &[]);
+
+  let account = stand.account();
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, account.clone());
+  let folder = bundle();
+  let face = mcp_host::console::face(folder.path(), CONSOLE, &account).unwrap();
+  let named = |field: &str| face.manifest()[field].as_str().unwrap().to_owned();
+  let paths = [
+    "/console-manifest".to_owned(),
+    named("words"),
+    named("bundle"),
+    named("stylesheet"),
+    "/namespaces".to_owned(),
+  ];
+  let (_, port) = fixture.serve_with_console(face);
+  let other = Fixture::judged_by(MANIFEST_TEXT, account.clone());
+  let (_, tools) = other.serve_with_tools();
+  let ask = async |port: u16, path: &str, token: &str| {
+    let asked = http::Request::builder()
+      .uri(format!("http://127.0.0.1:{port}{path}"))
+      .header("authorization", format!("Bearer {token}"))
+      .header("owner-role", "administrator")
+      .header("owner-key", "3")
+      .body(http_body_util::Empty::<hyper::body::Bytes>::new())
+      .unwrap();
+
+    send(port, asked).await.status
+  };
+
+  for down in [false, true] {
+    stand.stood.lock().unwrap().down = down;
+
+    for path in &paths {
+      assert_eq!(ask(port, path, ISSUER).await, StatusCode::UNAUTHORIZED, "{path} down: {down}");
+      assert_eq!(ask(port, path, CONSOLE).await, StatusCode::OK, "{path} down: {down}");
+    }
+
+    assert_eq!(ask(tools, "/mcp/notes", ISSUER).await, StatusCode::UNAUTHORIZED, "down: {down}");
+  }
+}
+
 // The console face: the key of the console's unit reads, and a removal asks the person the console relays.
 #[tokio::test]
 async fn the_console_face_admits_the_key_of_a_unit_viewing_the_host_and_asks_the_person_of_a_removal() {
@@ -383,18 +482,7 @@ async fn the_console_face_admits_the_key_of_a_unit_viewing_the_host_and_asks_the
 
   let account = stand.account();
   let fixture = Fixture::judged_by(MANIFEST_TEXT, account.clone());
-  let folder = tempfile::tempdir().unwrap();
-
-  std::fs::write(folder.path().join("module.js"), "export default { routes: [] };\n").unwrap();
-  std::fs::write(folder.path().join("style.css"), ".pocket {}\n").unwrap();
-  std::fs::write(folder.path().join("words.json"), r#"{"en":{"pocket":{"title":{"screen":"Tools"}}}}"#)
-    .unwrap();
-
-  let (release, layer) = vendored_release();
-
-  let _ = release;
-  std::fs::write(folder.path().join("layer.json"), json!({ "layer": layer }).to_string()).unwrap();
-
+  let folder = bundle();
   let face = mcp_host::console::face(folder.path(), CONSOLE, &account).unwrap();
   let (_, port) = fixture.serve_with_console(face);
   let ask = |method: Method, path: &'static str, key: &'static str, owner: Option<&'static str>| async move {
@@ -416,7 +504,7 @@ async fn the_console_face_admits_the_key_of_a_unit_viewing_the_host_and_asks_the
   assert_eq!(ask(Method::GET, "/namespaces", "console", None).await, StatusCode::OK);
   assert_eq!(ask(Method::GET, "/namespaces", CONSOLE, None).await, StatusCode::OK);
   assert_eq!(ask(Method::GET, "/namespaces", "other", None).await, StatusCode::FORBIDDEN);
-  assert_eq!(ask(Method::GET, "/namespaces", "unknown", None).await, StatusCode::FORBIDDEN);
+  assert_eq!(ask(Method::GET, "/namespaces", "unknown", None).await, StatusCode::UNAUTHORIZED);
 
   // A removal under the key: the person the console names must hold `admin`, and the unit act for them.
   assert_ne!(ask(Method::DELETE, "/accounts/9", "console", Some("3")).await, StatusCode::FORBIDDEN);

@@ -70,9 +70,13 @@ root = "~/.local/share/bmo-pocket"
 link = "deploy"
 data_root = "~/.local/share/bmo/data"
 units = ["deploy/*.service"]
-# Answers 0 once the host answers on its control socket, under the issuer token the host writes
-# under the data root at its first start.
-health = 'curl -sf -H "Authorization: Bearer $(cat "${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/tool-host/issuer-token")" --unix-socket "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/bmo/mcp-host.sock" http://localhost/health'
+# Answers 0 once the host answers on its control socket, asked under the testbed's own key, and once more under the
+# issuer token the host writes under the data root at its first start, where the key is refused or none stands.
+health = '''
+data="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}"
+ask() { [ -s "$1" ] && curl -sf -H "Authorization: Bearer $(cat "$1")" --unix-socket "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/bmo/mcp-host.sock" http://localhost/health; }
+ask "$data/env/identity/testbed.token" || ask "$data/tool-host/issuer-token"
+'''
 # Answers 0 where the running host holds no call a stop would wait on, so the restart stands a few seconds; a job
 # between two calls holds nothing. Run from the release and waited on before the flip (docs/mcp-host.md, 「The host's
 # stop」; the testbed's docs/deploy.md).
