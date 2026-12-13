@@ -17,7 +17,7 @@ name; it reads their manifests.
   outside the repository, no git source. Another unit is reached over its documented API, on the road
   `bmo-app-transport` gives a unit standing on this machine. `tests/repository.rs` fails on any of these.
 - **A base never knows its consumers.** The host supplies the mechanism and a safe default; no code here
-  names a service, a tool or a caller that uses it, and the host asks no other unit.
+  names a service, a tool or a caller that uses it.
 - **English only** in code, comments, strings, tests and documents, and in commit messages. Messages the
   host answers with are English sentences or status codes; people's text is rendered by the web unit's
   language packs. `tests/repository.rs` fails on Hangul in any `.rs`, `.ts` or `.py` file.
