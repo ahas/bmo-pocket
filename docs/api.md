@@ -3,9 +3,10 @@
 **Fixed API.** This document is the tool host's fixed API: every contract it exposes to another
 unit, grouped by the resource each acts on. It is fixed before any caller is connected to it, and every caller is
 served the same routes in the same shapes. Another unit reaches the host only across it: never by its code, its
-tables, its files or its process. The host calls no other unit; a console reaches it on the console face alone
-(「The console face」), and `bmo-pocket put` declares a tool's app on the account service's delegation chain (「The
-CLI」, 「An app on the delegation chain」). How the host behaves behind these contracts is
+tables, its files or its process. Of other units the host calls the account service, in console mode
+(`docs/mcp-host.md`, 「Tokens」), and the receiver, to wake a caller (「Asynchronous calls」); a console reads its
+screen on the console face (「The console face」), and `bmo-pocket put` declares a tool's app on the account
+service's delegation chain (「The CLI」, 「An app on the delegation chain」). How the host behaves behind these contracts is
 `docs/mcp-host.md` and `docs/toolbook.md`; how tools are installed is `docs/registry.md`.
 
 ## Version
@@ -34,8 +35,8 @@ CLI」, 「An app on the delegation chain」). How the host behaves behind these
 | Status | Code | Answered where |
 |---|---|---|
 | 400 | `bad-request` | a body or a query that does not read as the route takes it: a session record, a call, a claim, a cursor or a `limit` that is not a positive integer; the sentence names what is wrong |
-| 401 | `unauthorized` | a request carries no bearer token, or one naming neither the issuer token nor a tool session: never issued, revoked, or past its `expiresAt`; on the console face, one that is not the console token |
-| 403 | `forbidden` | the token is right but may not do this: a tool-session token on an issuer's route, a call whose entry declares a grant the session's grants do not hold, the sentence naming the missing grant, or a call of an entry whose app the session's record withholds, the sentence saying it is turned off by the organisation's settings, or, in console mode, a call whose tool's service holds no `member` row for a capability the call needs or whose rows the account service did not answer for, the sentence naming the row; on the console face, a route the screen uses asked with no `Owner-Role` allowing the screen's role |
+| 401 | `unauthorized` | a request carries no bearer token, or one that is neither the issuer token, a tool session's nor a unit's key: never issued, revoked, or past its `expiresAt`; on the console face, one that is neither the console token nor a unit's key; a unit's key the account service could not be asked of |
+| 403 | `forbidden` | the token is right but may not do this: a tool-session token on an issuer's route, a unit's key whose unit does not hold the relation the call asks, a call whose entry declares a grant the session's grants do not hold, the sentence naming the missing grant, or a call of an entry whose app the session's record withholds, the sentence saying it is turned off by the organisation's settings, or, in console mode, a call whose tool's service holds no `member` row for a capability the call needs or whose rows the account service did not answer for, the sentence naming the row; on the console face, a route the screen uses asked with no `Owner-Role` allowing the screen's role |
 | 404 | `not-found` | the route is right, but the namespace, the entry or the tool session its path or body names is not one the token sees; on the console face, the manifest, the words or a bundle file where the host holds no bundle or no file of that name |
 | 404 | `no-route` | no route answers the method and path |
 | 410 | `gone` | `GET /events`, where an event after the cursor is no longer held: one older than the window the host holds, or a cursor of an earlier run of the host (「Events」) |
@@ -142,8 +143,9 @@ CLI」, 「An app on the delegation chain」). How the host behaves behind these
   is kept `cancelled`, its summary saying its caller is gone, with its wake owed as any end's is
   (`docs/mcp-host.md`, 「The host's stop」).
 - **The wake:** once the answer is kept, the host queues a fact with the receiver's `POST /instructions`, at
-  `RECEIVER_ADDRESS` with `RECEIVER_TOKEN` as the bearer, each from the environment or the data root's
-  `env/receiver.env`. The fact names the call by `use` and `tool` with its `state`, `summary` and the caller's
+  `RECEIVER_ADDRESS`, with the host's own key, `env/identity/pocket.token` under the data root, as the bearer, and
+  once more with `RECEIVER_TOKEN` where the receiver refuses the key 401 or 403 or the data root holds none; the
+  address and the token are each from the environment or the data root's `env/receiver.env`. The fact names the call by `use` and `tool` with its `state`, `summary` and the caller's
   `memory`; the answer itself is read through `GET /use/{id}`.
 - **The wake is owed until the receiver queues it.** The end is kept with its `wake` pending before the wake is
   first asked: `{pending: true, tries}`, with `error`, the reason the last try failed, once one has. A wake that
@@ -193,7 +195,8 @@ flowchart TD
   token reaches no other.
 - **A unit's key is taken beside the console token,** in console mode: a key whose unit holds `viewer` on
   `pocket/host:root` reads, and a removal asks `admin` there of the person `Owner-Key` names, which the unit must
-  act for. A key refused is 403 `forbidden`.
+  act for. A key whose unit does not hold it is 403 `forbidden`; one no unit has, and one the account service could
+  not be asked of, 401 `unauthorized`.
 - **The host's own choices in the contract:** the screen's role is `administrator`; no read asks for an owner key,
   since what the host holds is the deployment's, not one owner's; the screen reads no event stream, opens no
   WebSocket, raises no notice, calls no other service and names no share read.
@@ -222,7 +225,8 @@ flowchart TD
   always answered, zero where nothing stands, and a second removal takes nothing, so a removal broken half-way is
   finished by calling again. An app an account made stays in its company's catalogue (`docs/catalogue.md`, 「When the
   maker leaves」).
-- **A read asked with no token or another one** is refused 401 `unauthorized`, any path or method no route names
+- **A read asked with no token, or one that is neither the console token nor a unit's key,** is refused 401
+  `unauthorized`, any path or method no route names
   404 `no-route`, each in the common error shape.
 - **The OpenAPI document does not state this face:** its reads are the control socket's routes in the shapes the
   document states, and the rest is the contract's.
@@ -285,8 +289,8 @@ among them, does so on the control socket as the holder of a held session (「A 
   control socket where it does not stand at the default path. The console reads the token from the file when it
   calls, so a token the host issued afresh is found without a restart of the console.
 - **It calls `POST /tool-calls` under that token** (「Tool calls」). The token reaches the entries its record names
-  and nothing else: no other entry, no route of the issuer's and not the console face, which takes the console
-  token alone.
+  and nothing else: no other entry, no route of the issuer's and not the console face, which takes no session's
+  token.
 
 ## The control socket
 
@@ -295,18 +299,19 @@ among them, does so on the control socket as the holder of a held session (「A 
   still answers on that path, and takes it only where the socket left there answers nothing. Bodies are JSON both ways,
   but for `GET /discipline`, which answers text (「Discipline」), and `GET /events`, which streams server-sent
   events unless a page is asked for (「Events」).
-- **Every route takes a bearer token** in `Authorization: Bearer <token>`, of one of two kinds:
+- **Every route takes a bearer token** in `Authorization: Bearer <token>`, of one of three kinds:
   - **the issuer token,** the one the host keeps in `tool-host/issuer-token` under the data root, or in the file
     `--issuer-token-file` names, readable by the host's user alone and made by the host at its first start where
-    none stands. It alone issues and revokes tool sessions, and it sees every namespace, every entry, those for the
-    system alone among them, and every schedule.
+    none stands. It issues and revokes tool sessions, and it sees every namespace, every entry, those for the system
+    alone among them, and every schedule.
   - **a tool session's token,** answered by `POST /tool-sessions`. It sees the namespaces its record names, and in
     them the entries its record holds; it makes calls and claims under that record.
   - **a unit's key,** in console mode: the key of a unit the account service says holds `viewer` on
     `pocket/host:root` for a read and `editor` for any other call (`docs/mcp-host.md`, 「Tokens」). It is the
-    issuer's for the routes the issuer takes. A session issued under a key for an `ownerAccount` also asks that the
-    unit acts for that person, who must be a user by number. A key refused is 403 `forbidden`, one the account
-    service could not be asked of 401 `unauthorized`.
+    issuer's for the routes the issuer takes: where a table here says the issuer's, a key counts as the issuer token
+    does. A session issued under a key for an `ownerAccount` also asks that the unit acts for that person, who must
+    be a user by number. A key whose unit does not hold the relation is 403 `forbidden`; one no unit has, and one
+    the account service could not be asked of, 401 `unauthorized`.
 - **The split is what keeps a session to its record.** A session's token can issue nothing, so no holder of one can
   hand itself a wider record.
 
@@ -370,7 +375,8 @@ host tells of its catalogue as the registry changes under it.
   oldest held where none is given, at most `limit` of them, narrowed by `kinds` as the stream is.
 - **The stream ends as the host stops,** so the host's serving lets go of it, and a reader connects again once
   the host is back.
-- **The issuer token alone reads it,** since it tells of every namespace and no session's alone.
+- **No session's token reads it,** since it tells of every namespace: the issuer token does, and a unit's key viewing
+  the host.
 
 ### Namespaces
 
@@ -499,7 +505,8 @@ Each item of `GET /screens`:
 #### The session record
 
 One JSON object. A field the record does not name is refused, so an issuer handing something new is told rather than
-ignored. The issuer states in it everything the host checks a call against, so the host asks no other unit.
+ignored. The issuer states in it everything the host checks a call against; what console mode asks the account
+service beside it is `docs/mcp-host.md`, 「Tokens」.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -511,7 +518,7 @@ ignored. The issuer states in it everything the host checks a call against, so t
 | `entries` | array of strings or null | The full names of the only entries the session reaches, those for the system alone among them; every entry its namespaces and capabilities give it where absent or null |
 | `variables` | object of strings | Variables handed to every call's environment |
 | `variablesFile` | path | A file holding a JSON object of strings, read afresh at every call and laid over `variables` |
-| `withheldAppsFile` | path | A file holding the apps the session does not reach, `{"apps": [<key>…]}`, and what its owner's personal tools may reach, `"personal": {"network": <bool>, "secrets": <bool>}`, beside whatever else its issuer keeps in it, read afresh at every listing, description and call (`docs/mcp-host.md`, 「Apps」, 「Personal tools」); every app reached, and the network and secrets both, where absent |
+| `withheldAppsFile` | path | A file holding the apps the session does not reach, `{"apps": [<key>…]}`, and what its owner's personal tools may reach, `"personal": {"network": <bool>, "secrets": <bool>}`, beside whatever else its issuer keeps in it, read afresh at every listing, description and call (`docs/mcp-host.md`, 「Apps」, 「Personal tools」); where absent, standalone mode reaches every app, and the network and secrets both, and console mode what the account service says the session's person holds (`docs/mcp-host.md`, 「Tokens」) |
 | `ownerAccount` | string | The account the session acts for, as its issuer judged it: the owner whose personal tools it holds (`docs/mcp-host.md`, 「Personal tools」); none of any owner's where absent |
 | `runner` | object | Where the owner's personal tools run, `{"socket": <path>}` or `{"command": [<word>…]}` (「The runner」); a call of a personal tool fails where absent |
 | `secretSpace` | path | The folder the owner's secrets stand in, one file a secret, which a call of a personal tool naming secrets is handed from (「The runner」); such a call fails where absent |
@@ -626,7 +633,8 @@ A session the host issues and keeps standing itself, for a process that calls en
 - **A server is one registration the host read** (「The registration of an external server」), whether its tools
   are listed or not, so a server that cannot be reached is read here with why.
 - **Its headers, token file and environment are never answered:** they may carry what only the server may read.
-- **The issuer token alone reads them,** since a server is the deployment's and no session's.
+- **No session's token reads them,** since a server is the deployment's: the issuer token does, and a unit's key
+  viewing the host.
 
 ### Schedules
 
@@ -858,8 +866,9 @@ system and is never withheld.
   tool is taken and its screen stands no longer, or for an app declared and never published.
 - **A put or an `app` refused by the account service, or in console mode with no account service or token named,
   places nothing** and says why (「The platform mode」).
-  The account service is the one `WEB_ADDRESS` names with the token `WEB_TOKEN`, or the file `WEB_TOKEN_FILE`
-  names, each read from `bmo-pocket`'s environment and else from `env/web.env` under the data root, a file of
+  The account service is the one `WEB_ADDRESS` names, asked under the host's key as `Caller-Key` beside the token
+  `WEB_TOKEN`, or the file `WEB_TOKEN_FILE` names, and once more under the token alone where it refuses the call
+  401 or 403; the address and the token are each read from `bmo-pocket`'s environment and else from `env/web.env` under the data root, a file of
   `KEY=VALUE` lines whose value stands verbatim after its first `=`. It is reached over plain HTTP.
 #### The platform mode
 

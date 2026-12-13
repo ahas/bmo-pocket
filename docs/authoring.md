@@ -142,7 +142,8 @@ table alone.
 
 - **A tool is seen only by the sessions whose record names its namespace and holds its capability.** The record
   is written by the session's issuer before the session starts (`docs/mcp-host.md`, 「The session record」); the
-  host compares names and asks nobody.
+  host compares names, and in console mode asks the account service whether the tool's service holds each
+  capability the call needs (`docs/mcp-host.md`, 「Tokens」).
 - **So choose names the intended sessions already hold.** A tool meant for an issuer's sessions goes under a
   namespace their records already name and asks a capability their records already hold, and is reached by
   them from the next call after it is put. A new namespace or a new capability is held by no session until its

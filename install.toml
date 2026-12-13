@@ -58,7 +58,8 @@ BMO_DATA_DIR={{data_root}}
 # A held session a process needs (docs/mcp-host.md, 「Held sessions」) is declared by the install of the process
 # that holds it, never here.
 
-# The console reaches the host's console face under the console token the host makes at its first start, so these
+# The console reaches the host's console face under its own key, and once more under the console token the host
+# makes at its first start where the key is refused, so these
 # lines wait until that file stands.
 [[line]]
 file = "env/web-console.env"

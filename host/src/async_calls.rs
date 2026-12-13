@@ -392,15 +392,26 @@ impl AsyncCalls {
     let address = published("RECEIVER_ADDRESS", &self.data_root, "env/receiver.env")
       .ok_or("no receiver address: RECEIVER_ADDRESS is set nowhere")?;
     // The receiver takes the host's own key as its bearer, which the data root holds where the unit was installed
-    // under the account service; the receiver's token is the old road, for a data root that holds none.
-    let token = match bmo_chain::identity_key(&self.data_root, crate::chain::NAMESPACE) {
-      Ok(key) => key,
-      Err(_) => published("RECEIVER_TOKEN", &self.data_root, "env/receiver.env")
-        .ok_or("no receiver token: RECEIVER_TOKEN is set nowhere, and the host holds no key")?,
+    // under the account service; the receiver's token is the old road, for a data root that holds none and
+    // for a receiver that refuses the key.
+    let token = published("RECEIVER_TOKEN", &self.data_root, "env/receiver.env");
+    let (first, old) = match bmo_chain::identity_key(&self.data_root, crate::chain::NAMESPACE) {
+      Ok(key) => (key, token),
+      Err(_) => (
+        token.ok_or("no receiver token: RECEIVER_TOKEN is set nowhere, and the host holds no key")?,
+        None,
+      ),
     };
     let body = fact(request, state, summary);
+    let (mut status, mut said) = post_json(&address, "/instructions", &first, &body).await?;
 
-    post_json(&address, "/instructions", &token, &body).await
+    if let Some(old) = old
+      && matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
+    {
+      (status, said) = post_json(&address, "/instructions", &old, &body).await?;
+    }
+
+    queued(status, &said)
   }
 }
 
@@ -489,8 +500,13 @@ fn published(name: &str, root: &Path, file: &str) -> Option<String> {
   })
 }
 
-// One JSON body posted to the receiver, answering the instruction's id.
-async fn post_json(address: &str, path: &str, token: &str, body: &Value) -> Result<i64, String> {
+// One JSON body posted to the receiver, answering its status and the JSON it said.
+async fn post_json(
+  address: &str,
+  path: &str,
+  token: &str,
+  body: &Value,
+) -> Result<(StatusCode, Value), String> {
   let base: Uri = address
     .parse()
     .map_err(|why| format!("the receiver address `{address}` does not read: {why}"))?;
@@ -528,8 +544,12 @@ async fn post_json(address: &str, path: &str, token: &str, body: &Value) -> Resu
     .await
     .map_err(|why| format!("the receiver at {address} answered unreadably: {why}"))?
     .to_bytes();
-  let said: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
 
+  Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
+}
+
+// The id of the instruction the receiver queued, or why its answer is no queuing.
+fn queued(status: StatusCode, said: &Value) -> Result<i64, String> {
   if status != StatusCode::OK && status != StatusCode::CREATED {
     return Err(format!(
       "the receiver answered {status}: {}: {}",

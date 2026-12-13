@@ -11,10 +11,10 @@
   capabilities and the grants it holds, which entries it is shown by name and, where it narrows them, which alone it
   reaches, which apps it does not reach, the owner whose personal tools it holds and where they run, and the
   variables and labels its tools are handed (「The session record」).
-- **The host asks no other unit.** What a session may do is what its record carries, so no call waits on an
-  account or permission service, and the host judges no permission of its own in either platform mode; the mode
-  decides only whether `bmo-pocket` asks the account service's delegation chain (`docs/api.md`, 「The platform
-  mode」).
+- **What a session may do is what its record carries.** In standalone mode the host asks no other unit for it; in
+  console mode it asks the account service for a unit's key, a tool's capability rows and, where the record names
+  no withheld-apps file, what the session's person holds (「Tokens」). The mode also decides whether `bmo-pocket`
+  asks the account service's delegation chain (`docs/api.md`, 「The platform mode」).
 - **Every tool is placed or registered as an external server:** a folder holding a built tool and its manifest,
   in any language, which the host reads at run time and whose own executable it runs for each call (「Placed
   tools」), or an MCP server a registration names, which the host connects to and whose tools it lists and
@@ -205,13 +205,13 @@ flowchart TD
 
 ## Tokens
 
-- **The control socket takes a bearer token on every route,** of one of two kinds (`docs/api.md`, 「The control
+- **The control socket takes a bearer token on every route,** of one of three kinds (`docs/api.md`, 「The control
   socket」).
 - **The issuer token** is the host's own: a random token in `tool-host/issuer-token` under the data root, or in the
   file `--issuer-token-file` names, readable by the host's user alone. The host makes it at its first start where
   none stands and reads it at every start. Whoever issues tool sessions reads it from that file, so reaching the
-  file is what makes an issuer. It alone issues and revokes tool sessions, and it reads the whole catalogue and
-  every schedule.
+  file is what makes an issuer. It issues and revokes tool sessions, as a unit's key editing the host does, and it
+  reads the whole catalogue and every schedule.
 - **A tool session's token** reaches what its record holds and nothing else: its namespaces, the entries its
   capabilities open there, calls and claims under its grants, and the schedules of those entries. The tools face
   takes this kind alone.
@@ -225,8 +225,8 @@ flowchart TD
   the host's own, and the key of another unit as its bearer is asked of the account service (`POST /callers/check`),
   which answers the unit the key belongs to and whether it holds the relation the route asks on `pocket/host:root`.
   A read asks `viewer`, any other call `editor`, and a removal on the console face `admin` of the person the console
-  names, which the unit must act for. A key no unit has or whose unit holds nothing is refused 403, and one the
-  account service could not be asked of 401. Both older tokens go on being taken beside it.
+  names, which the unit must act for. A key whose unit does not hold the relation is refused 403, and one no unit
+  has, or one the account service could not be asked of, 401. Both older tokens go on being taken beside it.
 - **The host's relations** stand in `relations.toml` at the repository's root, compiled in and declared to the
   account service once it answers, in a task apart from the start. They name the units that call the host, who may
   hold a session, and the shared toolbook, which a request with no `Authorization` header reads where the file gives
@@ -564,7 +564,7 @@ issues it and keeps it standing, and the process reads its token from the file t
   socket does.
 - **bmo-chat's `bmo-console-face` keeps the contract for it:** the manifest from the host's declaration and the
   bundle folder, the files, and the screens' guard over the reads. The host adds its own guard of the reads, the
-  console token and no other (`docs/api.md`, 「The console face」).
+  console token or a unit's key (`docs/api.md`, 「The console face」).
 
 #### How the screen reads
 
@@ -747,7 +747,8 @@ issues it and keeps it standing, and the process reads its token from the file t
   nothing holds it; and a running session's `initialize` and `tools/list` answers stay byte for byte while its
   toolbook's `list` changes (`docs/registry.md`).
 - **The control socket:** every route answers as `docs/openapi.json` states it, each refusal by status with its
-  code; the issuer token alone issues and revokes, and a session's token is refused there; a session's token sees
+  code; the issuer token issues and revokes, as a unit's key editing the host does, and a session's token is refused
+  there; a session's token sees
   its namespaces and the entries it holds alone, and the issuer token every one; an entry for the system alone is
   shown to no session and called through `POST /tool-calls`; `POST /claims` names the entry whose manifest claims an
   address's host and whose executable claims the address, and none for one no entry claims; the namespaces and
@@ -760,7 +761,7 @@ issues it and keeps it standing, and the process reads its token from the file t
   form answers the same events, and a session's token or none is refused.
 - **The console face:** the manifest the face answers reads through bmo-ui's own reading of the contract, from the
   release `console/vendor/` holds, and names the bundle's files the face then answers; a read without the console
-  token is refused, the issuer's and a session's tokens among them, and one with it only with
+  token or a unit's key is refused, the issuer's and a session's tokens among them, and one with it only with
   `Owner-Role: administrator`; a bundle folder that does not read opens no face; and every read answers what the
   control socket answers the issuer. The crate's own refusals of its files are bmo-chat's tests. `GET /tool-sessions` pages the standing sessions by
   `createdAt` with no token or variable's value in them, and `GET /servers` names each registration, listed or not.

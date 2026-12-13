@@ -47,7 +47,8 @@ pub fn default_socket() -> PathBuf {
 }
 
 /// The tool host's control socket, asked with one bearer: a unit's key, the issuer's token or a tool session's, and
-/// once more with an old token where the host refuses the first.
+/// once more with an old token where the host refuses the first. Where a route below says the issuer's
+/// token, a unit's key holding the relation on the host counts as it does.
 #[derive(Clone, Debug)]
 pub struct Pocket {
   socket: PathBuf,

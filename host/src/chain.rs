@@ -304,7 +304,8 @@ impl Chain {
     ))
   }
 
-  /// One call on the account service under this unit's token and key: its status and the JSON it answered, an empty
+  /// One call on the account service under this unit's key and token, made once more under the token alone
+  /// where the service refuses it with the key 401 or 403: its status and the JSON it answered, an empty
   /// body as null. The call is made where the address and the token are named, whatever the mode says.
   pub async fn send(
     &self,
@@ -317,6 +318,24 @@ impl Chain {
       return Err(why.to_owned());
     }
 
+    let keyed = self.sent(method, path, headers, body, !self.key.is_empty()).await?;
+
+    if matches!(keyed.0, 401 | 403) && !self.key.is_empty() {
+      return self.sent(method, path, headers, body, false).await;
+    }
+
+    Ok(keyed)
+  }
+
+  // The call sent once, under the token and, where `keyed`, under the unit's key beside it.
+  async fn sent(
+    &self,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Option<&Value>,
+    keyed: bool,
+  ) -> Result<(u16, Value), String> {
     let address = &self.address;
     let base: Uri = address
       .parse()
@@ -343,7 +362,7 @@ impl Chain {
       .header("authorization", format!("Bearer {}", self.token))
       .header("content-type", "application/json");
 
-    if !self.key.is_empty() {
+    if keyed {
       request = request.header(CALLER_KEY, &self.key);
     }
 

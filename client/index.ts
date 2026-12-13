@@ -86,8 +86,9 @@ export function defaultSocket(): string {
   return process.env.BMO_MCP_HOST_SOCKET ?? join(process.env.XDG_RUNTIME_DIR ?? tmpdir(), "bmo", "mcp-host.sock");
 }
 
-/** What a client is made with: the bearer token every call carries, the issuer's or a tool session's, and the
- * control socket, its default path where none is named. */
+/** What a client is made with: the bearer token every call carries, the issuer's, a tool session's or a
+ * unit's key, and the control socket, its default path where none is named. Where a call below says the
+ * issuer's token, a unit's key holding the relation on the host counts as it does. */
 export interface PocketOptions {
   token: string;
   socket?: string;

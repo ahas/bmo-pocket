@@ -1,5 +1,5 @@
 # What the tool host's design allows, as relations, declared to the account service when the host starts
-# (docs/api.md, 「Relations」). Every object is in the namespace `pocket`.
+# (docs/mcp-host.md, 「Tokens」). Every object is in the namespace `pocket`.
 #
 # Written at run time, not here, since each stands on a tool or a person that is put:
 #   (service:<service of a tool>, member, pocket/capability:<capability>)  a tool's service offers a capability;
@@ -34,7 +34,7 @@ why = "The console removes an account's or a unit's tools for the platform admin
 subject = "service:receiver"
 relation = "editor"
 object = "pocket/host:root"
-why = "The receiver issues the tool session it hears voice messages under."
+why = "The receiver issues the tool session it hears voice messages under, and reads the catalogue's changes and the sessions standing."
 
 [[relation]]
 subject = "service:testbed"
