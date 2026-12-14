@@ -70,3 +70,11 @@ why = "A harness with no session lists and describes the shared catalogue throug
 # no relation: the wake call to the receiver is an outgoing call under the host's own key; the receiver holds the line that admits it.
 # no relation: no call asks as `system:root` for `pocket/host:root`: the units reach the host on their `service:` lines,
 #   and a platform administrator holds it by the store's own rules.
+
+# --- #4926
+
+[[relation]]
+subject = "service:research"
+relation = "editor"
+object = "pocket/host:root"
+why = "Research reads a namespace's listing and issues, then ends, the tool session each of its system calls and readings runs under."
