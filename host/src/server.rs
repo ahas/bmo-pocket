@@ -1123,9 +1123,10 @@ pub struct Screen {
   pub face: ConsoleFace,
 }
 
-// The host's own guard of the reads it lays under the console face: the console token reaches them, as does the key of
-// a unit the account service says views the host, and they are answered as the issuer's. A removal under a key is
-// asked of the person the console relays, who must hold `admin` on the host where the unit acts for them.
+// The host's own guard of the routes it lays under the console face: the console token reaches them, as does the key of
+// a unit the account service says views the host for a read or edits it for the cancel, and they are answered as the
+// issuer's. A removal under a key is asked of the person the console relays, who must hold `admin` on the host where
+// the unit acts for them.
 async fn authorise_console(
   State((token, host)): State<(Arc<str>, Arc<Host>)>,
   mut request: Request,
@@ -1152,7 +1153,7 @@ async fn authorise_console(
       None => Err(HostError::KeyNotHeld("admin, for a person the console names by number".to_owned())),
     }
   } else {
-    keyed(&host, given, "viewer", None).await
+    keyed(&host, given, relation_for(request.method()), None).await
   };
 
   match asked {

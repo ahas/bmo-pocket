@@ -196,13 +196,13 @@ async fn declared(
   }
 }
 
-struct Stand {
+pub(crate) struct Stand {
   port: u16,
   stood: Shared,
 }
 
 impl Stand {
-  async fn start() -> Self {
+  pub(crate) async fn start() -> Self {
     let stood: Shared = Arc::default();
     let router = Router::new()
       .route("/callers/check", post(callers))
@@ -228,11 +228,11 @@ impl Stand {
     }
   }
 
-  fn account(&self) -> Account {
+  pub(crate) fn account(&self) -> Account {
     Account::reaching(self.chain())
   }
 
-  fn key(&self, key: &str, caller: &str, held: &[(&str, &str)], acts_for: &[&str]) {
+  pub(crate) fn key(&self, key: &str, caller: &str, held: &[(&str, &str)], acts_for: &[&str]) {
     self.stood.lock().unwrap().keys.insert(
       key.to_owned(),
       Key {
@@ -246,7 +246,7 @@ impl Stand {
     );
   }
 
-  fn person(&self, person: &str, held: &[(&str, &str)]) {
+  pub(crate) fn person(&self, person: &str, held: &[(&str, &str)]) {
     self.stood.lock().unwrap().persons.insert(
       person.to_owned(),
       held

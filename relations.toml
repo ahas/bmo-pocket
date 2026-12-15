@@ -26,6 +26,12 @@ why = "The console reads the host's screen: namespaces, tools, schedules, sessio
 
 [[relation]]
 subject = "service:web"
+relation = "editor"
+object = "pocket/host:root"
+why = "The console cancels a call still running from a room's list."
+
+[[relation]]
+subject = "service:web"
 relation = "act_for"
 object = "pocket/user:*"
 why = "The console removes an account's or a unit's tools for the platform administrator who asks."

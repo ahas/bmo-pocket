@@ -19,10 +19,10 @@ use serde_json::Value;
 use tempfile::TempDir;
 use tokio::net::UnixListener;
 
-// The stand-in's executable: it keeps what each call was handed beside itself, then breaks for `broken`, answers a
-// failed result for the text `fail`, and says the text back otherwise.
+// The stand-in's executable: it keeps what each call was handed beside itself, then breaks for `broken`, stands until
+// it is ended for the text `hold`, answers a failed result for the text `fail`, and says the text back otherwise.
 pub const SCRIPT: &str = r#"
-import json, os, sys
+import json, os, signal, sys
 
 handed = json.load(sys.stdin)
 kept = {
@@ -42,6 +42,9 @@ if handed["entry"] == "notes/broken":
     sys.exit(3)
 
 text = handed["arguments"].get("text", "")
+
+if text == "hold":
+    signal.pause()
 
 if text == "fail":
     print(json.dumps({"content": [{"type": "text", "text": "it failed"}], "isError": True}))

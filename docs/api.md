@@ -201,9 +201,9 @@ flowchart TD
   hands it to the console's settings. Neither the issuer token nor a session's reaches this face, and the console
   token reaches no other.
 - **A unit's key is taken beside the console token,** in console mode: a key whose unit holds `viewer` on
-  `pocket/host:root` reads, and a removal asks `admin` there of the person `Owner-Key` names, which the unit must
-  act for. A key whose unit does not hold it is 403 `forbidden`; one no unit has, and one the account service could
-  not be asked of, 401 `unauthorized`.
+  `pocket/host:root` reads, the cancel of a call asks `editor` there, and a removal asks `admin` there of the person
+  `Owner-Key` names, which the unit must act for. A key whose unit does not hold what a route asks is 403
+  `forbidden`; one no unit has, and one the account service could not be asked of, 401 `unauthorized`.
 - **The host's own choices in the contract:** the screen's role is `administrator`; no read asks for an owner key,
   since what the host holds is the deployment's, not one owner's; the screen reads no event stream, opens no
   WebSocket, raises no notice, calls no other service and names no share read.

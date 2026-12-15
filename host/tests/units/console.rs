@@ -4,6 +4,7 @@
 //! refusals of the bundle's own files are bmo-chat's `bmo-console-face` tests.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use bmo_console_face::{ConsoleFace, read_manifest};
 use bmo_pocket_client::transport::request;
@@ -17,7 +18,8 @@ use mcp_host::console;
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 
-use crate::units::fixture::{CONSOLE, Fixture, ISSUER};
+use crate::units::account::Stand;
+use crate::units::fixture::{CONSOLE, Fixture, ISSUER, MANIFEST_TEXT};
 
 const MODULE: &str = "export default { routes: [] };\n";
 
@@ -300,4 +302,45 @@ async fn the_kept_calls_read_as_the_issuer_reads_them_narrowed_by_state_and_agen
   let unknown = read(port, "/uses?holder=agent-a").await;
 
   assert_eq!(unknown.status, StatusCode::BAD_REQUEST, "a field the read does not take is refused");
+}
+
+#[tokio::test]
+async fn a_running_call_is_cancelled_through_the_face_by_the_console_token_or_a_key_that_edits_the_host() {
+  let stand = Stand::start().await;
+
+  stand.key("reader", "unit-a", &[("viewer", "pocket/host:root")], &[]);
+  stand.key("writer", "unit-b", &[("editor", "pocket/host:root")], &[]);
+  stand.person("service:pocket", &[("member", "pocket/capability:notes.read")]);
+
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, stand.account());
+  let (_, port) = fixture.serve_with_console(face());
+  let asked = serde_json::from_value(json!({ "tool": "notes/read_note", "arguments": { "text": "hold" } }));
+  let started = fixture
+    .calls
+    .start(
+      fixture.host.clone(),
+      Arc::new(fixture.session(&["notes.read"], &[])),
+      "record-of-the-fixture".to_owned(),
+      asked.unwrap(),
+    )
+    .await
+    .unwrap();
+  let path = format!("/uses/{}/cancel", started["id"].as_str().unwrap());
+  let cancel =
+    async |path: &str, token: &str| ask(port, Method::POST, path, Some(token), Some("administrator")).await;
+
+  let refused = cancel(&path, "reader").await;
+
+  assert_eq!((refused.status, refused.code().as_str()), (StatusCode::FORBIDDEN, "forbidden"));
+  assert_eq!(read(port, "/uses").await.json()["items"][0]["state"], "running");
+
+  let cancelled = cancel(&path, CONSOLE).await;
+
+  assert_eq!(cancelled.status, StatusCode::OK);
+  assert_eq!(cancelled.json()["state"], "cancelled");
+  assert_eq!(cancel(&path, "writer").await.status, StatusCode::OK);
+
+  let unknown = cancel("/uses/notes-read_note-none/cancel", CONSOLE).await;
+
+  assert_eq!((unknown.status, unknown.code().as_str()), (StatusCode::NOT_FOUND, "not-found"));
 }

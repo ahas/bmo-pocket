@@ -220,8 +220,9 @@ flowchart TD
   issuer wrote.
 - **The console token** reaches the console face alone (`docs/api.md`, 「The console face」): a random token in
   `tool-host/console-token` under the data root, or in the file `--console-token-file` names, readable by the
-  host's user alone and made at the first start that opens the face. It reads what the issuer token reads and
-  writes nothing, so a console holding it can show the host but never issue a session or call a tool.
+  host's user alone and made at the first start that opens the face. It reads what the issuer token reads, cancels
+  a call still running and removes what a deleted account or company kept, so a console holding it can never issue
+  a session or call a tool.
 - **A unit's key** is the third road, in console mode: the file `env/identity/pocket.token` under the data root is
   the host's own, and the key of another unit as its bearer is asked of the account service (`POST /callers/check`),
   which answers the unit the key belongs to and whether it holds the relation the route asks on `pocket/host:root`.
