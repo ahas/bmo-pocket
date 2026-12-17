@@ -1,7 +1,7 @@
 # How the testbed tests, checks, builds and deploys this repository, in the testbed's declaration format.
 
 testbed = 0
-name = "pocket"
+name = "bmo-pocket"
 
 [test]
 # The Cargo workspace's crates; the TypeScript tool kit's tests, which run from its own folder and hold the
