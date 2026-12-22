@@ -1,0 +1,721 @@
+//! The processes the host keeps and ends: shared helpers, a stop, a caller that goes, the control socket.
+
+use std::fs;
+use std::process::Command;
+use std::time::Duration;
+
+use bmo_pocket_client::transport::request;
+use http::{Method, Request, StatusCode};
+use http_body_util::Full;
+use hyper::body::Bytes;
+use hyper_util::rt::TokioIo;
+use serde_json::{Value, json};
+use tokio::net::TcpStream;
+
+use super::{
+  HOLDER_SCRIPT, Running, Scratch, alive, book, control, end_of, issue, issued_ask, on_tools_face, place,
+  quiet, record, text, through, until,
+};
+
+const COUNTER_MANIFEST: &str = "[tool]\nname = \"counter\"\nprotocol = 1\nrun = [\"python3\", \"counter.py\"]\ntimeout = 10\n\n[helper]\ndescription = \"A count one record's calls share.\"\n";
+
+const COUNTER_SCRIPT: &str = r#"
+import json, os, socket, sys
+
+handed = json.load(sys.stdin)
+record = handed["session"]
+open(os.path.join(os.environ["PIDS"], "helper-" + record["holderName"] + ".pid"), "w").write(str(os.getpid()))
+listener = socket.socket(socket.AF_UNIX)
+listener.bind(handed["socket"])
+listener.listen()
+print("listening", flush=True)
+count = 0
+
+while True:
+    asked, _ = listener.accept()
+    count += 1
+    asked.sendall(f"{count}\n".encode())
+    asked.close()
+"#;
+
+const TALLY_MANIFEST: &str = "[tool]\nname = \"tally\"\nprotocol = 1\nrun = [\"python3\", \"tally.py\"]\ntimeout = 10\nshared = [\"counter\"]\n\n[[entry]]\nnamespace = \"garden\"\nname = \"tally\"\ndescription = \"Counts this record's calls.\"\ninput = \"any.json\"\ncapabilities = [\"garden.read\"]\nhints = { read_only = true }\n";
+
+const TALLY_SCRIPT: &str = r#"
+import json, socket, sys
+
+handed = json.load(sys.stdin)
+
+with socket.socket(socket.AF_UNIX) as line:
+    line.connect(handed["shared"]["counter"])
+    count = line.makefile().readline().strip()
+
+print(json.dumps({"content": [{"type": "text", "text": count}]}))
+"#;
+
+const CHATTY_MANIFEST: &str = "[tool]\nname = \"chatty\"\nprotocol = 1\nrun = [\"python3\", \"chatty.py\"]\nmode = \"server\"\ntimeout = 10\n\n[[entry]]\nnamespace = \"garden\"\nname = \"chatty\"\ndescription = \"Says which server answered.\"\ninput = \"any.json\"\ncapabilities = [\"garden.read\"]\nhints = { read_only = true }\n";
+
+// A server speaking MCP over its standard input and output, as little of it as a call needs.
+const CHATTY_SCRIPT: &str = r#"
+import json, os, sys
+
+start = json.loads(os.environ["BMO_TOOL_START"])
+calls = 0
+
+for line in sys.stdin:
+    message = json.loads(line)
+
+    if "id" not in message or "method" not in message:
+        continue
+
+    if message["method"] == "initialize":
+        result = {"protocolVersion": message["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "chatty", "version": "1"}}
+    elif message["method"] == "tools/call":
+        calls += 1
+        result = {"content": [{"type": "text", "text": f"{start['session']['holderName']}:{os.getpid()}:{calls}"}]}
+    else:
+        result = {}
+
+    print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+"#;
+
+#[tokio::test]
+async fn a_shared_helper_serves_one_records_calls_and_ends_with_it_and_a_server_tool_keeps_one_process_per_record()
+ {
+  let scratch = Scratch::new();
+  let host = scratch.start();
+  let any = r#"{ "type": "object" }"#;
+  let pids = scratch.data.path().to_string_lossy().into_owned();
+  let one = issue(
+    &host,
+    &record(&["garden.read"], json!({ "holderName": "one", "variables": { "PIDS": pids } })),
+  )
+  .await;
+  let two = issue(
+    &host,
+    &record(&["garden.read"], json!({ "holderName": "two", "variables": { "PIDS": pids } })),
+  )
+  .await;
+
+  // A shared helper is registered like any tool, through the registry's command.
+  let helper = scratch.data.path().join("counter-source");
+
+  fs::create_dir_all(&helper).unwrap();
+  fs::write(helper.join("tool.toml"), COUNTER_MANIFEST).unwrap();
+  fs::write(helper.join("counter.py"), COUNTER_SCRIPT).unwrap();
+
+  let registered = Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
+    .arg("--data-root")
+    .arg(scratch.data.path())
+    .arg("put")
+    .arg(&helper)
+    .output()
+    .unwrap();
+
+  assert!(registered.status.success(), "{}", String::from_utf8_lossy(&registered.stderr));
+  place(
+    &scratch.tools(),
+    "tally",
+    &[("tool.toml", TALLY_MANIFEST), ("any.json", any), ("tally.py", TALLY_SCRIPT)],
+  );
+  place(
+    &scratch.tools(),
+    "chatty",
+    &[("tool.toml", CHATTY_MANIFEST), ("any.json", any), ("chatty.py", CHATTY_SCRIPT)],
+  );
+  let (at, held) = (&host, one.as_str());
+
+  until(
+    "the placed tools",
+    move || async move { book(at, held).await.contains("garden/chatty") },
+  )
+  .await;
+
+  assert_eq!(text(&through(&host, &one, "call", "garden/tally", json!({})).await), "1");
+  assert_eq!(text(&through(&host, &one, "call", "garden/tally", json!({})).await), "2");
+  assert_eq!(text(&through(&host, &two, "call", "garden/tally", json!({})).await), "1");
+
+  let first = text(&through(&host, &one, "call", "garden/chatty", json!({})).await);
+  let (served, count) = first.rsplit_once(':').unwrap();
+
+  assert!(served.starts_with("one:") && count == "1", "{first}");
+  assert_eq!(
+    text(&through(&host, &one, "call", "garden/chatty", json!({})).await),
+    format!("{served}:2")
+  );
+  assert!(text(&through(&host, &two, "call", "garden/chatty", json!({})).await).starts_with("two:"));
+
+  // Revoked, the record's helper ends; the other record's goes on.
+  let helper_one = fs::read_to_string(scratch.data.path().join("helper-one.pid")).unwrap();
+  let helper_two = fs::read_to_string(scratch.data.path().join("helper-two.pid")).unwrap();
+  let revoked =
+    control(&host, Method::DELETE, &format!("/tool-sessions/{one}"), Some(&host.issuer), None).await;
+
+  assert_eq!(revoked.status, StatusCode::NO_CONTENT);
+  let ended = helper_one.as_str();
+
+  until("the helper's end", move || async move { !alive(ended) }).await;
+  assert!(alive(&helper_two));
+  assert_eq!(text(&through(&host, &two, "call", "garden/tally", json!({})).await), "2");
+}
+
+// A tool whose every call says it started, then waits for its release; its second entry declares it does not hold the
+// host's stop, and its calls share a helper.
+const HOLDER_MANIFEST: &str = r#"
+[tool]
+name = "holder"
+protocol = 1
+language = "python"
+run = ["python3", "holder.py"]
+shared = ["keeper"]
+
+[[entry]]
+namespace = "garden"
+name = "hold"
+description = "Holds until it is released."
+input = "any.json"
+capabilities = ["garden.read"]
+hints = { read_only = true }
+
+[[entry]]
+namespace = "garden"
+name = "hold_past_stop"
+description = "Holds until it is released, and does not hold the host's stop."
+input = "any.json"
+capabilities = ["garden.read"]
+ends_at_stop = true
+hints = { read_only = true }
+"#;
+
+const KEEPER_MANIFEST: &str = "[tool]\nname = \"keeper\"\nprotocol = 1\nrun = [\"python3\", \"keeper.py\"]\n\n[helper]\ndescription = \"Says when it is asked to end.\"\n";
+
+const KEEPER_SCRIPT: &str = r#"
+import json, os, signal, socket, sys
+
+handed = json.load(sys.stdin)
+
+def ended(*_):
+    open(os.environ["KEEPER_ASKED"], "w").write("asked")
+    sys.exit(0)
+
+signal.signal(signal.SIGTERM, ended)
+listener = socket.socket(socket.AF_UNIX)
+listener.bind(handed["socket"])
+listener.listen()
+print("listening", flush=True)
+
+while True:
+    listener.accept()[0].close()
+"#;
+
+// An external stdio MCP server whose one tool holds as the holder does.
+const OUTER_SERVER: &str = r#"
+import json, os, sys, time
+
+def say(message):
+    print(json.dumps(dict(message, jsonrpc="2.0")), flush=True)
+
+for line in sys.stdin:
+    asked = json.loads(line)
+    if "id" not in asked:
+        continue
+    method, params = asked.get("method"), asked.get("params") or {}
+    if method == "initialize":
+        say({"id": asked["id"], "result": {"protocolVersion": params["protocolVersion"],
+             "capabilities": {"tools": {}}, "serverInfo": {"name": "outer", "version": "1"}}})
+    elif method == "tools/list":
+        say({"id": asked["id"], "result": {"tools": [{"name": "hold", "description": "Holds until it is released.",
+             "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": True}}]}})
+    elif method == "tools/call":
+        given = params["arguments"]
+        open(given["started"], "w").write(str(os.getpid()))
+        while not os.path.exists(given["released"]):
+            time.sleep(0.01)
+        say({"id": asked["id"], "result": {"content": [{"type": "text", "text": given["say"]}], "isError": False}})
+"#;
+
+// "Asked to stop ... the host takes no new call and ends none it holds" (docs/mcp-host.md, 「The host's stop」): calls
+// by every road run to their end through the stop, a new connection is refused on each face, a call of an
+// `ends_at_stop` entry is ended at once, and the process exits after the last, its helper asked to end first.
+#[tokio::test]
+async fn a_stop_takes_no_new_call_lets_each_one_in_hand_end_and_exits_after_the_last() {
+  let scratch = Scratch::new();
+  let root = scratch.data.path().to_path_buf();
+  let keeper = root.join("keeper-source");
+  let outer = root.join("outer-source");
+  let any = r#"{ "type": "object" }"#;
+
+  fs::create_dir_all(&keeper).unwrap();
+  fs::write(keeper.join("tool.toml"), KEEPER_MANIFEST).unwrap();
+  fs::write(keeper.join("keeper.py"), KEEPER_SCRIPT).unwrap();
+  fs::create_dir_all(&outer).unwrap();
+  fs::write(outer.join("outer.py"), OUTER_SERVER).unwrap();
+  fs::write(
+    outer.join("server.toml"),
+    format!(
+      "name = \"outer\"\nnamespace = \"outer\"\ncapabilities = [\"outer.use\"]\n\n[stdio]\ncommand = [\"python3\", \"{}\"]\n",
+      outer.join("outer.py").display()
+    ),
+  )
+  .unwrap();
+
+  for put in [
+    vec![keeper.to_str().unwrap()],
+    vec!["--mcp", outer.join("server.toml").to_str().unwrap(), "--allow", "outer.use"],
+  ] {
+    let registered = Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
+      .arg("--data-root")
+      .arg(&root)
+      .arg("put")
+      .args(&put)
+      .output()
+      .unwrap();
+
+    assert!(registered.status.success(), "{}", String::from_utf8_lossy(&registered.stderr));
+  }
+
+  place(
+    &scratch.tools(),
+    "holder",
+    &[("tool.toml", HOLDER_MANIFEST), ("any.json", any), ("holder.py", HOLDER_SCRIPT)],
+  );
+
+  let mut host = scratch.start();
+  let keeper_asked = root.join("keeper.asked");
+  let token = issue(
+    &host,
+    &record(
+      &["garden.read", "outer.use"],
+      json!({
+        "namespaces": ["garden", "outer"],
+        "variables": { "KEEPER_ASKED": keeper_asked.to_string_lossy() },
+      }),
+    ),
+  )
+  .await;
+
+  until("the external server's listing", || async {
+    let path = "/namespaces/outer/tools/hold";
+
+    control(&host, Method::GET, path, Some(&host.issuer), None).await.status == StatusCode::OK
+  })
+  .await;
+
+  assert_eq!(quiet(&scratch, &host), (Some(0), "no tool call in hand\n".to_owned()));
+
+  let started = |call: &str| root.join(format!("{call}.started"));
+  let released = |call: &str| root.join(format!("{call}.released"));
+  let holding = |call: &str| {
+    json!({
+      "started": started(call).to_string_lossy(),
+      "released": released(call).to_string_lossy(),
+      "say": format!("{call} ended"),
+    })
+  };
+  let by_control = |namespace: &str, name: &str, input: Value| {
+    let asked = json!({ "namespace": namespace, "name": name, "input": input });
+    let (socket, token) = (host.control.clone(), token.clone());
+
+    tokio::spawn(async move {
+      request(&socket, Method::POST, "/tool-calls", Some(&token), Some(&asked)).await.unwrap()
+    })
+  };
+
+  // One call in hand by each road: the control socket, the tools face, an asynchronous call and an external server;
+  // and one that does not hold the stop.
+  let controlled = by_control("garden", "hold", holding("controlled"));
+  let external = by_control("outer", "hold", holding("external"));
+  let past_stop = by_control("garden", "hold_past_stop", holding("past-stop"));
+  let on_face = tokio::spawn(on_tools_face(
+    host.port,
+    token.clone(),
+    "/mcp/garden",
+    json!({
+      "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+      "params": { "name": "hold", "arguments": holding("on-face") },
+    }),
+  ));
+  let (status, kept) = on_tools_face(
+    host.port,
+    token.clone(),
+    "/use",
+    json!({ "tool": "garden/hold", "arguments": holding("kept") }),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::OK, "{kept}");
+
+  let kept_end = root.join("use").join(kept["id"].as_str().unwrap());
+
+  until("every call's start", || {
+    let all = ["controlled", "external", "past-stop", "on-face", "kept"].map(started);
+
+    async move { all.iter().all(|file| fs::read_to_string(file).is_ok_and(|pid| !pid.is_empty())) }
+  })
+  .await;
+
+  assert_eq!(issued_ask(&host, Method::GET, "/health").await["callsInHand"], 4);
+
+  let (code, said) = quiet(&scratch, &host);
+
+  assert_eq!(code, Some(1), "{said}");
+  assert!(said.starts_with("4 tool calls in hand: "), "{said}");
+  assert_eq!(said.matches("garden/hold (gardener, ").count(), 3, "{said}");
+  assert!(said.contains("outer/hold (gardener, ") && !said.contains("hold_past_stop"), "{said}");
+
+  // SAFETY: a signal to the host this test started, which has not been waited for, so its pid is its own.
+  assert_eq!(unsafe { libc::kill(host.child.id() as i32, libc::SIGTERM) }, 0);
+
+  // The call that does not hold the stop is ended at once and says why, and every face stops listening.
+  let cut = past_stop.await.unwrap();
+  let said = String::from_utf8_lossy(&cut.body).into_owned();
+
+  assert!(said.contains("the host stopped"), "{said}");
+  assert!(!cut.status.is_success(), "{said}");
+
+  let cut_pid = fs::read_to_string(started("past-stop")).unwrap();
+
+  until("the ended call's process to go", || {
+    let cut_pid = cut_pid.clone();
+
+    async move { !alive(&cut_pid) }
+  })
+  .await;
+  until("the faces to stop listening", || async {
+    let tools = TcpStream::connect(("127.0.0.1", host.port)).await;
+    let socket = tokio::net::UnixStream::connect(&host.control).await;
+
+    let refused = |error: &std::io::Error| error.kind() == std::io::ErrorKind::ConnectionRefused;
+
+    tools.as_ref().err().is_some_and(refused) && socket.as_ref().err().is_some_and(refused)
+  })
+  .await;
+
+  let (code, said) = quiet(&scratch, &host);
+
+  assert_eq!(code, Some(0));
+  assert!(said.contains("could not be read"), "{said}");
+
+  // Each call in hand ends only as it is released, answered to its own caller, the host running through it all.
+  assert!(!controlled.is_finished() && !external.is_finished() && !on_face.is_finished());
+  assert!(host.child.try_wait().unwrap().is_none());
+
+  fs::write(released("controlled"), "").unwrap();
+
+  let answer: Value = controlled.await.unwrap().json().unwrap();
+
+  assert_eq!(answer["result"]["content"][0]["text"], "controlled ended");
+  assert!(host.child.try_wait().unwrap().is_none());
+
+  fs::write(released("external"), "").unwrap();
+
+  let answer: Value = external.await.unwrap().json().unwrap();
+
+  assert_eq!(answer["result"]["content"][0]["text"], "external ended");
+  assert!(host.child.try_wait().unwrap().is_none());
+
+  fs::write(released("on-face"), "").unwrap();
+
+  let (status, answer) = on_face.await.unwrap();
+
+  assert_eq!(status, StatusCode::OK);
+  assert_eq!(text(&answer), "on-face ended");
+  assert!(host.child.try_wait().unwrap().is_none());
+  assert!(!keeper_asked.exists(), "a helper was ended while a call could still use it");
+
+  fs::write(released("kept"), "").unwrap();
+
+  let mut exited = None;
+
+  until("the host's exit after its last call", || {
+    exited = host.child.try_wait().unwrap();
+
+    let done = exited.is_some();
+
+    async move { done }
+  })
+  .await;
+
+  assert!(exited.unwrap().success());
+
+  let end: Value = serde_json::from_slice(&fs::read(kept_end.join("end.json")).unwrap()).unwrap();
+
+  assert_eq!(end["state"], "done");
+  assert!(keeper_asked.exists(), "the helper was not asked to end");
+  assert!(!host.control.exists());
+}
+
+// A tool whose `linger` never answers of itself, declaring itself unbounded, and whose `relay` calls `linger` through
+// its call-back socket; each call says it started.
+const LINGERER_MANIFEST: &str = r#"
+[tool]
+name = "lingerer"
+protocol = 1
+language = "python"
+run = ["python3", "lingerer.py"]
+
+[[entry]]
+namespace = "garden"
+name = "linger"
+description = "Never answers of itself."
+input = "any.json"
+capabilities = ["garden.read"]
+unbounded = true
+hints = { read_only = true }
+
+[[entry]]
+namespace = "garden"
+name = "relay"
+description = "Calls linger through its call-back socket."
+input = "any.json"
+capabilities = ["garden.read"]
+hints = { read_only = true }
+"#;
+
+const LINGERER_SCRIPT: &str = r#"
+import json, os, socket, sys, time
+
+handed = json.load(sys.stdin)
+given = handed["arguments"]
+open(given["started"], "w").write(str(os.getpid()))
+
+if handed["entry"] == "garden/relay":
+    with socket.socket(socket.AF_UNIX) as line:
+        line.connect(handed["callback"])
+        asked = {"kind": "call", "entry": "garden/linger", "arguments": given["inner"]}
+        line.sendall((json.dumps(asked) + "\n").encode())
+        print(line.makefile().readline())
+    sys.exit()
+
+time.sleep(3600)
+"#;
+
+// One JSON request on the tools face whose connection stands as long as the task asking it: the task aborted, the
+// connection closes with no answer read.
+fn held_on_tools_face(
+  port: u16,
+  token: String,
+  path: &'static str,
+  body: Value,
+) -> tokio::task::JoinHandle<()> {
+  tokio::spawn(async move {
+    let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let (mut link, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
+    let asked = Request::post(path)
+      .header("host", "127.0.0.1")
+      .header("content-type", "application/json")
+      .header("accept", "application/json, text/event-stream")
+      .header("mcp-protocol-version", "2025-06-18")
+      .header("authorization", format!("Bearer {token}"))
+      .body(Full::new(Bytes::from(body.to_string())))
+      .unwrap();
+
+    tokio::select! {
+      _ = connection => {}
+      _ = link.send_request(asked) => {}
+    }
+  })
+}
+
+// The calls `GET /health` names in hand, by entry, each said to be the gardener's.
+async fn named_in_hand(host: &Running) -> Vec<String> {
+  let health = issued_ask(host, Method::GET, "/health").await;
+  let named = health["inHand"].as_array().unwrap();
+
+  assert_eq!(health["callsInHand"], named.len());
+
+  named
+    .iter()
+    .map(|call| {
+      assert_eq!(call["holder"], "gardener", "{call}");
+      assert!(call["startedAt"].as_u64().is_some_and(|at| at > 0), "{call}");
+      call["entry"].as_str().unwrap().to_owned()
+    })
+    .collect()
+}
+
+// "A call whose caller is gone holds nothing" (docs/mcp-host.md, 「The host's stop」): a call on the tools face whose
+// connection closes, the call it made through its call-back socket with it, and an asynchronous call and a control
+// request whose record is revoked, each of an unbounded entry but the first, have their processes ended and drop out
+// of what `quiet` waits on, which names each while it stands.
+#[tokio::test]
+async fn a_call_whose_caller_is_gone_is_ended_and_no_longer_held_in_hand() {
+  let scratch = Scratch::new();
+  let root = scratch.data.path().to_path_buf();
+  let started = |call: &str| root.join(format!("{call}.started"));
+  let pid_of = |call: &str| fs::read_to_string(started(call)).unwrap_or_default();
+
+  place(
+    &scratch.tools(),
+    "lingerer",
+    &[
+      ("tool.toml", LINGERER_MANIFEST),
+      ("any.json", r#"{ "type": "object" }"#),
+      ("lingerer.py", LINGERER_SCRIPT),
+    ],
+  );
+
+  let host = scratch.start();
+  let token = issue(&host, &record(&["garden.read"], json!({ "namespaces": ["garden"] }))).await;
+
+  // The tools face: the relay's connection closed, the relay and the call it made through its socket end.
+  let on_face = held_on_tools_face(
+    host.port,
+    token.clone(),
+    "/mcp/garden",
+    json!({
+      "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+      "params": {
+        "name": "relay",
+        "arguments": {
+          "started": started("relay").to_string_lossy(),
+          "inner": { "started": started("relayed").to_string_lossy() },
+        },
+      },
+    }),
+  );
+
+  until("the relay and the call it made to start", || {
+    let both = [pid_of("relay"), pid_of("relayed")];
+
+    async move { both.iter().all(|pid| !pid.is_empty()) }
+  })
+  .await;
+
+  assert_eq!(named_in_hand(&host).await, ["garden/relay", "garden/linger"]);
+
+  let (code, said) = quiet(&scratch, &host);
+
+  assert_eq!(code, Some(1), "{said}");
+  assert!(said.starts_with("2 tool calls in hand: garden/relay (gardener, "), "{said}");
+  assert!(said.contains(", garden/linger (gardener, ") && said.ends_with(")\n"), "{said}");
+
+  on_face.abort();
+
+  for call in ["relay", "relayed"] {
+    let pid = pid_of(call);
+
+    until(&format!("the {call} call's process to end"), move || {
+      let pid = pid.clone();
+
+      async move { !alive(&pid) }
+    })
+    .await;
+  }
+
+  until("the face's calls to leave the hand", || async { named_in_hand(&host).await.is_empty() }).await;
+
+  // The record revoked: an asynchronous call and a control request under it end, the request answered as cancelled.
+  let (status, kept) = on_tools_face(
+    host.port,
+    token.clone(),
+    "/use",
+    json!({ "tool": "garden/linger", "arguments": { "started": started("kept").to_string_lossy() } }),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::OK, "{kept}");
+
+  let controlled = {
+    let asked =
+      json!({ "namespace": "garden", "name": "linger", "input": { "started": started("controlled") } });
+    let (socket, token) = (host.control.clone(), token.clone());
+
+    tokio::spawn(async move {
+      request(&socket, Method::POST, "/tool-calls", Some(&token), Some(&asked)).await.unwrap()
+    })
+  };
+
+  until("the kept and the controlled calls to start", || {
+    let both = [pid_of("kept"), pid_of("controlled")];
+
+    async move { both.iter().all(|pid| !pid.is_empty()) }
+  })
+  .await;
+
+  assert_eq!(named_in_hand(&host).await.len(), 2);
+
+  let revoked =
+    control(&host, Method::DELETE, &format!("/tool-sessions/{token}"), Some(&host.issuer), None).await;
+
+  assert_eq!(revoked.status, StatusCode::NO_CONTENT);
+
+  let cut = tokio::time::timeout(Duration::from_secs(10), controlled)
+    .await
+    .expect("the controlled call's answer did not come within ten seconds")
+    .unwrap();
+  let said = String::from_utf8_lossy(&cut.body).into_owned();
+
+  assert_eq!(cut.status, StatusCode::BAD_GATEWAY, "{said}");
+  assert!(said.contains("cancelled: its caller is gone"), "{said}");
+
+  for call in ["kept", "controlled"] {
+    let pid = pid_of(call);
+
+    until(&format!("the {call} call's process to end"), move || {
+      let pid = pid.clone();
+
+      async move { !alive(&pid) }
+    })
+    .await;
+  }
+
+  let id = kept["id"].as_str().unwrap().to_owned();
+
+  until("the kept call's end", || {
+    let ended = end_of(&scratch, &id);
+
+    async move { ended.is_some() }
+  })
+  .await;
+
+  let end = end_of(&scratch, &id).unwrap();
+
+  assert_eq!(end["state"], "cancelled", "{end}");
+  assert!(end["summary"].as_str().unwrap().contains("its caller is gone"), "{end}");
+  assert!(named_in_hand(&host).await.is_empty());
+  assert_eq!(quiet(&scratch, &host), (Some(0), "no tool call in hand\n".to_owned()));
+}
+
+// "a second host on the same control socket refuses to start and leaves the first one answering"
+#[test]
+fn a_second_host_on_the_same_control_socket_refuses_to_start_and_leaves_the_first_one_answering() {
+  let scratch = Scratch::new();
+  let first = scratch.start();
+  let control = scratch.sockets.path().join("control.sock");
+
+  let second = Command::new(env!("CARGO_BIN_EXE_mcp-host"))
+    .args(["serve", "--port", "0"])
+    .arg("--data-root")
+    .arg(scratch.data.path())
+    .arg("--control")
+    .arg(&control)
+    .arg("--tools")
+    .arg(scratch.tools())
+    .output()
+    .unwrap();
+
+  assert!(!second.status.success(), "a second host took the socket");
+  assert!(
+    String::from_utf8_lossy(&second.stderr).contains("another tool host answers on this socket"),
+    "{}",
+    String::from_utf8_lossy(&second.stderr)
+  );
+  assert!(
+    std::os::unix::net::UnixStream::connect(&first.control).is_ok(),
+    "the first host lost its socket"
+  );
+}
+
+// "a socket a host that ended left behind is taken by the next host"
+#[test]
+fn a_socket_a_host_that_ended_left_behind_is_taken_by_the_next_host() {
+  let scratch = Scratch::new();
+  let control = scratch.sockets.path().join("control.sock");
+
+  drop(std::os::unix::net::UnixListener::bind(&control).unwrap());
+  assert!(control.exists(), "the left-behind socket stands");
+
+  let running = scratch.start();
+
+  assert!(std::os::unix::net::UnixStream::connect(&running.control).is_ok());
+}

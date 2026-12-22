@@ -17,7 +17,7 @@ test = false
 
 [[bin]]
 name = "bmo-pocket"
-path = "src/bin/bmo-pocket.rs"
+path = "src/bin/bmo-pocket/main.rs"
 test = false
 
 [dependencies]
