@@ -129,11 +129,6 @@ impl Account {
     self.judging.as_ref().map_or(0, |judging| judging.rows.owed().len())
   }
 
-  /// The account service as the registry's verbs reach it, or the one that stands for none.
-  pub fn chain(&self) -> Option<&Chain> {
-    self.judging.as_ref().map(|judging| &judging.chain)
-  }
-
   /// Whether the host's own lines hand `relation` on `object` to everyone, so it is opened with no one asked. In
   /// standalone mode, where nothing judges, a read the host opened is open.
   pub fn opens_to_anyone(&self, relation: &str, object: &str) -> bool {
@@ -232,7 +227,7 @@ impl Account {
     for row in judging.rows.owed() {
       let (subject, relation, object) = &row;
 
-      match judging.chain.write("PUT", (subject, relation, object)).await {
+      match judging.chain.write((subject, relation, object)).await {
         Ok(_) => judging.rows.settle(&row, Settled::Written),
         Err(Unwritten::Later(why)) => {
           done = false;
@@ -339,13 +334,6 @@ impl Account {
     };
 
     *standing.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = judged;
-  }
-
-  /// Renews the judgement only where the record has none yet.
-  pub async fn ensure(&self, session: &Session) {
-    if self.judges() && self.judged(session).is_none() {
-      self.renew(session).await;
-    }
   }
 
   fn judged(&self, session: &Session) -> Option<Judged> {

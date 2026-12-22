@@ -432,24 +432,15 @@ pub fn name_of(manifest: &Path) -> Result<String, String> {
 
 /// The built-in declared: its record written beside the catalogues and its app's two settings stood on the chain,
 /// offered and on where no link says otherwise, so a person or a head switches it off rather than uninstalling it
-/// (docs/catalogue.md, 「Built-in extensions」). `check` reads and validates the manifest alone, writing nothing and
-/// declaring nothing.
+/// (docs/catalogue.md, 「Built-in extensions」).
 pub fn declare(
   data_root: &Path,
   chain: &Chain,
   manifest: &Path,
   service: &str,
-  check: bool,
   said: &mut Vec<String>,
 ) -> Result<BuiltIn, String> {
   let built = read(manifest, service)?;
-
-  if check {
-    let points = built.contributes.every().into_iter().filter(|(_, ones)| !ones.is_empty()).count();
-
-    said.push(format!("{} is a sound built-in extension, contributing to {points} points", built.name));
-    return Ok(built);
-  }
 
   let app = AppPart {
     key: built.name.clone(),

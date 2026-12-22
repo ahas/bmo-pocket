@@ -696,9 +696,9 @@ fn rooted(verb: Rooted, data_root: &Path, issuer_token_file: Option<&Path>) -> E
         ExtensionVerb::Declare { file, service } => {
           let service = service.unwrap_or_else(|| "bmo".to_owned());
 
-          mcp_host::builtin::declare(data_root, &chain(), &file, &service, false, &mut said).and_then(
-            |built| serde_json::to_value(built).map_err(|why| format!("the record does not write: {why}")),
-          )
+          mcp_host::builtin::declare(data_root, &chain(), &file, &service, &mut said).and_then(|built| {
+            serde_json::to_value(built).map_err(|why| format!("the record does not write: {why}"))
+          })
         }
         ExtensionVerb::Check { file, service } => {
           let service = service.unwrap_or_else(|| "bmo".to_owned());

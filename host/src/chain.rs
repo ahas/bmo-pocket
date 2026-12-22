@@ -439,32 +439,25 @@ impl Chain {
     ))
   }
 
-  /// A relation written on an object of this unit's own (`PUT /relations` under its key), or taken away
-  /// (`DELETE`): why where the account service did not take it. In standalone mode nothing is written, said as such.
-  pub async fn relate(&self, method: &str, line: (&str, &str, &str)) -> Result<String, String> {
-    self.write(method, line).await.map_err(Unwritten::said)
+  /// A relation written on an object of this unit's own (`PUT /relations` under its key): why where the account
+  /// service did not take it. In standalone mode nothing is written, said as such.
+  pub async fn relate(&self, line: (&str, &str, &str)) -> Result<String, String> {
+    self.write(line).await.map_err(Unwritten::said)
   }
 
   /// The same, the failure told by whether asking again may be taken: the account service not answering, failing or
   /// refusing for now is `Later`, and a refusal of the line itself is `Refused`.
-  pub async fn write(
-    &self,
-    method: &str,
-    (subject, relation, object): (&str, &str, &str),
-  ) -> Result<String, Unwritten> {
+  pub async fn write(&self, (subject, relation, object): (&str, &str, &str)) -> Result<String, Unwritten> {
     if self.mode == PlatformMode::Standalone {
       return Ok(format!("{STANDALONE}: the relation {subject} {relation} {object} was left be"));
     }
 
     let asked = json!({ "subject": subject, "relation": relation, "object": object });
     let (status, said) =
-      self.send(method, "/relations", &[], Some(&asked)).await.map_err(Unwritten::Later)?;
+      self.send("PUT", "/relations", &[], Some(&asked)).await.map_err(Unwritten::Later)?;
 
     if (200..300).contains(&status) {
-      return Ok(format!(
-        "{} the relation {subject} {relation} {object}",
-        if method == "DELETE" { "took away" } else { "wrote" }
-      ));
+      return Ok(format!("wrote the relation {subject} {relation} {object}"));
     }
 
     let why = format!(

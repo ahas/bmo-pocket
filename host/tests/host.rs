@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bmo_pocket_client::transport::{Reply, request};
+use bmo_pocket_client::{EventKind, EventQuery, Pocket};
 use http::{HeaderValue, Method, Request, StatusCode};
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
@@ -1555,6 +1556,22 @@ async fn a_tool_folder_placed_into_a_running_hosts_tree_is_served_through_the_to
   )
   .await;
 
+  let issuer = Pocket::at(&host.control, host.issuer.clone());
+
+  until("the placement told", || {
+    let issuer = &issuer;
+
+    async move {
+      let page = issuer.events(&EventQuery::default()).await.unwrap();
+
+      page
+        .items
+        .iter()
+        .any(|event| event.kind == EventKind::ToolPlaced && event.data.tool == "echo")
+    }
+  })
+  .await;
+
   let listed = book(&host, &token).await;
   // Calls open and read the tool's files, which is no change to what is placed.
   let readings = || scratch.log().matches("mcp-host: read ").count();
@@ -2034,18 +2051,35 @@ for line in sys.stdin:
 
 // One JSON request on the tools face, on a connection of its own, with what it answered.
 async fn on_tools_face(port: u16, token: String, path: &str, body: Value) -> (StatusCode, Value) {
+  tools_face(port, token, Method::POST, path, body.to_string()).await
+}
+
+// A read on the tools face, likewise.
+async fn read_on_tools_face(port: u16, token: &str, path: &str) -> (StatusCode, Value) {
+  tools_face(port, token.to_owned(), Method::GET, path, String::new()).await
+}
+
+async fn tools_face(
+  port: u16,
+  token: String,
+  method: Method,
+  path: &str,
+  body: String,
+) -> (StatusCode, Value) {
   let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
   let (mut link, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
 
   tokio::spawn(connection);
 
-  let asked = Request::post(path)
+  let asked = Request::builder()
+    .method(method)
+    .uri(path)
     .header("host", "127.0.0.1")
     .header("content-type", "application/json")
     .header("accept", "application/json, text/event-stream")
     .header("mcp-protocol-version", "2025-06-18")
     .header("authorization", format!("Bearer {token}"))
-    .body(Full::new(Bytes::from(body.to_string())))
+    .body(Full::new(Bytes::from(body)))
     .unwrap();
   let response = link.send_request(asked).await.unwrap();
   let status = response.status();
@@ -2695,13 +2729,14 @@ async fn wait_call(scratch: &Scratch, host: &Running, token: &str, call: &str, r
     "released": released.to_string_lossy(),
     "say": format!("{call} ended"),
   });
-  let (status, kept) = on_tools_face(
-    host.port,
-    token.to_owned(),
-    "/use",
-    json!({ "tool": "garden/wait", "arguments": arguments }),
-  )
-  .await;
+  let asked = json!({
+    "tool": "garden/wait",
+    "arguments": arguments,
+    "memory": "what it was waiting for",
+    "room": 42,
+    "agent": "tester",
+  });
+  let (status, kept) = on_tools_face(host.port, token.to_owned(), "/use", asked).await;
 
   assert_eq!(status, StatusCode::OK, "{kept}");
   kept["id"].as_str().unwrap().to_owned()
@@ -2758,10 +2793,43 @@ async fn a_wake_the_receiver_cuts_is_owed_and_asked_again_until_it_is_queued() {
   let fact = &queued[0]["said"]["fact"];
 
   assert_eq!(queued.len(), 1);
+  assert_eq!(
+    (&queued[0]["agentName"], &queued[0]["room"], &queued[0]["sort"]),
+    (&json!("tester"), &json!(42), &json!("use-ended"))
+  );
+  assert_eq!(fact["memory"], "what it was waiting for");
   assert_eq!(end_of(&scratch, &id).unwrap()["wake"], json!({ "id": 1 }));
   assert_eq!((fact["use"].as_str(), fact["state"].as_str()), (Some(id.as_str()), Some("done")));
   assert!(receiver.connections.load(Ordering::SeqCst) > 2);
   assert!(scratch.log().contains("failed its try 2"), "{}", scratch.log());
+}
+
+// "A call is read back by the session that asked it alone" (docs/api.md, 「Asynchronous calls」): another session
+// finds neither the call nor a list holding it, and a call of a tool the session does not reach keeps nothing.
+#[tokio::test]
+async fn a_call_is_read_back_by_its_own_session_alone_and_an_unknown_tool_keeps_none() {
+  let scratch = Scratch::new();
+  let (host, token) = waiting_host(&scratch).await;
+  let other = issue(&host, &record(&["garden.read"], json!({ "namespaces": ["garden"] }))).await;
+  let unknown = json!({ "tool": "garden/nope", "arguments": {} });
+  let (status, refused) = on_tools_face(host.port, token.clone(), "/use", unknown).await;
+
+  assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+  assert!(refused["error"].as_str().unwrap().contains("garden/nope"), "{refused}");
+  assert_eq!(fs::read_dir(scratch.data.path().join("use")).map_or(0, Iterator::count), 0);
+
+  let id = wait_call(&scratch, &host, &token, "quick", true).await;
+  let one = format!("/use/{id}");
+  let (status, refused) = read_on_tools_face(host.port, &other, &one).await;
+
+  assert_eq!((status, &refused["code"]), (StatusCode::NOT_FOUND, &json!("not-found")));
+  assert_eq!(read_on_tools_face(host.port, &other, "/use").await.1["items"], json!([]));
+  assert_eq!(read_on_tools_face(host.port, &token, &one).await.0, StatusCode::OK);
+
+  let (_, page) = read_on_tools_face(host.port, &token, "/use").await;
+
+  assert_eq!(page["items"].as_array().unwrap().len(), 1, "{page}");
+  assert_eq!(page["items"][0]["id"], json!(id));
 }
 
 // "The wake goes under the host's key, and once more under the receiver's token where the receiver refuses

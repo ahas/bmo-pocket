@@ -11,7 +11,6 @@ mod held_sessions;
 mod placed;
 mod platform_mode;
 mod records;
-mod residency;
 mod running;
 mod schedule;
 mod server;

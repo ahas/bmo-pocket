@@ -775,7 +775,7 @@ async fn revoke(
 ) -> Result<StatusCode, HostError> {
   caller.issuer()?;
 
-  let (_, gone) = control.records.revoke(&token).map_err(|why| HostError::Unwritable(why.to_string()))?;
+  let gone = control.records.revoke(&token).map_err(|why| HostError::Unwritable(why.to_string()))?;
   let gone = gone.ok_or(HostError::UnknownSession)?;
 
   gone.kept.close().await;

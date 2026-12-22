@@ -92,11 +92,6 @@ pub fn platform_faults(manifest: &Manifest) -> Option<String> {
 }
 
 impl Catalogue {
-  /// The catalogue the tools root holds, and why each tool left out was left out.
-  pub fn read(dir: &Path) -> (Self, Vec<String>) {
-    Self::read_all(Some(dir), None, None)
-  }
-
   /// The catalogue the tools root and the registry hold together, the tools root's read first, and why each tool
   /// left out was left out. An external server's registration is read through `externals`, which keeps its link
   /// and its last listing, and lets go of the links of registrations no longer read; with none, it is left out.

@@ -106,7 +106,6 @@ fn kept(dir: &Path, name: &str, records: &Records) -> Result<Option<Arc<Session>
   match before {
     Some(token) => records
       .revoke(&token)
-      .map(|(_, revoked)| revoked)
       .map_err(|why| format!("the session it held before could not be revoked: {why}")),
     None => Ok(None),
   }
@@ -116,7 +115,7 @@ fn kept(dir: &Path, name: &str, records: &Records) -> Result<Option<Arc<Session>
 fn dropped(dir: &Path, name: &str, records: &Records) -> Result<Option<Arc<Session>>, String> {
   let token_file = dir.join(format!("{name}.{TOKEN}"));
   let token = fs::read_to_string(&token_file).map_err(|why| format!("{}: {why}", token_file.display()))?;
-  let (_, revoked) = records.revoke(token.trim()).map_err(|why| why.to_string())?;
+  let revoked = records.revoke(token.trim()).map_err(|why| why.to_string())?;
 
   fs::remove_file(&token_file).map_err(|why| format!("{}: {why}", token_file.display()))?;
   println!("mcp-host: the held session {name} taken back with its declaration");

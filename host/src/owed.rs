@@ -1,5 +1,5 @@
 //! The relations the host owes the account service: the rows a tool's service and a person's own tools stand on
-//! (docs/mcp-host.md, 「The account service judges」). A row is owed from the moment the catalogue names it until it
+//! (docs/mcp-host.md, 「Tokens」). A row is owed from the moment the catalogue names it until it
 //! is written or the account service refuses it for good, and the host writes what is owed in a task of its own, so
 //! no row waits for a restart.
 

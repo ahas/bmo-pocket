@@ -27,7 +27,6 @@ use crate::caller;
 use crate::drain::Drain;
 use crate::placed::{Placed, PlacedTool};
 use crate::records::Reach;
-use crate::residency;
 use crate::running::{CALLER_GONE, ask, claim_answer, claimed, failed};
 
 /// What every namespace's handler stands on.
@@ -445,12 +444,6 @@ pub fn checked_result(value: Value) -> Result<Value, String> {
   }
 }
 
-/// A placed tool's answer to a call as a session reads it: one that does not read as a tool result is a failed
-/// call.
-pub fn as_result(value: Value) -> Value {
-  checked_result(value).unwrap_or_else(failed)
-}
-
 impl Host {
   /// Every entry the host serves, each whole, those for the system alone among them.
   pub fn every(&self) -> Vec<Entry> {
@@ -499,7 +492,7 @@ impl Host {
             at,
             held: form,
             bundle,
-            shown: residency::shows(session, &declared.full_name()),
+            shown: session.shown.contains(&declared.full_name()),
             withheld: off,
           });
         }

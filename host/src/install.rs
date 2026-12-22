@@ -305,7 +305,7 @@ pub async fn capability_relations(
   for capability in capabilities {
     let object = capability_object(capability);
 
-    said.push(match chain.relate("PUT", (&member, CAPABILITY_RELATION, &object)).await {
+    said.push(match chain.relate((&member, CAPABILITY_RELATION, &object)).await {
       Ok(line) => line,
       Err(why) => format!("the capability {capability} is not on the account service: {why}"),
     });
@@ -773,7 +773,7 @@ fn own_relation(chain: &Chain, owner: &str) -> Result<String, String> {
   let object = format!("{NAMESPACE}/personal:{owner}");
   let chain = chain.clone();
 
-  blocking(async move { chain.relate("PUT", (&person, "owner", &object)).await })?.map_err(|why| {
+  blocking(async move { chain.relate((&person, "owner", &object)).await })?.map_err(|why| {
     format!("{owner}'s standing as the owner of their personal tools was not written: {why}")
   })
 }

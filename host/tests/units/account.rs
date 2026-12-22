@@ -406,7 +406,6 @@ fn a_key_holds_no_standing_where_the_host_judges_nothing() {
 
   assert!(!account.judges());
   assert!(account.opens_to_anyone("viewer", "pocket/toolbook:shared"));
-  assert!(Account::reaching(Chain::standalone()).chain().is_none());
 }
 
 // A bundle folder as the build of `console/` writes it.

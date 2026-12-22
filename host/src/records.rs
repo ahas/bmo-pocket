@@ -51,10 +51,6 @@ pub fn now_ms() -> u64 {
   SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
 }
 
-fn lapsed(session: &Session, now: u64) -> bool {
-  session.lapsed(now)
-}
-
 /// What every token the host mints begins with, so the shared secret shapes find it by its prefix alone
 /// (docs/mcp-host.md, 「Tokens」).
 pub const TOKEN_PREFIX: &str = "sk-bmo-";
@@ -116,7 +112,7 @@ impl Records {
         .ok()
         .and_then(|text| serde_json::from_str::<Session>(&text).ok())
       {
-        Some(session) if lapsed(&session, now) => {
+        Some(session) if session.lapsed(now) => {
           let _ = fs::remove_file(&path);
         }
         Some(session) => {
@@ -156,9 +152,9 @@ impl Records {
     Ok(token)
   }
 
-  /// A record taken back, the id it was known by, and the session it held, whose kept values its taker
-  /// ends; a token that names none is already taken back.
-  pub fn revoke(&self, token: &str) -> io::Result<(RecordId, Option<Arc<Session>>)> {
+  /// A record taken back, and the session it held, whose kept values its taker ends; a token that names none
+  /// is already taken back.
+  pub fn revoke(&self, token: &str) -> io::Result<Option<Arc<Session>>> {
     let hash = digest(token);
     let gone = self.held.write().expect("the records' lock is never poisoned").remove(&hash);
 
@@ -166,7 +162,7 @@ impl Records {
 
     match fs::remove_file(self.file(&hash)) {
       Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-      _ => Ok((RecordId(hash), gone)),
+      _ => Ok(gone),
     }
   }
 
@@ -195,9 +191,9 @@ impl Records {
     let hash = digest(token);
     let found = self.held.read().expect("the records' lock is never poisoned").get(&hash).cloned()?;
 
-    if lapsed(&found, now_ms()) {
+    if found.lapsed(now_ms()) {
       // A lapsed record's kept values end apart from the call that found it lapsed.
-      if let Ok((_, Some(gone))) = self.revoke(token) {
+      if let Ok(Some(gone)) = self.revoke(token) {
         tokio::spawn(async move { gone.kept.close().await });
       }
 
@@ -216,7 +212,7 @@ impl Records {
       .read()
       .expect("the records' lock is never poisoned")
       .iter()
-      .filter(|(_, session)| !lapsed(session, now))
+      .filter(|(_, session)| !session.lapsed(now))
       .map(|(hash, session)| (RecordId(hash.clone()), session.clone()))
       .collect()
   }
@@ -260,16 +256,16 @@ impl Records {
     self.connected.write().expect("the records' lock is never poisoned").remove(hash);
   }
 
-  /// Every lapsed record dropped, so a collector that died leaves nothing standing, with the ids they were
-  /// known by and the sessions they held, whose kept values the caller ends.
-  pub fn prune(&self) -> Vec<(RecordId, Arc<Session>)> {
+  /// Every lapsed record dropped, so a collector that died leaves nothing standing, with the sessions they
+  /// held, whose kept values the caller ends.
+  pub fn prune(&self) -> Vec<Arc<Session>> {
     let now = now_ms();
     let lapsed_ones: Vec<String> = self
       .held
       .read()
       .expect("the records' lock is never poisoned")
       .iter()
-      .filter(|(_, session)| lapsed(session, now))
+      .filter(|(_, session)| session.lapsed(now))
       .map(|(hash, _)| hash.clone())
       .collect();
     let mut gone = Vec::new();
@@ -281,7 +277,7 @@ impl Records {
       self.forget(&hash);
 
       if let Some(session) = session {
-        gone.push((RecordId(hash), session));
+        gone.push(session);
       }
     }
 

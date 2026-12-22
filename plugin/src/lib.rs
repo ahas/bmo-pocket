@@ -10,7 +10,7 @@ mod tools;
 pub use server::{PocketServer, serve_stdio};
 pub use tools::{hosted_names, refusal};
 
-/// The version this build answers with, as the host and this plugin name it: the set's, which the testbed hands the build as `BMO_VERSION`, else
+/// The version the host and this plugin answer with: `BMO_VERSION` as the testbed hands it to the build, else
 /// the manifest's placeholder (bmo-chat's `docs/conventions.md`, 「Versions」).
 pub const VERSION: &str = match option_env!("BMO_VERSION") {
   Some(version) => version,

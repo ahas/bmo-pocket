@@ -113,7 +113,7 @@ fn each_placed_folder_is_read_and_one_that_does_not_read_or_takes_a_placed_name_
   place(&dir.join("_shared"), "counter", &manifest("counter", "counter_one"));
   std::fs::create_dir_all(dir.join("unplaced")).unwrap();
 
-  let (catalogue, faults) = Catalogue::read(dir);
+  let (catalogue, faults) = Catalogue::read_all(Some(dir), None, None);
   let folders: Vec<&str> = catalogue.tools.iter().map(|tool| tool.folder.as_str()).collect();
 
   assert_eq!(folders, ["alpha"]);

@@ -156,9 +156,8 @@ fn owed() -> bool {
   true
 }
 
-/// The calls the host keeps for its sessions: the data root they stand under, the ids running now with the way each
-/// is cancelled, and how an owed
-/// wake is tried.
+/// The calls the host keeps for its sessions: the data root they are kept under, each running call's canceller by
+/// id, and how an owed wake is tried.
 pub struct AsyncCalls {
   data_root: PathBuf,
   running: Mutex<HashMap<String, Option<Canceller>>>,

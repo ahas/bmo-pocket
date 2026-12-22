@@ -1,8 +1,8 @@
 //! A company's catalogue of the items its people share (docs/catalogue.md): a personal app, a skill, an MCP
-//! server, a persona, a system prompt or a memory pack, kept as one record an item, with the source bundle of each
-//! version shared, and the moment each reader last looked, under
-//! `tool-host/catalogue/<company>/`, each change made under the catalogue's lock and each file written whole. The verbs `bmo-pocket catalogue` hands
-//! its words to stand here; the host's call path reads none of it.
+//! server, a persona, a system prompt or a memory pack. Under `tool-host/catalogue/<company>/` stand one record
+//! an item, the source bundle of each version shared and the moment each reader last looked; each change is made
+//! under the catalogue's lock and each file written whole. The verbs of `bmo-pocket catalogue` stand here; the
+//! host's call path reads none of it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};

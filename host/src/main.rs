@@ -327,7 +327,7 @@ fn stop_asked() -> impl Future<Output = ()> {
 // each waited on as a revocation waits, and each external server's connection.
 async fn end_what_is_kept(records: &Records, host: &Host) {
   let mut ending = tokio::task::JoinSet::new();
-  let lapsed = records.prune().into_iter().map(|(_, session)| session);
+  let lapsed = records.prune();
 
   for session in records.standing().into_iter().map(|(_, session)| session).chain(lapsed) {
     ending.spawn(async move { session.kept.close().await });
@@ -418,7 +418,7 @@ async fn serve(
   // longer taken away.
   tokio::spawn(async move {
     loop {
-      for (_, gone) in pruning.prune() {
+      for gone in pruning.prune() {
         gone.kept.close().await;
       }
       for gone in held_sessions::keep(&held, &pruning) {

@@ -139,7 +139,7 @@ fn a_built_in_is_declared_listed_and_withdrawn_with_its_app_settings() {
   let chain = service.chain();
   let said = &mut Vec::new();
 
-  let built = builtin::declare(dir.path(), &chain, &manifest, "note", false, said).unwrap();
+  let built = builtin::declare(dir.path(), &chain, &manifest, "note", said).unwrap();
 
   assert_eq!(built.publisher, "bmo");
   assert!(dir.path().join("tool-host").join("built-in").join("note.json").is_file());
@@ -175,7 +175,7 @@ fn a_check_reads_a_manifest_where_it_stands_and_keeps_nothing() {
   let manifest = wrote(dir.path(), NOTE, None);
 
   assert!(!dir.path().join("tool-host").join("built-in").join("note.json").exists());
-  builtin::declare(dir.path(), &Chain::default(), &manifest, "note", true, &mut Vec::new()).unwrap();
+  builtin::read(&manifest, "note").unwrap();
 
   assert!(!dir.path().join("tool-host").exists(), "a check writes no record");
 }
@@ -192,7 +192,7 @@ fn standalone_mode_declares_and_withdraws_a_built_in_asking_nothing_and_console_
   };
 
   assert!(
-    builtin::declare(dir.path(), &unnamed, &manifest, "note", false, &mut Vec::new())
+    builtin::declare(dir.path(), &unnamed, &manifest, "note", &mut Vec::new())
       .unwrap_err()
       .contains("no account service is named"),
     "a built-in with no account service before it in console mode declares nothing"
@@ -201,7 +201,7 @@ fn standalone_mode_declares_and_withdraws_a_built_in_asking_nothing_and_console_
 
   let said = &mut Vec::new();
 
-  builtin::declare(dir.path(), &standalone, &manifest, "note", false, said).unwrap();
+  builtin::declare(dir.path(), &standalone, &manifest, "note", said).unwrap();
   assert_eq!(
     builtin::list(dir.path()).len(),
     1,

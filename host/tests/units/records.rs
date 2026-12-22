@@ -49,7 +49,7 @@ async fn a_record_past_its_expiry_is_dropped_at_the_next_sweep_and_its_kept_valu
 
   assert_eq!(gone.len(), 1);
 
-  for (_, session) in gone {
+  for session in gone {
     session.kept.close().await;
   }
 

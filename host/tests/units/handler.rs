@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bmo_tool::Session;
-use mcp_host::handler::{Host, Refusal, as_result, misfits};
+use mcp_host::handler::{Host, Refusal, misfits};
 use mcp_host::placed::{PLACED, Placed};
 use serde_json::json;
 
@@ -21,14 +21,6 @@ fn arguments_are_checked_against_the_schema_and_a_null_one_reads_as_left_out() {
   assert!(misfits(&schema, &json!({ "query": 3 }))[0].starts_with("/query: "));
   assert_eq!(misfits(&schema, &json!({ "query": null })).len(), 1);
   assert_eq!(misfits(&schema, &json!({ "query": "x", "other": 1 })).len(), 1);
-}
-
-#[test]
-fn a_placed_answer_that_is_not_a_tool_result_is_a_failed_call() {
-  let fine = json!({ "content": [{ "type": "text", "text": "x" }], "isError": false });
-
-  assert_eq!(as_result(fine.clone()), fine);
-  assert_eq!(as_result(json!({ "content": 3 }))["isError"], true);
 }
 
 // A tool added as one folder, under a namespace and a capability no code names: served to a session whose record
