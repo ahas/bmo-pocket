@@ -36,14 +36,17 @@ async fn a_record_past_its_expiry_is_dropped_at_the_next_sweep_and_its_kept_valu
   let ended = Arc::new(AtomicUsize::new(0));
   let resident = records.issue(session(None)).unwrap();
   let run = records.issue(session(Some(now_ms() + 3_600_000))).unwrap();
-  let lapsing = records.issue(session(Some(now_ms() + 50))).unwrap();
 
-  for token in [&resident, &run, &lapsing] {
+  for token in [&resident, &run] {
     records.get(token).unwrap().1.kept.get_or_keep(|| Browser(ended.clone()));
   }
 
   assert!(records.prune().is_empty());
-  std::thread::sleep(std::time::Duration::from_millis(60));
+
+  let past = session(Some(now_ms()));
+
+  past.kept.get_or_keep(|| Browser(ended.clone()));
+  let lapsing = records.issue(past).unwrap();
 
   let gone = records.prune();
 
