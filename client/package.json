@@ -1,20 +1,16 @@
 {
   "name": "@bmo/pocket-client",
   "version": "0.0.0",
-  "description": "The tool host's control socket as a TypeScript caller reaches it: types generated from docs/openapi.json, one call per route over the socket with a bearer token.",
+  "description": "The types of the tool host's control socket, generated from docs/openapi.json.",
   "private": true,
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./index.ts",
     "./schema": "./generated/openapi.d.ts"
   },
   "scripts": {
     "generate": "openapi-typescript ../docs/openapi.json --output generated/openapi.d.ts",
     "check": "tsc --noEmit"
-  },
-  "dependencies": {
-    "openapi-fetch": "^0.17.0"
   },
   "devDependencies": {
     "bun-types": "^1.4.3",

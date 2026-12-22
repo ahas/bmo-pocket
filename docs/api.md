@@ -60,11 +60,11 @@ service's delegation chain (「The CLI」, 「An app on the delegation chain」)
 - **The Rust client, the crate `bmo-pocket-client` in `client/`,** holds the wire types and one call per route over
   the control socket, each with a bearer token. A failure reads as the route's error answer, its `code` and `error`
   with it, or as the socket not being reached at all, which a caller waiting on a restarting host tells apart.
-- **The TypeScript client, the package `@bmo/pocket-client` in `client/`,** is generated from the same document:
-  its types by `openapi-typescript` into `generated/openapi.d.ts`, which its tests generate afresh and compare, and
-  its calls by `openapi-fetch` over Bun's `fetch` on the control socket. `bun run generate` in `client/` writes the
-  types again.
-- **A client carries this contract and nothing else.** A caller uses one of them and writes none of its own.
+- **The TypeScript types, the package `@bmo/pocket-client` in `client/`,** are generated from the same document by
+  `openapi-typescript` into `generated/openapi.d.ts`, which its test generates afresh and compares.
+  `bun run generate` in `client/` writes them again.
+- **A client carries this contract and nothing else.** A caller uses the Rust client or these types and writes no
+  wire type of its own.
 
 ## The harness plugin
 
@@ -146,7 +146,7 @@ service's delegation chain (「The CLI」, 「An app on the delegation chain」)
   `RECEIVER_ADDRESS`, with the host's own key, `env/identity/pocket.token` under the data root, as the bearer, and
   once more with `RECEIVER_TOKEN` where the receiver refuses the key 401 or 403 or the data root holds none; the
   address and the token are each from the environment or the data root's `env/receiver.env`. The fact names the call by `use` and `tool` with its `state`, `summary` and the caller's
-  `memory`; the answer itself is read through `GET /use/{id}`.
+  `memory`; the answer itself is `answer.json` in the folder `POST /use` answered as `record`.
 - **The wake is owed until the receiver queues it.** The end is kept with its `wake` pending before the wake is
   first asked: `{pending: true, tries}`, with `error`, the reason the last try failed, once one has. A wake that
   could not be queued is retried until queued: a refusal, an unreachable receiver, a connection cut and a try left
@@ -402,8 +402,7 @@ host tells of its catalogue as the registry changes under it.
 | `toolCount` | integer | How many of its entries the token sees |
 
 - **A namespace's key is its name,** since it has no other: `after` answers the namespaces whose names sort after
-  it. The draft that fixed this API typed the cursor as an integer; a name is the only key a namespace has, so the
-  cursor is a string.
+  it. The cursor is a string.
 - **A token sees a namespace** where it sees at least one entry under it: the issuer token every namespace a placed
   manifest declares, a session's token the namespaces its record names in which it holds an entry.
 
@@ -543,9 +542,8 @@ The tool session answered, and the record a call is handed, carry the same field
 | `expiresAt` | epoch milliseconds or null | When the session lapses; null where it stands until revoked |
 | `createdAt` | epoch milliseconds | When it was issued |
 
-- **A grant is an object holding one `resource`,** an opaque string the issuer and the tools agree on. The draft that
-  fixed this API left a grant's fields open; a resource is the one a call is checked against, so it is the one a
-  grant carries.
+- **A grant is an object holding one `resource`,** an opaque string the issuer and the tools agree on,
+  the one a call is checked against.
 - **`entries` narrows every road to an entry:** a call, a claim, a listing, the toolbook and a schedule hold the
   session to the entries it names, and any other is unknown to it. The host alone checks it, so the record a tool
   is handed leaves it out (「What a tool is handed」).
@@ -1064,9 +1062,9 @@ name is refused, naming it.
   capabilities as a JSON array, the grant's resource or `none`, that it is for the system alone where it is, and the
   listing line where it declares one.
 - **`tool call`** issues a session of its own holding the entry's capabilities and grant and naming the entry's
-  namespace, calls the entry under it, and takes the session back once the call answers; a session still stands an
-  hour after it is issued where the command does not take it back. Each content piece is written as its `text`
-  where it has one and as JSON where it has none, and a result the tool marks failed ends 1.
+  namespace, calls the entry under it, and takes the session back once the call answers; the session is issued
+  with no expiry, so it stands until revoked where the command does not take it back. Each content piece is
+  written as its `text` where it has one and as JSON where it has none, and a result the tool marks failed ends 1.
 - **`tool sites`** writes how many site tools stand, then each with a blank line before it: its name and what it is
   for, its site, since when, the arguments it takes or `none`, its answers where it states them, and, with
   `--detail`, its description. It refuses where the web namespace or its `sites` list does not stand.
@@ -1088,7 +1086,7 @@ name is refused, naming it.
 | `extension declare <file> [--service <repo>]` | Stands a built-in extension from the `bmo-extension.toml` in a service's own repository (`docs/catalogue.md`, 「Built-in extensions」): its record written under `tool-host/built-in/`, and its app's two settings declared on the delegation chain, offered and on where no link says otherwise; `--service` names the declaring service, `bmo` where it is left out |
 | `extension check <file> [--service <repo>]` | Reads and checks such a manifest, writing nothing and declaring nothing |
 | `extension withdraw <file>` | Takes a built-in extension's record away and its app's two settings with it; where no account service is named the settings are left be |
-| `extension list` | Every built-in extension that stands, as a JSON array of `{name, publisher, title, description, language, titles, descriptions, iconSvg, iconName, categories, repository, version, engines, dependencies, contributes, service, declaredAt}` |
+| `extension list` | Every built-in extension that stands, as a JSON array of `{name, publisher, title, description, language, titles, descriptions, iconSvg, iconName, categories, repository, version, engines, dependencies, contributes, about, memories, service, declaredAt}` |
 | `app-remove <key>` | Takes an app's two settings away from the delegation chain, with every link's word and rule of them (「An app on the delegation chain」), printing each; places and removes nothing in the registry |
 | `mcp [--socket <path>] [--token <token>]` | Serves the harness plugin on standard input and output (「The harness plugin」) |
 | `relay <request>` | The host's relay of a personal tool's call (「The runner」): `<request>` is what the host tells it as JSON, `owner`, `tool`, `version`, `run`, `runner`, and where the manifest names them `network`, `secrets`, the secrets' names, and `secretSpace`; the call on standard input; answered as the tool did. Run by the host, never by a person, and left out of the usage |

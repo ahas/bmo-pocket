@@ -125,8 +125,8 @@ table alone.
   argument means and what comes back, in plain English, and nothing about who calls it.
 - **The description is one short line of what the entry does.** When a session should reach for it is the
   service's standing line in every agent's brain, never the description's or the manual's.
-- **Every entry a session can call names a manual,** handed whole with its first call in a session, so it is short
-  and says only how the entry is called:
+- **Every entry a session can call names a manual,** handed whole by `describe`, so it is short and says only
+  how the entry is called:
   - every argument by the schema's name, the required ones marked and a default written as `default: X`, and every
     field of the answer as the executable really answers it;
   - examples as whole commands with the entry's own namespace, `bmo use <namespace>/<name> --json '{...}'`, with a

@@ -561,9 +561,9 @@ issues it and keeps it standing, and the process reads its token from the file t
   its manifest, loads its module and relays the screen's reads on a loopback port of the face's own, opened where
   the deployment names one. The screen shows the catalogue, the schedules, the sessions standing and the external
   servers, read as the issuer reads them.
-- **The face reads and writes nothing of its own.** Beside the manifest and the bundle's files, its routes are the
-  control socket's reads, answered by the same code, so the screen never shows the host other than the control
-  socket does.
+- **The face's routes,** beside the manifest and the bundle's files, are the control socket's reads and its cancel
+  of a call, answered by the same code, so the screen never shows the host other than the control socket does; an
+  account's and an organisation unit's removal, each read before it is done, stand on this face alone.
 - **bmo-chat's `bmo-console-face` keeps the contract for it:** the manifest from the host's declaration and the
   bundle folder, the files, and the screens' guard over the reads. The host adds its own guard of the reads, the
   console token or a unit's key (`docs/api.md`, 「The console face」).

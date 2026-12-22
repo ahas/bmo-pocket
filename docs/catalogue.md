@@ -170,7 +170,8 @@
 - **One JSON object an app, its keys in camelCase,** written whole beside its place and renamed over the old, under the
   catalogue's lock:
   - `id`, the app's name in the catalogue, `<maker>-<name>`, the maker's account and the app's name;
-  - `kind`, `app`, `skill` or `mcp` (「Kinds」); a record that names none is an app's;
+  - `kind`, `app`, `skill`, `mcp`, `persona`, `system-prompt` or `memory-pack` (「Kinds」); a record that names
+    none is an app's;
   - `key`, the app's key on the delegation chain (「The app on the delegation chain」);
   - `name`, the item's name, which a receiver's copy stands under; `title` and `description`, its text in the maker's
     language (「Text in several languages」);
