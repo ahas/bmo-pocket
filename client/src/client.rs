@@ -176,6 +176,23 @@ impl Pocket {
     body(self.ask(Method::GET, &route(&["namespaces"], &query), None).await?, StatusCode::OK)
   }
 
+  /// Every namespace the token sees, in order of name: `GET /namespaces` read page by page, `limit` to a page.
+  pub async fn every_namespace(&self, limit: Option<u32>) -> Result<Vec<Namespace>, Failure> {
+    let mut found: Vec<Namespace> = Vec::new();
+    let mut after = None;
+
+    loop {
+      let page = self.namespaces(&NameQuery { after, limit }).await?;
+
+      after = page.items.last().map(|namespace| namespace.name.clone());
+      found.extend(page.items);
+
+      if !page.more || after.is_none() {
+        return Ok(found);
+      }
+    }
+  }
+
   /// `GET /namespaces/{namespace}`: one namespace and its facts.
   pub async fn namespace(&self, namespace: &str) -> Result<Namespace, Failure> {
     body(
@@ -190,6 +207,23 @@ impl Pocket {
     let path = route(&["namespaces", namespace, "tools"], &query);
 
     body(self.ask(Method::GET, &path, None).await?, StatusCode::OK)
+  }
+
+  /// Every tool of one namespace the token sees, in order of name: its pages read one by one, `limit` to a page.
+  pub async fn every_tool(&self, namespace: &str, limit: Option<u32>) -> Result<Vec<Tool>, Failure> {
+    let mut found: Vec<Tool> = Vec::new();
+    let mut after = None;
+
+    loop {
+      let page = self.tools(namespace, &NameQuery { after, limit }).await?;
+
+      after = page.items.last().map(|tool| tool.name.clone());
+      found.extend(page.items);
+
+      if !page.more || after.is_none() {
+        return Ok(found);
+      }
+    }
   }
 
   /// `GET /namespaces/{namespace}/tools/{toolName}`: one tool.
@@ -224,18 +258,18 @@ impl Pocket {
   /// `DELETE /tool-sessions/{token}`: a tool session revoked, with the issuer's token, and what its tools kept
   /// ended.
   pub async fn revoke(&self, token: &str) -> Result<(), Failure> {
-    let reply = self.ask(Method::DELETE, &route(&["tool-sessions", token], &[]), None).await?;
-
-    match reply.status {
-      StatusCode::NO_CONTENT => Ok(()),
-      _ => Err(refusal(&reply)),
-    }
+    self.deleted(&route(&["tool-sessions", token], &[])).await
   }
 
   /// `DELETE /tool-session-records/{id}`: the tool session the record id names revoked, with the issuer's token,
   /// and what its tools kept ended.
   pub async fn revoke_record(&self, id: &str) -> Result<(), Failure> {
-    let reply = self.ask(Method::DELETE, &route(&["tool-session-records", id], &[]), None).await?;
+    self.deleted(&route(&["tool-session-records", id], &[])).await
+  }
+
+  // A `DELETE` the host answers with no body.
+  async fn deleted(&self, path: &str) -> Result<(), Failure> {
+    let reply = self.ask(Method::DELETE, path, None).await?;
 
     match reply.status {
       StatusCode::NO_CONTENT => Ok(()),

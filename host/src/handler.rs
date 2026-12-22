@@ -20,13 +20,13 @@ use rmcp::model::{
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::account::Account;
 use crate::caller;
 use crate::drain::Drain;
 use crate::placed::{Placed, PlacedTool};
 use crate::records::Reach;
+use crate::records::sha256_hex;
 use crate::running::{CALLER_GONE, ask, claim_answer, claimed, failed};
 
 /// What every namespace's handler stands on.
@@ -843,7 +843,7 @@ fn digest(entries: &[Entry]) -> String {
 
   let shown = Value::Array(shown.into_iter().map(|(_, entry)| entry).collect());
 
-  format!("{:x}", Sha256::digest(shown.to_string().as_bytes()))
+  sha256_hex(shown.to_string().as_bytes())
 }
 
 impl Handler {

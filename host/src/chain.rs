@@ -7,15 +7,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use bmo_tool::manifest::{AppPart, Text};
-use http_body_util::{BodyExt as _, Full};
-use hyper::body::Bytes;
-use hyper::{Request, Uri};
-use hyper_util::rt::TokioIo;
+use hyper::Uri;
 use serde_json::{Value, json};
-use tokio::net::TcpStream;
 
 use bmo_chain::CALLER_KEY;
 
+use crate::outbound::{Call, blocking, exchange};
 use crate::platform_mode::PlatformMode;
 
 /// The unit every app's settings are declared by, so a later put of the same app declares them again.
@@ -231,26 +228,16 @@ impl Chain {
       return Err(why);
     }
 
-    // A thread of its own, so a put asked from inside a runtime blocks no runtime's thread.
-    std::thread::spawn(move || {
-      let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|why| why.to_string())?;
+    blocking("declaration's", async move {
+      let mut said = Vec::new();
 
-      runtime.block_on(async {
-        let mut said = Vec::new();
+      for (key, kind) in kinds {
+        chain.put_kind(&key, &kind).await?;
+        said.push(format!("declared the setting {key} on the delegation chain"));
+      }
 
-        for (key, kind) in kinds {
-          chain.put_kind(&key, &kind).await?;
-          said.push(format!("declared the setting {key} on the delegation chain"));
-        }
-
-        Ok(said)
-      })
-    })
-    .join()
-    .map_err(|_| "the declaration's thread failed".to_owned())?
+      Ok::<_, String>(said)
+    })?
   }
 
   /// Both settings of the app taken away from the delegation chain, with every link's word and rule of them, a line
@@ -268,30 +255,21 @@ impl Chain {
       return Err(why);
     }
 
-    std::thread::spawn(move || {
-      let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|why| why.to_string())?;
+    blocking("withdrawal's", async move {
+      let mut said = Vec::new();
 
-      runtime.block_on(async {
-        let mut said = Vec::new();
+      for key in keys {
+        let gone = chain.ask("DELETE", &key, None).await?;
 
-        for key in keys {
-          let gone = chain.ask("DELETE", &key, None).await?;
+        said.push(if gone {
+          format!("took the setting {key} away from the delegation chain")
+        } else {
+          format!("the setting {key} stood on the delegation chain no longer")
+        });
+      }
 
-          said.push(if gone {
-            format!("took the setting {key} away from the delegation chain")
-          } else {
-            format!("the setting {key} stood on the delegation chain no longer")
-          });
-        }
-
-        Ok(said)
-      })
-    })
-    .join()
-    .map_err(|_| "the withdrawal's thread failed".to_owned())?
+      Ok::<_, String>(said)
+    })?
   }
 
   // One kind put on the account service, answered 200.
@@ -352,56 +330,26 @@ impl Chain {
     body: Option<&Value>,
     keyed: bool,
   ) -> Result<(u16, Value), String> {
-    let address = &self.address;
-    let base: Uri = address
-      .parse()
-      .map_err(|why| format!("the account service address `{address}` does not read: {why}"))?;
-    let host = base
-      .host()
-      .ok_or_else(|| format!("the account service address `{address}` names no host"))?
-      .to_owned();
-    let port = base.port_u16().unwrap_or(80);
-    let path = format!("{}{path}", base.path().trim_end_matches('/'));
-    let stream = TcpStream::connect((host.as_str(), port))
-      .await
-      .map_err(|why| format!("the account service at {address} is out of reach: {why}"))?;
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-      .await
-      .map_err(|why| format!("the account service at {address} could not be spoken to: {why}"))?;
-
-    tokio::spawn(connection);
-
-    let mut request = Request::builder()
-      .method(method)
-      .uri(&path)
-      .header("host", format!("{host}:{port}"))
-      .header("authorization", format!("Bearer {}", self.token))
-      .header("content-type", "application/json");
+    let mut sent = Vec::new();
 
     if keyed {
-      request = request.header(CALLER_KEY, &self.key);
+      sent.push((CALLER_KEY, self.key.as_str()));
     }
 
-    for (name, value) in headers {
-      request = request.header(*name, *value);
-    }
+    sent.extend_from_slice(headers);
 
-    let request = request
-      .body(Full::new(Bytes::from(body.map(Value::to_string).unwrap_or_default())))
-      .map_err(|why| format!("the call on {path} could not be built: {why}"))?;
-    let answer = sender
-      .send_request(request)
-      .await
-      .map_err(|why| format!("the account service at {address} is out of reach: {why}"))?;
-    let status = answer.status().as_u16();
-    let said = answer
-      .into_body()
-      .collect()
-      .await
-      .map_err(|why| format!("the account service at {address} answered unreadably: {why}"))?
-      .to_bytes();
+    let call = Call {
+      service: "account service",
+      address: &self.address,
+      method,
+      token: &self.token,
+      headers: &sent,
+      body: body.map(Value::to_string).unwrap_or_default(),
+    };
+    let under = |base: &Uri| format!("{}{path}", base.path().trim_end_matches('/'));
+    let (status, said) = exchange(call, under, None).await?;
 
-    Ok((status, serde_json::from_slice(&said).unwrap_or(Value::Null)))
+    Ok((status.as_u16(), said))
   }
 
   /// Whether the relation holds: `POST /relations/check`. A refusal or a failure is the error, never a hold.

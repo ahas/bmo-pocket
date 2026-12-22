@@ -5,9 +5,8 @@
 //! host's call path reads none of it.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, File, OpenOptions};
+use std::fs;
 use std::io;
-use std::os::unix::io::AsRawFd;
 use std::path::{Component, Path, PathBuf};
 
 use bmo_tool::manifest::{APP_KEY_MOST, AppPart, LOCALES, MANIFEST, Manifest, PermissionsPart, Text};
@@ -17,9 +16,12 @@ use sha2::{Digest, Sha256};
 
 use crate::chain::Chain;
 use crate::extension::{Declared, EXTENSION};
+use crate::files::{self, Locked};
 use crate::placed::schema_faults;
 use crate::records::now_ms;
+use crate::records::sha256_hex;
 use crate::registry::owner_name;
+use crate::registry::version_name;
 
 /// The folder under the host's own the companies' catalogues stand in, one each.
 const CATALOGUE: &str = "catalogue";
@@ -338,7 +340,7 @@ pub fn source_hash(files: &BTreeMap<String, String>) -> String {
     hasher.update(text.as_bytes());
   }
 
-  hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+  format!("{:x}", hasher.finalize())
 }
 
 /// The key a shared app stands under on the delegation chain (docs/catalogue.md, 「The app on the delegation
@@ -352,13 +354,9 @@ pub fn app_key(company: &str, maker: &str, name: &str) -> String {
     return whole;
   }
 
-  let digest: String = Sha256::digest(name.as_bytes())
-    .iter()
-    .take(6)
-    .map(|byte| format!("{byte:02x}"))
-    .collect();
+  let digest = sha256_hex(name.as_bytes());
 
-  format!("shared-{}-{}-{digest}", lower(company), lower(maker))
+  format!("shared-{}-{}-{}", lower(company), lower(maker), &digest[..12])
 }
 
 // A path inside a folder, made of folder and file names alone, so it never climbs out.
@@ -379,43 +377,11 @@ pub fn skill_name(name: &str) -> bool {
     && name.chars().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == '-')
 }
 
-// A version's name: letters, digits, `-`, `_` and `.`, opening on no dot.
-fn version_name(name: &str) -> bool {
-  !name.is_empty()
-    && !name.starts_with('.')
-    && name.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '-' | '_' | '.'))
-}
-
-/// The catalogue's lock, held until it is dropped.
-pub struct Locked(File);
-
-impl Drop for Locked {
-  fn drop(&mut self) {
-    // SAFETY: an unlock of the descriptor this value owns; an error is no harm, as closing it unlocks too.
-    unsafe {
-      libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
-    }
-  }
-}
-
 /// One company's catalogue.
 #[derive(Clone, Debug)]
 pub struct Catalogue {
   pub root: PathBuf,
   pub company: String,
-}
-
-// A file written whole: beside its place under a name of its own, then renamed over the old.
-fn write_whole(path: &Path, text: &str) -> io::Result<()> {
-  if let Some(parent) = path.parent() {
-    fs::create_dir_all(parent)?;
-  }
-
-  let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-  let staged = path.with_file_name(format!(".{name}.next"));
-
-  fs::write(&staged, text)?;
-  fs::rename(&staged, path)
 }
 
 /// The folder every company's catalogue stands in under the data root.
@@ -450,20 +416,7 @@ impl Catalogue {
 
   /// The catalogue's lock, waited for: every change to it is made under it.
   pub fn lock(&self) -> io::Result<Locked> {
-    fs::create_dir_all(&self.root)?;
-
-    let file = OpenOptions::new()
-      .create(true)
-      .truncate(false)
-      .write(true)
-      .open(self.root.join("catalogue.lock"))?;
-
-    // SAFETY: a lock on the descriptor `file` owns, which it keeps until `Locked` is dropped.
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
-      return Err(io::Error::last_os_error());
-    }
-
-    Ok(Locked(file))
+    files::lock(&self.root, "catalogue.lock")
   }
 
   /// The app's record, where one reads.
@@ -486,7 +439,7 @@ impl Catalogue {
 
     let text = serde_json::to_string_pretty(record).map_err(|why| why.to_string())?;
 
-    write_whole(&self.record_file(&record.id), &text)
+    files::write_whole(&self.record_file(&record.id), text.as_bytes())
       .map_err(|why| format!("the app {} could not be written: {why}", record.id))
   }
 
@@ -552,7 +505,7 @@ impl Catalogue {
 
     let at = now_ms();
 
-    write_whole(&self.seen_file(account), &json!({ "at": at }).to_string())
+    files::write_whole(&self.seen_file(account), json!({ "at": at }).to_string().as_bytes())
       .map_err(|why| format!("the reader's looking could not be kept: {why}"))?;
     Ok(at)
   }
@@ -961,6 +914,22 @@ fn read_manifest(scratch: &Path, bundle: &Bundle) -> Result<Manifest, String> {
   read
 }
 
+// What a share and a preview both read first: the bundle's paths and size held, then the item read as its kind,
+// through `scratch`; `whose` names the folder a path climbs out of.
+fn read_checked(scratch: &Path, bundle: &Bundle, whose: &str) -> Result<Read, String> {
+  if let Some(path) = bundle.files.keys().find(|path| !inside(path)) {
+    return Err(format!("the bundle holds a file {path:?} outside the {whose}'s folder"));
+  }
+
+  if bundle.files.values().map(String::len).sum::<usize>() > BUNDLE_MOST {
+    return Err(format!("the bundle holds more than {BUNDLE_MOST} bytes"));
+  }
+
+  let declared = crate::extension::declared(bundle)?;
+
+  read_bundle(scratch, bundle, declared.as_ref())
+}
+
 /// A version of a maker's app shared into the catalogue: the bundle checked, the app's two settings declared on the
 /// chain, neither offered nor on by default, the bundle kept and the version recorded with its hash. Answers the record as it stands.
 pub fn share(
@@ -977,17 +946,8 @@ pub fn share(
     return Err(format!("{:?} is no version's name", asked.version));
   }
 
-  if let Some(path) = asked.bundle.files.keys().find(|path| !inside(path)) {
-    return Err(format!("the bundle holds a file {path:?} outside the app's folder"));
-  }
-
-  if asked.bundle.files.values().map(String::len).sum::<usize>() > BUNDLE_MOST {
-    return Err(format!("the bundle holds more than {BUNDLE_MOST} bytes"));
-  }
-
   let scratch = catalogue.root.join(".reading").join(format!("{}-{}", now_ms(), std::process::id()));
-  let declared = crate::extension::declared(&asked.bundle)?;
-  let mut read = read_bundle(&scratch, &asked.bundle, declared.as_ref())?;
+  let mut read = read_checked(&scratch, &asked.bundle, "app")?;
   let memories = read_memory_pack(&asked.bundle)?;
   let extension = crate::extension::read(&asked.bundle, read.kind, &read.name)?;
   settle_texts(&mut read, extension.as_ref());
@@ -1062,7 +1022,7 @@ pub fn share(
   let hash = source_hash(&asked.bundle.files);
   let bundle = serde_json::to_string(&asked.bundle).map_err(|why| why.to_string())?;
 
-  write_whole(&catalogue.source_file(&id, asked.version), &bundle)
+  files::write_whole(&catalogue.source_file(&id, asked.version), bundle.as_bytes())
     .map_err(|why| format!("the source of {id} could not be kept: {why}"))?;
 
   // The new version's text by locale stands over what was held, and a locale it does not hold stays.
@@ -1125,20 +1085,11 @@ fn settle_texts(read: &mut Read, extension: Option<&crate::extension::Extension>
 /// (docs/catalogue.md, 「A source bundle」). Whoever installs an item from outside the catalogue shows this before
 /// anything is kept, so every refusal of a share is said here first, and nothing is written or declared.
 pub fn preview(data_root: &Path, bundle: &Bundle) -> Result<Value, String> {
-  if let Some(path) = bundle.files.keys().find(|path| !inside(path)) {
-    return Err(format!("the bundle holds a file {path:?} outside the item's folder"));
-  }
-
-  if bundle.files.values().map(String::len).sum::<usize>() > BUNDLE_MOST {
-    return Err(format!("the bundle holds more than {BUNDLE_MOST} bytes"));
-  }
-
   let scratch = catalogues(data_root)
     .join(".preview")
     .join(format!("{}-{}", now_ms(), std::process::id()));
   let read = (|| -> Result<(Read, Value), String> {
-    let declared = crate::extension::declared(bundle)?;
-    let mut read = read_bundle(&scratch, bundle, declared.as_ref())?;
+    let mut read = read_checked(&scratch, bundle, "item")?;
     let extension = crate::extension::read(bundle, read.kind, &read.name)?;
     let kept =
       serde_json::to_value(&extension).map_err(|why| format!("the manifest does not write: {why}"))?;
@@ -1322,15 +1273,25 @@ pub fn promote(catalogue: &Catalogue, id: &str, by: &str, note: &str) -> Result<
   })
 }
 
-/// Every company's requests to make an app a platform app, newest first.
-pub fn promotions(data_root: &Path) -> Vec<Value> {
-  let mut found: Vec<Value> = fs::read_dir(catalogues(data_root))
+// Every company's catalogue standing under the data root, in order of the companies' names.
+pub(crate) fn every_catalogue(data_root: &Path) -> Vec<Catalogue> {
+  let mut companies: Vec<String> = fs::read_dir(catalogues(data_root))
     .into_iter()
     .flatten()
     .flatten()
+    .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
     .filter_map(|entry| entry.file_name().into_string().ok())
-    .filter(|company| owner_name(company))
-    .filter_map(|company| Catalogue::of(data_root, &company).ok())
+    .filter(|name| owner_name(name))
+    .collect();
+
+  companies.sort();
+  companies.iter().filter_map(|company| Catalogue::of(data_root, company).ok()).collect()
+}
+
+/// Every company's requests to make an app a platform app, newest first.
+pub fn promotions(data_root: &Path) -> Vec<Value> {
+  let mut found: Vec<Value> = every_catalogue(data_root)
+    .into_iter()
     .flat_map(|catalogue| {
       catalogue
         .list()

@@ -453,7 +453,12 @@ fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode {
       .map(|at| serde_json::json!({ "at": at })),
   };
 
-  for line in &said {
+  answer(done, &said)
+}
+
+// What a verb answers in JSON, after what it said on the way.
+fn answer(done: Result<serde_json::Value, String>, said: &[String]) -> ExitCode {
+  for line in said {
     eprintln!("bmo-pocket: {line}");
   }
 
@@ -715,20 +720,7 @@ fn rooted(verb: Rooted, data_root: &Path, issuer_token_file: Option<&Path>) -> E
           .map_err(|why| format!("the records do not write: {why}")),
       };
 
-      for line in &said {
-        eprintln!("bmo-pocket: {line}");
-      }
-
-      match done {
-        Ok(value) => {
-          println!("{value}");
-          ExitCode::SUCCESS
-        }
-        Err(why) => {
-          eprintln!("bmo-pocket: {why}");
-          ExitCode::FAILURE
-        }
-      }
+      answer(done, &said)
     }
     Rooted::AppRemove { key } => {
       let mut said = Vec::new();

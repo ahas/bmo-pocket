@@ -23,8 +23,8 @@ pub struct Declared {
 
 // The bounds a manifest keeps.
 const PUBLISHER_MOST: usize = 64;
-const VERSION_MOST: usize = 64;
-const ICON_NAME_MOST: usize = 64;
+pub(crate) const VERSION_MOST: usize = 64;
+pub(crate) const ICON_NAME_MOST: usize = 64;
 /// The categories an extension may list itself under, the seven kinds the store carries.
 pub const CATEGORIES: [&str; 7] =
   ["persona", "memory-pack", "system-prompt", "tool", "app", "skill", "mcp"];
@@ -40,7 +40,8 @@ const POINTS: [(&str, &str, &[&str]); 6] = [
   ("memory-pack", MEMORY_PACK, &["memory_packs"]),
 ];
 
-/// What an extension contributes, by contribution point: each a list of the bundle's paths.
+/// What an extension contributes, by contribution point: each a list of the bundle's paths, or for a built-in of the
+/// names its service gives what it contributes, since nothing of a built-in travels in a bundle.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Contributes {
@@ -58,6 +59,32 @@ pub struct Contributes {
   pub personas: Vec<String>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub system_prompts: Vec<String>,
+}
+
+impl Contributes {
+  pub(crate) fn every(&self) -> [(&str, &Vec<String>); 7] {
+    [
+      ("tools", &self.tools),
+      ("apps", &self.apps),
+      ("skills", &self.skills),
+      ("mcp_servers", &self.mcp_servers),
+      ("memory_packs", &self.memory_packs),
+      ("personas", &self.personas),
+      ("system_prompts", &self.system_prompts),
+    ]
+  }
+}
+
+pub(crate) fn version_fits(version: &str) -> bool {
+  !version.is_empty() && version.len() <= VERSION_MOST
+}
+
+pub(crate) fn category_known(category: &str) -> bool {
+  CATEGORIES.contains(&category)
+}
+
+pub(crate) fn https_address(address: &str) -> bool {
+  address.starts_with("https://")
 }
 
 /// The manifest as a share reads it.
@@ -181,11 +208,7 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     ));
   }
 
-  if let Some(version) = file
-    .version
-    .as_deref()
-    .filter(|version| version.is_empty() || version.len() > VERSION_MOST)
-  {
+  if let Some(version) = file.version.as_deref().filter(|version| !version_fits(version)) {
     return Err(format!(
       "its {EXTENSION} names the version {version:?}; it is 1 to {VERSION_MOST} characters"
     ));
@@ -197,16 +220,14 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     ));
   }
 
-  if let Some(category) = file.categories.iter().find(|category| !CATEGORIES.contains(&category.as_str())) {
+  if let Some(category) = file.categories.iter().find(|category| !category_known(category)) {
     return Err(format!(
       "its {EXTENSION} names the category {category:?}; it is one of {}",
       CATEGORIES.join(", ")
     ));
   }
 
-  if let Some(repository) =
-    file.repository.as_deref().filter(|repository| !repository.starts_with("https://"))
-  {
+  if let Some(repository) = file.repository.as_deref().filter(|repository| !https_address(repository)) {
     return Err(format!(
       "its {EXTENSION} names the repository {repository:?}, which is no https address"
     ));

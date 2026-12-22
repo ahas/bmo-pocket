@@ -36,7 +36,7 @@ use crate::error::HostError;
 use crate::events::Events;
 use crate::handler::{Claimant, Entry, Handler, Host, Refusal};
 use crate::records::{Reach, Records};
-use crate::schedule::{Schedules, now_ms};
+use crate::schedule::Schedules;
 use crate::screens::{self, ScreenFiles, read_screen};
 use crate::toolbook::{TOOLBOOK, Toolbook};
 
@@ -1020,7 +1020,7 @@ async fn schedule_page(
   asked: Result<Query<TimeQuery>, QueryRejection>,
 ) -> Result<Json<SchedulePage>, HostError> {
   let Query(asked) = asked.map_err(malformed)?;
-  let now = now_ms();
+  let now = crate::records::now_ms() as i64;
   let mut every: Vec<(Schedule, usize)> = Vec::new();
 
   for entry in caller.entries(&control.host) {

@@ -8,20 +8,19 @@ use std::collections::HashMap;
 use std::hash::{BuildHasher as _, RandomState};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 
 use bmo_tool::Session;
-use http_body_util::{BodyExt as _, Full};
-use hyper::body::Bytes;
-use hyper::{Request, StatusCode, Uri};
-use hyper_util::rt::TokioIo;
+use hyper::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tokio::net::TcpStream;
 
 use crate::drain::Held;
 use crate::error::HostError;
+use crate::files;
 use crate::handler::{Host, Refusal};
+use crate::outbound::{Call, exchange};
+use crate::records::now_ms;
 
 /// The folder the calls stand under, inside the data root.
 pub const FOLDER: &str = "use";
@@ -194,7 +193,7 @@ impl AsyncCalls {
         Some(end) => end,
         None => {
           let end = End {
-            ended_at: now_ms(),
+            ended_at: now_ms() as i64,
             state: "lost".to_owned(),
             summary: line(&format!("{} was lost: its host died before it ended", request.tool)),
             wake: Wake::fresh(),
@@ -245,7 +244,7 @@ impl AsyncCalls {
       room: asked.room,
       agent: asked.agent,
       via: asked.via,
-      started_at: now_ms(),
+      started_at: now_ms() as i64,
     };
     let place = self.place(&id);
 
@@ -301,7 +300,7 @@ impl AsyncCalls {
       }
 
       let end = End {
-        ended_at: now_ms(),
+        ended_at: now_ms() as i64,
         state: state.to_owned(),
         summary,
         wake: Wake::fresh(),
@@ -491,11 +490,6 @@ fn well_formed(character: char) -> bool {
   character.is_ascii_alphanumeric() || matches!(character, '_' | '-')
 }
 
-/// Now, in epoch milliseconds.
-fn now_ms() -> i64 {
-  SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as i64)
-}
-
 // The line a wake carries for an answer: the tool and the first line of the first text it answered.
 fn answered_summary(tool: &str, result: &Value) -> String {
   let first = result["content"]
@@ -563,45 +557,16 @@ async fn post_json(
   token: &str,
   body: &Value,
 ) -> Result<(StatusCode, Value), String> {
-  let base: Uri = address
-    .parse()
-    .map_err(|why| format!("the receiver address `{address}` does not read: {why}"))?;
-  let host = base
-    .host()
-    .ok_or_else(|| format!("the receiver address `{address}` names no host"))?
-    .to_owned();
-  let port = base.port_u16().unwrap_or(80);
-  let stream = TcpStream::connect((host.as_str(), port))
-    .await
-    .map_err(|why| format!("the receiver at {address} is out of reach: {why}"))?;
-  let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-    .await
-    .map_err(|why| format!("the receiver at {address} could not be spoken to: {why}"))?;
+  let call = Call {
+    service: "receiver",
+    address,
+    method: "POST",
+    token,
+    headers: &[],
+    body: body.to_string(),
+  };
 
-  tokio::spawn(connection);
-
-  let written = serde_json::to_vec(body).map_err(|why| why.to_string())?;
-  let request = Request::builder()
-    .method("POST")
-    .uri(path)
-    .header("host", format!("{host}:{port}"))
-    .header("authorization", format!("Bearer {token}"))
-    .header("content-type", "application/json")
-    .body(Full::new(Bytes::from(written)))
-    .map_err(|why| format!("the wake could not be built: {why}"))?;
-  let answer = sender
-    .send_request(request)
-    .await
-    .map_err(|why| format!("the receiver at {address} is out of reach: {why}"))?;
-  let status = answer.status();
-  let body = answer
-    .into_body()
-    .collect()
-    .await
-    .map_err(|why| format!("the receiver at {address} answered unreadably: {why}"))?
-    .to_bytes();
-
-  Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
+  exchange(call, |_| path.to_owned(), Some("the wake")).await
 }
 
 // The id of the instruction the receiver queued, or why its answer is no queuing.
@@ -621,8 +586,7 @@ fn queued(status: StatusCode, said: &Value) -> Result<i64, String> {
 
 /// `value` kept as JSON at `path`, readable by the host's user alone, written whole or not at all.
 fn keep(path: &Path, value: &impl Serialize) -> Result<(), HostError> {
-  use std::io::Write as _;
-  use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+  use std::os::unix::fs::DirBuilderExt as _;
 
   if let Some(folder) = path.parent() {
     std::fs::DirBuilder::new()
@@ -633,16 +597,8 @@ fn keep(path: &Path, value: &impl Serialize) -> Result<(), HostError> {
   }
 
   let text = serde_json::to_string_pretty(value).map_err(|why| HostError::Unwritable(why.to_string()))?;
-  let written = path.with_extension("json.part");
 
-  std::fs::OpenOptions::new()
-    .write(true)
-    .create(true)
-    .truncate(true)
-    .mode(0o600)
-    .open(&written)
-    .and_then(|mut file| file.write_all(format!("{text}\n").as_bytes()))
-    .and_then(|()| std::fs::rename(&written, path))
+  files::write_private(path, format!("{text}\n").as_bytes())
     .map_err(|why| HostError::Unwritable(format!("{}: {why}", path.display())))
 }
 

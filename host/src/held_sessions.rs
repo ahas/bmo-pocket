@@ -3,14 +3,14 @@
 //! `ttlMs`, and beside it `<name>.token`, which the host writes with the token of the session issued from it.
 
 use std::collections::BTreeSet;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
+use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
 use bmo_tool::{Session, SessionRequest};
 
+use crate::files;
 use crate::records::{Records, now_ms};
 
 /// The folder of the declarations under the host's own folder of the data root.
@@ -123,19 +123,7 @@ fn dropped(dir: &Path, name: &str, records: &Records) -> Result<Option<Arc<Sessi
   Ok(revoked)
 }
 
-// The token written into `<name>.token`, readable by the host's user alone, by way of a staged file renamed over it so
-// a holder never reads half of it.
+// The token written into `<name>.token`, readable by the host's user alone, whole so a holder never reads half of it.
 fn written(dir: &Path, name: &str, token: &str) -> io::Result<()> {
-  let staged = dir.join(format!(".{name}.{TOKEN}.tmp"));
-
-  match fs::remove_file(&staged) {
-    Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-    _ => {}
-  }
-
-  let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&staged)?;
-
-  file.write_all(format!("{token}\n").as_bytes())?;
-  file.sync_all()?;
-  fs::rename(&staged, dir.join(format!("{name}.{TOKEN}")))
+  files::write_private(&dir.join(format!("{name}.{TOKEN}")), format!("{token}\n").as_bytes())
 }

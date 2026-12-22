@@ -1,11 +1,11 @@
 //! The registry (docs/registry.md): one pointer per registered tool under the data root's `tool-host/registry/`,
 //! each naming the placed version of the tool the host serves, written whole under the registry's lock.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs;
 use std::io;
-use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 
+use crate::files::{self, Locked};
 use serde::{Deserialize, Serialize};
 
 /// The pointer files' extension.
@@ -13,6 +13,13 @@ const POINTER: &str = "json";
 
 /// The folder under the host's own the owners' registries of personal tools stand in, one each.
 const OWNERS: &str = "owners";
+
+// A version's name: letters, digits, `-`, `_` and `.`, opening on no dot.
+pub(crate) fn version_name(name: &str) -> bool {
+  !name.is_empty()
+    && !name.starts_with('.')
+    && name.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '-' | '_' | '.'))
+}
 
 /// An owner's name as a folder holds it: letters, digits, `-` and `_`, as an account's key is written.
 pub fn owner_name(name: &str) -> bool {
@@ -51,18 +58,6 @@ pub struct Pointer {
 pub struct Registry {
   /// The host's own folder under the data root, `tool-host/`.
   pub root: PathBuf,
-}
-
-/// The registry's lock, held until it is dropped.
-pub struct Locked(File);
-
-impl Drop for Locked {
-  fn drop(&mut self) {
-    // SAFETY: an unlock of the descriptor this value owns; an error is no harm, as closing it unlocks too.
-    unsafe {
-      libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
-    }
-  }
 }
 
 impl Registry {
@@ -153,20 +148,7 @@ impl Registry {
   /// The registry's lock, waited for: every change to the registry, and the host's taking away of the versions no
   /// pointer names, is made under it.
   pub fn lock(&self) -> io::Result<Locked> {
-    fs::create_dir_all(&self.root)?;
-
-    let file = OpenOptions::new()
-      .create(true)
-      .truncate(false)
-      .write(true)
-      .open(self.root.join("registry.lock"))?;
-
-    // SAFETY: a lock on the descriptor `file` owns, which it keeps until `Locked` is dropped.
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
-      return Err(io::Error::last_os_error());
-    }
-
-    Ok(Locked(file))
+    files::lock(&self.root, "registry.lock")
   }
 
   /// Every pointer that reads, by name, and why each that does not read was left out.
@@ -209,15 +191,11 @@ impl Registry {
     serde_json::from_str(&text).ok()
   }
 
-  /// The pointer written whole in one step: beside its place under a name of its own, then renamed over the old.
+  /// The pointer written whole in one step.
   pub fn point(&self, pointer: &Pointer) -> io::Result<()> {
-    fs::create_dir_all(self.pointers())?;
-
-    let staged = self.pointers().join(format!(".{}.{POINTER}.next", pointer.name));
     let text = serde_json::to_string_pretty(pointer).map_err(io::Error::other)?;
 
-    fs::write(&staged, text)?;
-    fs::rename(&staged, self.pointer_file(&pointer.name))
+    files::write_whole(&self.pointer_file(&pointer.name), text.as_bytes())
   }
 
   /// The pointer of the tool of this name taken away; whether there was one.

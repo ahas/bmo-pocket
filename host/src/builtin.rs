@@ -13,7 +13,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalogue::{PackedMemory, SKILL, front_matter_description};
 use crate::chain::Chain;
-use crate::extension::{CATEGORIES, dependency_name, publisher_name};
+use crate::extension::{
+  CATEGORIES, Contributes, ICON_NAME_MOST, VERSION_MOST, category_known, dependency_name, https_address,
+  publisher_name, version_fits,
+};
+use crate::files;
 use crate::records::now_ms;
 
 /// The folder under the host's own the built-in records stand in, beside `catalogue/`.
@@ -36,41 +40,6 @@ const HOLDER: &str = "deploy/brain-holder.toml";
 
 // The publisher a service that names none publishes under: the platform's own.
 const DEFAULT_PUBLISHER: &str = "bmo";
-
-/// What a built-in contributes, by contribution point: each a list of the names the service gives what it
-/// contributes, since nothing of a built-in travels in a bundle.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Contributes {
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub tools: Vec<String>,
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub apps: Vec<String>,
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub skills: Vec<String>,
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub mcp_servers: Vec<String>,
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub memory_packs: Vec<String>,
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub personas: Vec<String>,
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub system_prompts: Vec<String>,
-}
-
-impl Contributes {
-  fn every(&self) -> [(&str, &Vec<String>); 7] {
-    [
-      ("tools", &self.tools),
-      ("apps", &self.apps),
-      ("skills", &self.skills),
-      ("mcp_servers", &self.mcp_servers),
-      ("memory_packs", &self.memory_packs),
-      ("personas", &self.personas),
-      ("system_prompts", &self.system_prompts),
-    ]
-  }
-}
 
 /// The manifest as a service writes it in its own repository.
 #[derive(Deserialize)]
@@ -197,22 +166,19 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
 
   if let Some(icon_name) = file.icon_name.as_deref().filter(|icon| !crate::extension::icon_name_ok(icon)) {
     return Err(format!(
-      "{shown}: the icon name {icon_name:?} is 1 to 64 lower-case letters, digits and `-`"
+      "{shown}: the icon name {icon_name:?} is 1 to {ICON_NAME_MOST} lower-case letters, digits and `-`"
     ));
   }
 
-  if let Some(version) = file.version.as_deref().filter(|version| version.is_empty() || version.len() > 64)
-  {
-    return Err(format!("{shown}: the version {version:?} is 1 to 64 characters"));
+  if let Some(version) = file.version.as_deref().filter(|version| !version_fits(version)) {
+    return Err(format!("{shown}: the version {version:?} is 1 to {VERSION_MOST} characters"));
   }
 
-  if let Some(category) = file.categories.iter().find(|one| !CATEGORIES.contains(&one.as_str())) {
+  if let Some(category) = file.categories.iter().find(|one| !category_known(one)) {
     return Err(format!("{shown}: {category:?} is no category; it is one of {}", CATEGORIES.join(", ")));
   }
 
-  if let Some(repository) =
-    file.repository.as_deref().filter(|repository| !repository.starts_with("https://"))
-  {
+  if let Some(repository) = file.repository.as_deref().filter(|repository| !https_address(repository)) {
     return Err(format!("{shown}: the repository {repository:?} is no https address"));
   }
 
@@ -470,7 +436,7 @@ pub fn declare(
 
   let written = serde_json::to_string(&built).map_err(|why| why.to_string())?;
 
-  fs::write(&into, written).map_err(|why| format!("{}: {why}", into.display()))?;
+  files::write_whole(&into, written.as_bytes()).map_err(|why| format!("{}: {why}", into.display()))?;
   said.push(format!("declared the built-in extension {}", built.name));
   Ok(built)
 }

@@ -11,6 +11,7 @@ use chrono::{Local, TimeZone};
 use serde_json::{Map, Value};
 
 use crate::handler::{Entry, Host};
+use crate::records::now_ms;
 
 /// The holder a scheduled call's record names.
 pub const HOLDER: &str = "schedule";
@@ -35,29 +36,6 @@ pub struct ScheduleState {
   pub running: bool,
 }
 
-// Where one schedule stands.
-struct Standing {
-  cron: String,
-  arguments: Map<String, Value>,
-  next_at: Option<i64>,
-  last_at: Option<i64>,
-  last_error: Option<String>,
-  running: bool,
-}
-
-impl Standing {
-  fn state(&self) -> ScheduleState {
-    ScheduleState {
-      cron: self.cron.clone(),
-      arguments: self.arguments.clone(),
-      next_at: self.next_at,
-      last_at: self.last_at,
-      last_error: self.last_error.clone(),
-      running: self.running,
-    }
-  }
-}
-
 /// A schedule a beat found due: its entry, the arguments it is handed and the time it was due.
 pub struct Due {
   pub key: Key,
@@ -69,7 +47,7 @@ pub struct Due {
 /// Every schedule of the catalogue, and where each stands.
 #[derive(Default)]
 pub struct Schedules {
-  standing: Mutex<BTreeMap<Key, Standing>>,
+  standing: Mutex<BTreeMap<Key, ScheduleState>>,
 }
 
 // The pattern's first time after `now`, in epoch milliseconds, read in the machine's local zone; none where it names
@@ -112,7 +90,7 @@ pub fn record(entry: &Entry, at: i64) -> Session {
 }
 
 impl Schedules {
-  fn standing(&self) -> MutexGuard<'_, BTreeMap<Key, Standing>> {
+  fn standing(&self) -> MutexGuard<'_, BTreeMap<Key, ScheduleState>> {
     self.standing.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 
@@ -142,7 +120,7 @@ impl Schedules {
         if !same {
           standing.insert(
             key,
-            Standing {
+            ScheduleState {
               cron: schedule.cron.clone(),
               arguments: schedule.arguments.clone(),
               next_at: next_after(&pattern, now),
@@ -202,7 +180,7 @@ impl Schedules {
       .iter()
       .enumerate()
       .map(|(at, schedule)| match standing.get(&(full.clone(), at)) {
-        Some(one) if one.cron == schedule.cron && one.arguments == schedule.arguments => one.state(),
+        Some(one) if one.cron == schedule.cron && one.arguments == schedule.arguments => one.clone(),
         _ => ScheduleState {
           cron: schedule.cron.clone(),
           arguments: schedule.arguments.clone(),
@@ -239,7 +217,7 @@ pub async fn call(host: Arc<Host>, schedules: Arc<Schedules>, due: Due) {
 /// a task of its own, which the stop waits on.
 pub async fn keep(host: Arc<Host>, schedules: Arc<Schedules>, every: Duration) {
   while !host.drain.is_stopping() {
-    for due in schedules.beat(&host.every(), now_ms()) {
+    for due in schedules.beat(&host.every(), now_ms() as i64) {
       let finishing = host.drain.finishing();
       let called = call(host.clone(), schedules.clone(), due);
 
@@ -251,9 +229,4 @@ pub async fn keep(host: Arc<Host>, schedules: Arc<Schedules>, every: Duration) {
 
     tokio::time::sleep(every).await;
   }
-}
-
-/// Now, in epoch milliseconds, as the schedules read it.
-pub fn now_ms() -> i64 {
-  Local::now().timestamp_millis()
 }

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::files;
 use bmo_pocket_client::Connection;
 use bmo_tool::Session;
 use sha2::{Digest, Sha256};
@@ -27,8 +28,9 @@ pub struct Records {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordId(pub String);
 
-fn digest(token: &str) -> String {
-  Sha256::digest(token.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+/// The SHA-256 of `bytes` in lowercase hexadecimal.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+  format!("{:x}", Sha256::digest(bytes))
 }
 
 /// What a request on the tools face marks a server reached by: the records, and the record the request was
@@ -136,13 +138,9 @@ impl Records {
   /// A record kept, and the fresh token it is known by from now on.
   pub fn issue(&self, session: Session) -> io::Result<String> {
     let token = fresh_token();
-    let hash = digest(&token);
-    let staged = self.dir.join(format!(".{hash}.json.tmp"));
-    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&staged)?;
+    let hash = sha256_hex(token.as_bytes());
 
-    file.write_all(&serde_json::to_vec(&session)?)?;
-    file.sync_all()?;
-    fs::rename(&staged, self.file(&hash))?;
+    files::write_private(&self.file(&hash), &serde_json::to_vec(&session)?)?;
     self
       .held
       .write()
@@ -155,7 +153,7 @@ impl Records {
   /// A record taken back, and the session it held, whose kept values its taker ends; a token that names none
   /// is already taken back.
   pub fn revoke(&self, token: &str) -> io::Result<Option<Arc<Session>>> {
-    let hash = digest(token);
+    let hash = sha256_hex(token.as_bytes());
     let gone = self.held.write().expect("the records' lock is never poisoned").remove(&hash);
 
     self.forget(&hash);
@@ -188,7 +186,7 @@ impl Records {
 
   /// The record a token names and its id, where it names one that has not lapsed.
   pub fn get(&self, token: &str) -> Option<(RecordId, Arc<Session>)> {
-    let hash = digest(token);
+    let hash = sha256_hex(token.as_bytes());
     let found = self.held.read().expect("the records' lock is never poisoned").get(&hash).cloned()?;
 
     if found.lapsed(now_ms()) {

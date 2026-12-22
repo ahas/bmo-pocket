@@ -92,35 +92,10 @@ pub fn hosted_names(tools: &[Tool]) -> Vec<(String, &Tool)> {
 
 /// Every tool of every namespace the session sees, read page by page.
 pub async fn every_hosted(client: &Pocket) -> Result<Vec<Tool>, Failure> {
-  let mut namespaces = Vec::new();
-  let mut after = None;
-
-  loop {
-    let page = client.namespaces(&NameQuery { after, limit: None }).await?;
-
-    after = page.items.last().map(|namespace| namespace.name.clone());
-    namespaces.extend(page.items.into_iter().map(|namespace| namespace.name));
-
-    if !page.more || after.is_none() {
-      break;
-    }
-  }
-
   let mut tools = Vec::new();
 
-  for namespace in namespaces {
-    let mut after = None;
-
-    loop {
-      let page = client.tools(&namespace, &NameQuery { after, limit: None }).await?;
-
-      after = page.items.last().map(|tool| tool.name.clone());
-      tools.extend(page.items);
-
-      if !page.more || after.is_none() {
-        break;
-      }
-    }
+  for namespace in client.every_namespace(None).await? {
+    tools.extend(client.every_tool(&namespace.name, None).await?);
   }
 
   Ok(tools)

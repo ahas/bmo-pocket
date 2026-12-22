@@ -45,7 +45,7 @@ fn fresh(prefix: &str) -> String {
 }
 
 /// The variables of the host's own environment every call is handed, where the host holds them.
-pub const KEPT: [&str; 3] = ["PATH", "HOME", "XDG_RUNTIME_DIR"];
+const KEPT: [&str; 3] = ["PATH", "HOME", "XDG_RUNTIME_DIR"];
 
 /// The command a placed tool's run words name: started in its placed folder, the first word read there where a
 /// file of that name stands in it, in a clean environment, each layer laid over the one before it — the host's
@@ -58,14 +58,8 @@ fn command(host: &Host, tool: &PlacedTool, session: &Session) -> Command {
   let program = if own.is_file() { own.into_os_string() } else { run[0].clone().into() };
   let mut command = Command::new(program);
 
-  command.args(&run[1..]).current_dir(&tool.dir).env_clear();
-
-  for kept in KEPT.iter().copied().chain(host.pass_env.iter().map(String::as_str)) {
-    if let Some(value) = std::env::var_os(kept) {
-      command.env(kept, value);
-    }
-  }
-
+  command.args(&run[1..]).current_dir(&tool.dir);
+  clean_environment(&mut command, host.pass_env.iter().map(String::as_str));
   command.envs(&session.variables);
 
   match session.file_variables() {
@@ -77,6 +71,18 @@ fn command(host: &Host, tool: &PlacedTool, session: &Session) -> Command {
 
   ended_with_host(&mut command);
   command
+}
+
+/// A command's environment emptied, then given what every tool's process keeps of the host's and the variables
+/// `passed` names, each where the host holds it.
+pub(crate) fn clean_environment<'a>(command: &mut Command, passed: impl IntoIterator<Item = &'a str>) {
+  command.env_clear();
+
+  for kept in KEPT.into_iter().chain(passed) {
+    if let Some(value) = std::env::var_os(kept) {
+      command.env(kept, value);
+    }
+  }
 }
 
 /// A command started in a process group of its own, ended when the host ends.
@@ -377,14 +383,8 @@ async fn relayed(
   let handed = Handed::new(asked, record);
   let mut command = Command::new(program);
 
-  command.args(words).arg(request).current_dir(&tool.dir).env_clear();
-
-  for kept in KEPT {
-    if let Some(value) = std::env::var_os(kept) {
-      command.env(kept, value);
-    }
-  }
-
+  command.args(words).arg(request).current_dir(&tool.dir);
+  clean_environment(&mut command, []);
   ended_with_host(&mut command);
   run_once(command, tool, &handed).await
 }

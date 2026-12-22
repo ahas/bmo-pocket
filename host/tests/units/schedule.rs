@@ -13,7 +13,7 @@ async fn a_schedule_due_is_called_once_under_a_record_of_its_own() {
   let fixture = Fixture::new();
   let schedules = Arc::new(Schedules::default());
   let entries = fixture.host.every();
-  let started = schedule::now_ms();
+  let started = mcp_host::records::now_ms() as i64;
 
   assert!(schedules.beat(&entries, started).is_empty());
 

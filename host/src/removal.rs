@@ -8,27 +8,13 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::catalogue::{Catalogue, catalogues, uninstall};
-use crate::registry::{Registry, owner_name};
+use crate::catalogue::{Catalogue, catalogues, every_catalogue, uninstall};
+use crate::registry::Registry;
 
 // An account's, a unit's or a company's id: positive decimal digits.
 pub fn id(given: &str) -> Option<&str> {
   let digits = !given.is_empty() && given.len() <= 20 && given.bytes().all(|byte| byte.is_ascii_digit());
   (digits && given.bytes().any(|byte| byte != b'0')).then_some(given)
-}
-
-// Every company's catalogue standing under the data root.
-fn every_catalogue(data_root: &Path) -> Vec<Catalogue> {
-  let mut companies: Vec<String> = fs::read_dir(catalogues(data_root))
-    .into_iter()
-    .flatten()
-    .flatten()
-    .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-    .filter_map(|entry| entry.file_name().into_string().ok())
-    .filter(|name| owner_name(name))
-    .collect();
-  companies.sort();
-  companies.iter().filter_map(|company| Catalogue::of(data_root, company).ok()).collect()
 }
 
 /// What the host keeps of an account, and the removal takes.

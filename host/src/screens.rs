@@ -14,9 +14,9 @@ use bmo_tool::manifest::{
   SCREEN_WORDS, inside, screen_name, screen_path,
 };
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+use crate::records::sha256_hex;
 use crate::relay::{Opened, open};
 
 /// What the host's copy of a tool holds of its screen: its words, the layer it was built on, its index of files by
@@ -35,10 +35,6 @@ fn sha256_text(text: &str) -> bool {
 }
 
 /// The SHA-256 of some bytes in lowercase hexadecimal.
-pub fn sha256_hex(bytes: &[u8]) -> String {
-  format!("{:x}", Sha256::digest(bytes))
-}
-
 fn read_json(dir: &Path, file: &str) -> Result<(Vec<u8>, Value), String> {
   let path = dir.join(SCREEN_FOLDER).join(file);
   let bytes = std::fs::read(&path).map_err(|why| format!("{SCREEN_FOLDER}/{file}: {why}"))?;

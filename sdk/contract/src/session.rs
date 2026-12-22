@@ -119,15 +119,7 @@ impl Session {
   /// which the host's reader judges by the relations the session's person holds, and why where the file does not
   /// stand or does not read as `{"apps": [<key>…]}`, which its reader takes as every app withheld.
   pub fn withheld_apps(&self) -> Result<Option<Withheld>, String> {
-    let Some(file) = &self.withheld_apps_file else {
-      return Ok(None);
-    };
-    let text = std::fs::read_to_string(file)
-      .map_err(|why| format!("its withheld-apps file {}: {why}", file.display()))?;
-    let read: WithheldFile = serde_json::from_str(&text)
-      .map_err(|why| format!("its withheld-apps file {} does not read: {why}", file.display()))?;
-
-    Ok(Some(Withheld::Some(read.apps)))
+    Ok(self.withheld_file()?.map(|read| Withheld::Some(read.apps)))
   }
 
   /// What its owner's personal tools may reach beyond their own folders, read afresh from its `withheldAppsFile`:
@@ -135,15 +127,21 @@ impl Session {
   /// host's reader judges by the relations the session's person holds; why where the file does not stand or does
   /// not read, which its reader takes as neither.
   pub fn personal_reach(&self) -> Result<Option<Reach>, String> {
+    Ok(self.withheld_file()?.map(|read| read.personal))
+  }
+
+  // Its `withheldAppsFile` read afresh: none where it names no file, and why where the file does not stand or does
+  // not read.
+  fn withheld_file(&self) -> Result<Option<WithheldFile>, String> {
     let Some(file) = &self.withheld_apps_file else {
       return Ok(None);
     };
     let text = std::fs::read_to_string(file)
       .map_err(|why| format!("its withheld-apps file {}: {why}", file.display()))?;
-    let read: WithheldFile = serde_json::from_str(&text)
-      .map_err(|why| format!("its withheld-apps file {} does not read: {why}", file.display()))?;
 
-    Ok(Some(read.personal))
+    serde_json::from_str(&text)
+      .map(Some)
+      .map_err(|why| format!("its withheld-apps file {} does not read: {why}", file.display()))
   }
 }
 

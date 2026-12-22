@@ -17,13 +17,13 @@ use mcp_host::install;
 use mcp_host::records::Records;
 use mcp_host::registry::Registry;
 use mcp_host::schedule::Schedules;
-use mcp_host::screens::sha256_hex;
 use mcp_host::server;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 
 use crate::support::{self, MODULE, SCHEMA, Scratch};
+use mcp_host::records::sha256_hex;
 
 const ISSUER: &str = "issuer-token-for-screens";
 const CHUNK: &str = "export const one = 1;\n";

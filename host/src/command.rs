@@ -5,14 +5,13 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use bmo_pocket_client::{
-  Failure, Granted, NameQuery, Pocket, SessionRequest, Tool, ToolCallRequest, ToolResult,
-};
+use bmo_pocket_client::{Failure, Granted, Pocket, SessionRequest, Tool, ToolCallRequest, ToolResult};
 use clap::Subcommand;
 use http::StatusCode;
 use serde_json::{Map, Value};
 
 use crate::records::now_ms;
+use crate::toolbook::first_sentence;
 
 /// Every noun this command declares, as `bmo-pocket nouns` prints them: `tool` itself, which answers its usage, and
 /// its four nouns, which the longest match reaches first.
@@ -190,71 +189,16 @@ async fn entry(client: &Pocket, target: &FullName) -> Result<Tool, String> {
   })
 }
 
-// Every namespace the token sees, in order of name, every page read.
-async fn namespaces(client: &Pocket) -> Result<Vec<String>, String> {
-  let mut found = Vec::new();
-  let mut after = None;
-
-  loop {
-    let page = client
-      .namespaces(&NameQuery {
-        after,
-        limit: Some(PAGE),
-      })
-      .await
-      .map_err(|failure| failure.to_string())?;
-    let Some(last) = page.items.last() else {
-      break;
-    };
-
-    after = Some(last.name.clone());
-    found.extend(page.items.into_iter().map(|namespace| namespace.name));
-
-    if !page.more {
-      break;
-    }
-  }
-
-  Ok(found)
-}
-
-// Every entry of one namespace the token sees, in order of name, every page read.
-async fn tools(client: &Pocket, namespace: &str) -> Result<Vec<Tool>, String> {
-  let mut found = Vec::new();
-  let mut after = None;
-
-  loop {
-    let page = client
-      .tools(
-        namespace,
-        &NameQuery {
-          after,
-          limit: Some(PAGE),
-        },
-      )
-      .await
-      .map_err(|failure| failure.to_string())?;
-    let Some(last) = page.items.last() else {
-      break;
-    };
-
-    after = Some(last.name.clone());
-    found.extend(page.items);
-
-    if !page.more {
-      break;
-    }
-  }
-
-  Ok(found)
-}
-
 async fn list(client: &Pocket, words: &[String]) -> Result<Answered, String> {
   let wanted: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
   let mut lines = Vec::new();
 
-  for namespace in namespaces(client).await? {
-    for tool in tools(client, &namespace).await? {
+  for namespace in client.every_namespace(Some(PAGE)).await.map_err(|failure| failure.to_string())? {
+    for tool in client
+      .every_tool(&namespace.name, Some(PAGE))
+      .await
+      .map_err(|failure| failure.to_string())?
+    {
       let name = format!("{}/{}", tool.namespace, tool.name);
       let said = format!("{name} {}", tool.description).to_lowercase();
 
@@ -265,13 +209,6 @@ async fn list(client: &Pocket, words: &[String]) -> Result<Answered, String> {
   }
 
   Ok(Answered::ok(lines))
-}
-
-// A description's first sentence.
-fn first_sentence(text: &str) -> &str {
-  let text = text.trim();
-
-  text.find(". ").map_or(text, |end| &text[..=end])
 }
 
 // One entry on its line: its full name, marked where it is for the system alone, and its first sentence.

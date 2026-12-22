@@ -24,7 +24,7 @@ use serde_json::Value;
 use tokio::process::Command;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::running::{KEPT, ended_with_host};
+use crate::running::{clean_environment, ended_with_host};
 
 /// The registration's file name, in the file a person writes and in its placed version.
 pub const REGISTRATION: &str = "server.toml";
@@ -452,14 +452,8 @@ impl Link {
   fn command(&self, stdio: &StdioPart) -> Command {
     let mut command = Command::new(&stdio.command[0]);
 
-    command.args(&stdio.command[1..]).current_dir(&self.dir).env_clear();
-
-    for kept in KEPT {
-      if let Some(value) = std::env::var_os(kept) {
-        command.env(kept, value);
-      }
-    }
-
+    command.args(&stdio.command[1..]).current_dir(&self.dir);
+    clean_environment(&mut command, []);
     command.envs(&stdio.env);
     ended_with_host(&mut command);
     command

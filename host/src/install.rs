@@ -15,8 +15,10 @@ use bmo_tool::manifest::{AppPart, MANIFEST, Manifest};
 
 use crate::chain::{CAPABILITY_RELATION, Chain, NAMESPACE, capability_object, capability_subject};
 use crate::external::{REGISTRATION, Registration};
+use crate::outbound::blocking;
 use crate::placed::{platform_faults, schema_faults};
 use crate::records::now_ms;
+use crate::registry::version_name;
 use crate::registry::{Pointer, Registry, owner_name};
 
 /// One put as it is asked.
@@ -50,10 +52,27 @@ impl Drop for Scratch {
   }
 }
 
-impl Scratch {
-  fn keep(mut self) {
-    self.0 = None;
+// The pointer written, under the registry's lock the caller holds: the staged version first placed where one is
+// given, and taken away again where the pointer cannot be written.
+fn place(registry: &Registry, pointer: &Pointer, staging: Option<Scratch>) -> Result<(), String> {
+  let mut placed = false;
+
+  if let Some(mut staging) = staging
+    && let Some(staged) = &staging.0
+  {
+    fs::rename(staged, &pointer.dir)
+      .map_err(|why| format!("{} could not be placed: {why}", pointer.dir.display()))?;
+    staging.0 = None;
+    placed = true;
   }
+
+  registry.point(pointer).map_err(|why| {
+    if placed {
+      let _ = fs::remove_dir_all(&pointer.dir);
+    }
+
+    format!("the registry could not point at {}: {why}", pointer.name)
+  })
 }
 
 // A fresh name, for a version or a clone no other put holds.
@@ -314,21 +333,6 @@ pub async fn capability_relations(
   said
 }
 
-// Run to the end where a verb of the registry, which stands in no runtime, writes a relation.
-fn blocking<T: Send + 'static>(
-  work: impl std::future::Future<Output = T> + Send + 'static,
-) -> Result<T, String> {
-  std::thread::spawn(move || {
-    tokio::runtime::Builder::new_current_thread()
-      .enable_all()
-      .build()
-      .map_err(|why| why.to_string())
-      .map(|runtime| runtime.block_on(work))
-  })
-  .join()
-  .map_err(|_| "the relation's thread failed".to_owned())?
-}
-
 /// A tool put: checked, staged as a version of its own, read again as the host reads it, then placed and pointed
 /// at under the registry's lock; its `after_deploy` run once it stands.
 pub fn put(registry: &Registry, asked: &Put, said: &mut Vec<String>) -> Result<(), String> {
@@ -397,9 +401,6 @@ pub fn put(registry: &Registry, asked: &Put, said: &mut Vec<String>) -> Result<(
   }
 
   clash(registry, &name, &manifest)?;
-  fs::rename(&staged, &placed).map_err(|why| format!("{} could not be placed: {why}", placed.display()))?;
-  staging.keep();
-
   let pointer = Pointer {
     name: name.clone(),
     version: version.clone(),
@@ -411,12 +412,7 @@ pub fn put(registry: &Registry, asked: &Put, said: &mut Vec<String>) -> Result<(
     put_at: now_ms(),
   };
 
-  if let Err(why) = registry.point(&pointer) {
-    let _ = fs::remove_dir_all(&placed);
-
-    return Err(format!("the registry could not point at {name}: {why}"));
-  }
-
+  place(registry, &pointer, Some(staging))?;
   drop(locked);
 
   said.push(match standing {
@@ -426,7 +422,7 @@ pub fn put(registry: &Registry, asked: &Put, said: &mut Vec<String>) -> Result<(
 
   let (chain, service) = (asked.chain.clone(), asked.service.clone());
 
-  said.extend(blocking(async move {
+  said.extend(blocking("relation's", async move {
     capability_relations(&chain, service.as_deref(), &capabilities).await
   })?);
 
@@ -501,9 +497,6 @@ pub fn register_server(registry: &Registry, asked: &Put, said: &mut Vec<String>)
     replaces(standing, asked.service.as_deref())?;
   }
 
-  fs::rename(&staged, &placed).map_err(|why| format!("{} could not be placed: {why}", placed.display()))?;
-  staging.keep();
-
   let pointer = Pointer {
     name: name.clone(),
     version: version.clone(),
@@ -515,12 +508,7 @@ pub fn register_server(registry: &Registry, asked: &Put, said: &mut Vec<String>)
     put_at: now_ms(),
   };
 
-  if let Err(why) = registry.point(&pointer) {
-    let _ = fs::remove_dir_all(&placed);
-
-    return Err(format!("the registry could not point at {name}: {why}"));
-  }
-
+  place(registry, &pointer, Some(staging))?;
   drop(locked);
 
   said.push(match standing {
@@ -531,7 +519,7 @@ pub fn register_server(registry: &Registry, asked: &Put, said: &mut Vec<String>)
   let (chain, service) = (asked.chain.clone(), asked.service.clone());
   let capabilities: BTreeSet<String> = registration.capabilities.iter().cloned().collect();
 
-  said.extend(blocking(async move {
+  said.extend(blocking("relation's", async move {
     capability_relations(&chain, service.as_deref(), &capabilities).await
   })?);
 
@@ -637,13 +625,6 @@ pub fn list(registry: &Registry, json: bool, said: &mut Vec<String>) -> Result<(
   Ok(())
 }
 
-// A version's name as an owner's machine names it: letters, digits, `-`, `_` and `.`, opening on no dot.
-fn version_name(name: &str) -> bool {
-  !name.is_empty()
-    && !name.starts_with('.')
-    && name.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '-' | '_' | '.'))
-}
-
 // The owner's registry, refused where the account is no owner's name.
 fn owned(registry: &Registry, owner: &str) -> Result<Registry, String> {
   if !owner_name(owner) {
@@ -722,17 +703,15 @@ pub fn put_owned(
 
   clash(&owned, &name, &manifest)?;
 
-  if placed.join(MANIFEST).exists() {
+  let stands = placed.join(MANIFEST).exists();
+
+  if stands {
     let kept = Manifest::read(&placed, &name)
       .map_err(|why| format!("{name}: its standing version {version} does not read: {why}"))?;
 
     if let Some(why) = schema_faults(&kept).or_else(|| kept.personal_faults().err()) {
       return Err(format!("{name}: its standing version {version}: {why}"));
     }
-  } else {
-    fs::rename(&staged, &placed)
-      .map_err(|why| format!("{} could not be placed: {why}", placed.display()))?;
-    staging.keep();
   }
 
   let pointer = Pointer {
@@ -746,9 +725,7 @@ pub fn put_owned(
     put_at: now_ms(),
   };
 
-  owned
-    .point(&pointer)
-    .map_err(|why| format!("the registry could not point at {name}: {why}"))?;
+  place(&owned, &pointer, (!stands).then_some(staging))?;
   drop(locked);
 
   said.push(match standing {
@@ -773,7 +750,7 @@ fn own_relation(chain: &Chain, owner: &str) -> Result<String, String> {
   let object = format!("{NAMESPACE}/personal:{owner}");
   let chain = chain.clone();
 
-  blocking(async move { chain.relate((&person, "owner", &object)).await })?.map_err(|why| {
+  blocking("relation's", async move { chain.relate((&person, "owner", &object)).await })?.map_err(|why| {
     format!("{owner}'s standing as the owner of their personal tools was not written: {why}")
   })
 }
