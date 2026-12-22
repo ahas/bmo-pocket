@@ -5,40 +5,42 @@
 //! "The issuer" below is the holder of the issuer token or a unit calling under a key that holds the
 //! relation the route asks.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use axum::body::{Body, Bytes};
+use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Extension, Path, Query, Request, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, delete, get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use bmo_console_face::ConsoleFace;
 use bmo_pocket_client::{
-  CallInHand, CancelRequest, Claim, ClaimRequest, Event, EventPage, EventQuery, Health, NameQuery,
-  Namespace, NamespacePage, Schedule, SchedulePage, ScreenCallRequest, ScreenPage, Server, ServerPage,
-  SessionPage, SessionQuery, StandingSession, TimeQuery, Tool, ToolCall, ToolCallRequest, ToolPage,
-  ToolResult, ToolSession, UseQuery,
+  CallInHand, CancelRequest, Claim, ClaimRequest, Health, NameQuery, Namespace, NamespacePage, Schedule,
+  SchedulePage, ScreenCallRequest, ScreenPage, Server, ServerPage, SessionPage, SessionQuery,
+  StandingSession, TimeQuery, Tool, ToolCall, ToolCallRequest, ToolPage, ToolResult, ToolSession, UseQuery,
 };
 use bmo_tool::manifest::PERSONAL_NAMESPACE;
 use bmo_tool::{Session, SessionRequest};
-use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
-use rmcp::transport::{StreamableHttpServerConfig, StreamableHttpService};
 use serde_json::Value;
 
 use crate::account::{Admission, HOST, TOOLBOOK as TOOLBOOK_SHARED, subject_of};
-use crate::async_calls::{self, Asked, AsyncCalls};
+use crate::async_calls::{self, AsyncCalls};
 use crate::error::HostError;
-use crate::events::Events;
-use crate::handler::{Claimant, Entry, Handler, Host, Refusal};
+use crate::handler::{Claimant, Entry, Host, Refusal};
 use crate::records::{Reach, Records};
 use crate::schedule::Schedules;
 use crate::screens::{self, ScreenFiles, read_screen};
-use crate::toolbook::{TOOLBOOK, Toolbook};
+
+mod console;
+mod events;
+mod tools_face;
+
+pub use console::{Screen, console};
+use events::events;
+pub use tools_face::{Tools, tools};
 
 // The token a request carries, as `Authorization: Bearer <token>`.
 fn bearer(request: &Request) -> Option<&str> {
@@ -97,123 +99,6 @@ async fn authorise_where_named(
     id,
   });
   next.run(request).await
-}
-
-async fn unknown_namespace(uri: Uri) -> HostError {
-  HostError::UnknownNamespace(uri.path().trim_start_matches("/mcp/").to_owned())
-}
-
-// How every server the host serves speaks: stateless, each answer one JSON body.
-fn stateless() -> StreamableHttpServerConfig {
-  let mut config = StreamableHttpServerConfig::default();
-
-  config.legacy_session_mode = false;
-  config.json_response = true;
-  config.sse_keep_alive = None;
-  config
-}
-
-// One request on a namespace's path, served where a placed manifest declares that namespace as the catalogue stands
-// at the request and the session's record names it, and answered 404 otherwise.
-async fn namespace(
-  State(tools): State<Tools>,
-  Path(namespace): Path<String>,
-  request: Request,
-) -> Response {
-  let named = request
-    .extensions()
-    .get::<Arc<Session>>()
-    .is_some_and(|session| session.uses(&namespace));
-
-  if !named || !tools.host.namespaces().contains(&namespace) {
-    return HostError::UnknownNamespace(namespace).into_response();
-  }
-
-  let host = tools.host.clone();
-  let service = StreamableHttpService::new(
-    move || {
-      Ok(Handler {
-        namespace: namespace.clone(),
-        host: host.clone(),
-      })
-    },
-    Arc::new(NeverSessionManager::default()),
-    stateless(),
-  );
-
-  service.handle(request).await.map(Body::new)
-}
-
-/// What the tools face stands on: the host it asks, and the calls it keeps for its sessions.
-#[derive(Clone)]
-pub struct Tools {
-  host: Arc<Host>,
-  calls: Arc<AsyncCalls>,
-}
-
-/// The namespaces, each at `/mcp/<namespace>`, the toolbook at `/mcp/toolbook`, and the asynchronous calls at
-/// `/use`, served as streamable HTTP with no session kept: every request stands alone and is known by its token,
-/// but for a toolbook request carrying none, which is read with no session.
-pub fn tools(records: Arc<Records>, host: Arc<Host>, calls: Arc<AsyncCalls>) -> Router {
-  let book = host.clone();
-  let toolbook = StreamableHttpService::new(
-    move || Ok(Toolbook { host: book.clone() }),
-    Arc::new(NeverSessionManager::default()),
-    stateless(),
-  );
-  let read_where_named = Router::new()
-    .route_service(&format!("/mcp/{TOOLBOOK}"), toolbook)
-    .layer(middleware::from_fn_with_state((records.clone(), host.clone()), authorise_where_named));
-
-  Router::new()
-    .route("/mcp/{namespace}", any(namespace))
-    .route("/use", post(start_call).get(list_calls))
-    .route("/use/{id}", get(one_call))
-    .with_state(Tools {
-      host: host.clone(),
-      calls,
-    })
-    .fallback(unknown_namespace)
-    .layer(middleware::from_fn_with_state((records, host), authorise))
-    .merge(read_where_named)
-}
-
-// A session's call asked to be run by the host: its id and state answered once it is under way.
-async fn start_call(
-  State(tools): State<Tools>,
-  Extension(reach): Extension<Reach>,
-  Extension(session): Extension<Arc<Session>>,
-  body: Bytes,
-) -> Result<Json<Value>, HostError> {
-  let asked: Asked =
-    serde_json::from_slice(&body).map_err(|why| HostError::MalformedRequest(why.to_string()))?;
-
-  Ok(Json(tools.calls.start(tools.host.clone(), session, reach.id.0.clone(), asked).await?))
-}
-
-// Every call the token's session keeps, oldest first.
-async fn list_calls(State(tools): State<Tools>, Extension(reach): Extension<Reach>) -> Json<Value> {
-  let calls: Vec<Value> =
-    tools.calls.list().into_iter().filter(|call| held_by(call, &reach.id.0)).collect();
-
-  Json(async_calls::page(calls))
-}
-
-// One call the token's session keeps, as it stands.
-async fn one_call(
-  State(tools): State<Tools>,
-  Extension(reach): Extension<Reach>,
-  Path(id): Path<String>,
-) -> Result<Json<Value>, HostError> {
-  match tools.calls.one(&id).filter(|call| held_by(call, &reach.id.0)) {
-    Some(call) => Ok(Json(call)),
-    None => Err(HostError::UnknownCall(id)),
-  }
-}
-
-// Whether a call was asked under the session the request's token names: the same session alone reads it back.
-fn held_by(call: &Value, session: &str) -> bool {
-  call["session"].as_str() == Some(session)
 }
 
 // What the control socket's routes and the console face's reads stand on: the records, the host it asks for the
@@ -841,162 +726,6 @@ async fn one_tool_session(
   Ok(Json(StandingSession::of(&id.0, &session, control.records.connected(&id))))
 }
 
-/// How often a stream with nothing to say says it is open.
-const PING: Duration = Duration::from_secs(15);
-
-// One event as its frame of the stream: its number, its kind as the event's name, and the event as JSON.
-fn frame(event: &Event) -> Bytes {
-  let data = serde_json::to_string(event).unwrap_or_default();
-
-  Bytes::from(format!("id: {}\nevent: {}\ndata: {data}\n\n", event.id, event.kind.as_str()))
-}
-
-// Where a stream stands: the last number it went past, what it holds to write, and which kinds it writes.
-struct Reading {
-  host: Arc<Host>,
-  cursor: i64,
-  pending: VecDeque<Event>,
-  kinds: Option<BTreeSet<String>>,
-  latest: tokio::sync::watch::Receiver<i64>,
-  stopping: tokio::sync::watch::Receiver<bool>,
-}
-
-fn wanted(kinds: Option<&BTreeSet<String>>, event: &Event) -> bool {
-  kinds.is_none_or(|kinds| kinds.contains(event.kind.as_str()))
-}
-
-impl Reading {
-  // The next frame: an event held past the cursor, a ping after a quiet while, or none once the host stops or the
-  // reader fell behind the window, which its next connection is told.
-  async fn next(mut self) -> Option<(Result<Bytes, std::convert::Infallible>, Self)> {
-    loop {
-      if let Some(event) = self.pending.pop_front() {
-        self.cursor = event.id;
-
-        if wanted(self.kinds.as_ref(), &event) {
-          return Some((Ok(frame(&event)), self));
-        }
-
-        continue;
-      }
-
-      if *self.stopping.borrow() {
-        return None;
-      }
-
-      self.latest.borrow_and_update();
-
-      match self.host.placed.events.after(Some(self.cursor)) {
-        Ok(found) if !found.is_empty() => {
-          self.pending = found.into();
-          continue;
-        }
-        Ok(_) => {}
-        Err(_) => return None,
-      }
-
-      tokio::select! {
-        changed = self.latest.changed() => {
-          if changed.is_err() {
-            return None;
-          }
-        }
-        _ = self.stopping.changed() => {}
-        () = tokio::time::sleep(PING) => return Some((Ok(Bytes::from_static(b": ping\n\n")), self)),
-      }
-    }
-  }
-}
-
-// The cursor a reader resumes after: `after`, else `Last-Event-ID`.
-fn cursor(asked: &EventQuery, headers: &HeaderMap) -> Result<Option<i64>, HostError> {
-  if asked.after.is_some() {
-    return Ok(asked.after);
-  }
-
-  headers
-    .get("last-event-id")
-    .map(|value| {
-      value
-        .to_str()
-        .ok()
-        .and_then(|text| text.trim().parse::<i64>().ok())
-        .ok_or_else(|| HostError::MalformedRequest("`Last-Event-ID` is not an event's number".to_owned()))
-    })
-    .transpose()
-}
-
-// The events held after the cursor, or why the cursor is gone.
-fn held_after(events: &Events, after: Option<i64>) -> Result<Vec<Event>, HostError> {
-  events.after(after).map_err(|gone| HostError::Gone {
-    after: after.unwrap_or(gone.floor),
-    floor: gone.floor,
-  })
-}
-
-// The event stream, to the issuer and no session: server-sent events after the cursor and on as each is
-// published, or with `Accept: application/json` a page of the events held.
-async fn events(
-  State(control): State<Control>,
-  Extension(caller): Extension<Caller>,
-  headers: HeaderMap,
-  asked: Result<Query<EventQuery>, QueryRejection>,
-) -> Result<Response, HostError> {
-  caller.issuer()?;
-
-  let Query(asked) = asked.map_err(malformed)?;
-
-  if asked.limit == Some(0) {
-    return Err(HostError::MalformedRequest("`limit` is a positive integer".to_owned()));
-  }
-
-  let after = cursor(&asked, &headers)?;
-  let kinds: Option<BTreeSet<String>> = asked.kinds.as_deref().map(|kinds| {
-    kinds
-      .split(',')
-      .map(str::trim)
-      .filter(|kind| !kind.is_empty())
-      .map(str::to_owned)
-      .collect()
-  });
-  let events = &control.host.placed.events;
-  let paged = headers
-    .get(header::ACCEPT)
-    .and_then(|value| value.to_str().ok())
-    .is_some_and(|accept| accept.contains("application/json"));
-
-  if paged {
-    let mut items: Vec<Event> = held_after(events, after)?
-      .into_iter()
-      .filter(|event| wanted(kinds.as_ref(), event))
-      .collect();
-    let more = asked.limit.is_some_and(|limit| items.len() > limit as usize);
-
-    items.truncate(asked.limit.map_or(usize::MAX, |limit| limit as usize));
-    return Ok(Json(EventPage { items, more }).into_response());
-  }
-
-  let (cursor, pending) = match after {
-    Some(after) => (after, held_after(events, Some(after))?.into()),
-    None => (events.last(), VecDeque::new()),
-  };
-  let reading = Reading {
-    host: control.host.clone(),
-    cursor,
-    pending,
-    kinds,
-    latest: events.watch(),
-    stopping: events.stopping(),
-  };
-  let body = Body::from_stream(futures_util::stream::unfold(reading, Reading::next));
-  let mut response = (StatusCode::OK, body).into_response();
-  let said = response.headers_mut();
-
-  said.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
-  said.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-  Ok(response)
-}
-
 // The external servers the host read a registration of, to the issuer and no session, listed or not.
 async fn server_page(
   State(control): State<Control>,
@@ -1113,165 +842,5 @@ pub fn control(
     .fallback(unknown_route)
     .method_not_allowed_fallback(method_not_allowed)
     .layer(middleware::from_fn_with_state(gate, authorise_control))
-    .with_state(state)
-}
-
-/// What the console face stands on beside the control socket's reads: the console token, and the face bmo-chat's
-/// crate built from the host's declaration and its bundle.
-pub struct Screen {
-  pub token: String,
-  pub face: ConsoleFace,
-}
-
-// The host's own guard of the routes it lays under the console face: the console token reaches them, as does the key of
-// a unit the account service says views the host for a read or edits it for the cancel, and they are answered as the
-// issuer's. A removal under a key is asked of the person the console relays, who must hold `admin` on the host where
-// the unit acts for them.
-async fn authorise_console(
-  State((token, host)): State<(Arc<str>, Arc<Host>)>,
-  mut request: Request,
-  next: Next,
-) -> Response {
-  let Some(given) = bearer(&request) else {
-    return HostError::NoToken.into_response();
-  };
-
-  if given == &*token {
-    request.extensions_mut().insert(Caller::Issuer);
-    return next.run(request).await;
-  }
-
-  let asked = if request.method() == http::Method::DELETE {
-    let person = request
-      .headers()
-      .get(bmo_console_face::OWNER_KEY_HEADER)
-      .and_then(|value| value.to_str().ok())
-      .and_then(subject_of);
-
-    match person {
-      Some(person) => keyed(&host, given, "admin", Some(&person)).await,
-      None => Err(HostError::KeyNotHeld("admin, for a person the console names by number".to_owned())),
-    }
-  } else {
-    keyed(&host, given, relation_for(request.method()), None).await
-  };
-
-  match asked {
-    Ok(caller) => {
-      request.extensions_mut().insert(caller);
-      next.run(request).await
-    }
-    Err(HostError::UnknownToken) => HostError::NotTheConsole.into_response(),
-    Err(refusal) => refusal.into_response(),
-  }
-}
-
-/// The company a unit's removal names.
-#[derive(serde::Deserialize)]
-struct UnitRemovalQuery {
-  company: Option<String>,
-}
-
-// The data root the registry stands under, and the id the path names (docs/api.md, 「The console face」).
-fn removal_ground<'a>(
-  control: &Control,
-  given: &'a str,
-) -> Result<(std::path::PathBuf, &'a str), HostError> {
-  let id = crate::removal::id(given).ok_or_else(|| {
-    HostError::MalformedRequest(format!("{given:?} is no account's, unit's or company's id"))
-  })?;
-  let root = control
-    .host
-    .placed
-    .registry
-    .as_ref()
-    .and_then(|registry| registry.data_root())
-    .ok_or_else(|| HostError::Unremoved("the host serves no registry".to_owned()))?;
-  Ok((root.to_path_buf(), id))
-}
-
-async fn account_removal(
-  State(control): State<Control>,
-  Path(account): Path<String>,
-) -> Result<Json<Value>, HostError> {
-  let (root, account) = removal_ground(&control, &account)?;
-  Ok(Json(serde_json::json!({ "counts": crate::removal::account_held(&root, account) })))
-}
-
-async fn remove_account(
-  State(control): State<Control>,
-  Path(account): Path<String>,
-) -> Result<Json<Value>, HostError> {
-  let (root, account) = removal_ground(&control, &account)?;
-  let removed = crate::removal::remove_account(&root, account).map_err(HostError::Unremoved)?;
-  Ok(Json(serde_json::json!({ "removed": removed })))
-}
-
-async fn unit_removal(
-  State(control): State<Control>,
-  Path(unit): Path<String>,
-  asked: Result<Query<UnitRemovalQuery>, QueryRejection>,
-) -> Result<Json<Value>, HostError> {
-  let Query(asked) = asked.map_err(malformed)?;
-  let (root, unit) = removal_ground(&control, &unit)?;
-  let counts =
-    crate::removal::unit_held(&root, unit, asked.company.as_deref()).map_err(HostError::Unremoved)?;
-  Ok(Json(serde_json::json!({ "counts": counts })))
-}
-
-async fn remove_unit(
-  State(control): State<Control>,
-  Path(unit): Path<String>,
-  asked: Result<Query<UnitRemovalQuery>, QueryRejection>,
-) -> Result<Json<Value>, HostError> {
-  let Query(asked) = asked.map_err(malformed)?;
-  let (root, unit) = removal_ground(&control, &unit)?;
-  let removed =
-    crate::removal::remove_unit(&root, unit, asked.company.as_deref()).map_err(HostError::Unremoved)?;
-  Ok(Json(serde_json::json!({ "removed": removed })))
-}
-
-/// The console face: the manifest and the bundle's files as the crate answers them, and the control socket's reads,
-/// as the issuer is answered them, under the crate's screens' guard and the console token or a unit's key.
-/// Any other path or method is refused in the common error shape.
-pub fn console(
-  records: Arc<Records>,
-  host: Arc<Host>,
-  schedules: Arc<Schedules>,
-  calls: Arc<AsyncCalls>,
-  screen: Screen,
-) -> Router {
-  let gate = host.clone();
-  let state = Control {
-    records,
-    host,
-    schedules,
-    calls,
-  };
-  let reads = Router::new()
-    .route("/namespaces", get(namespaces))
-    .route("/namespaces/{namespace}", get(one_namespace))
-    .route("/namespaces/{namespace}/tools", get(tool_page))
-    .route("/namespaces/{namespace}/tools/{toolName}", get(one_tool))
-    .route("/schedules", get(schedule_page))
-    .route("/tool-sessions", get(tool_session_page))
-    .route("/servers", get(server_page))
-    .route("/uses", get(use_page))
-    .route("/uses/{id}/cancel", post(cancel_use))
-    .route("/accounts/{account}/removal", get(account_removal))
-    .route("/accounts/{account}", axum::routing::delete(remove_account))
-    .route("/org-units/{unit}/removal", get(unit_removal))
-    .route("/org-units/{unit}", axum::routing::delete(remove_unit));
-
-  screen
-    .face
-    .guard_screens(reads)
-    .route_layer(middleware::from_fn_with_state(
-      (Arc::<str>::from(screen.token), gate),
-      authorise_console,
-    ))
-    .merge(screen.face.router())
-    .fallback(unknown_route)
-    .method_not_allowed_fallback(method_not_allowed)
     .with_state(state)
 }
