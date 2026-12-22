@@ -1,5 +1,5 @@
 //! The tool host as a session meets it: the binary started on a scratch data root, tool sessions issued on its
-//! control socket with its issuer token, and the protocol spoken to it over HTTP (docs/mcp-host.md, 「Tests」).
+//! control socket with its issuer token, and the protocol spoken to it over HTTP (docs/mcp-host.md).
 
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -515,7 +515,7 @@ async fn a_request_with_no_token_an_unknown_one_the_issuers_or_an_unknown_namesp
   );
 }
 
-// "The issuer token alone issues and revokes" (docs/mcp-host.md, 「Tests」): a record that is not one is refused
+// The issuer token alone issues and revokes (docs/mcp-host.md, 「Tokens」): a record that is not one is refused
 // where it is issued, and a session's own token issues nothing.
 #[tokio::test]
 async fn the_issuer_token_alone_issues_and_a_record_that_is_not_one_is_refused() {
@@ -1500,7 +1500,7 @@ if "claim" in arguments:
 print(json.dumps({"content": [{"type": "text", "text": said}], "isError": False}))
 "#;
 
-// "Placed tools" (docs/mcp-host.md, 「Tests」): a tool folder placed into a running host's tree is listed,
+// "Placed tools" (docs/mcp-host.md, 「Placed tools」): a tool folder placed into a running host's tree is listed,
 // described and called through `call` or `act` under the capability and grant checks, then taken away and gone,
 // the host's process the same one throughout.
 #[tokio::test]
@@ -3109,7 +3109,7 @@ handed = json.load(sys.stdin)
 print(json.dumps({"content": [{"type": "text", "text": "almanac:" + handed["entry"]}], "isError": False}))
 "#;
 
-// "Apps" (docs/mcp-host.md, 「Tests」): a record whose withheld-apps file names an app is not shown its booked
+// "Apps" (docs/mcp-host.md, 「Apps」): a record whose withheld-apps file names an app is not shown its booked
 // entries and is refused its description and its calls on every road, saying it is turned off by the
 // organisation's settings; a tool naming no app is served as before; a resident entry of the app stays listed and
 // is refused; the file rewritten between two calls decides the second; and a file that does not read withholds

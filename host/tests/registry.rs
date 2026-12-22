@@ -18,16 +18,15 @@ use http::{Request, StatusCode};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
-use mcp_host::async_calls::{AsyncCalls, WakeTries};
 use mcp_host::handler::Host;
 use mcp_host::install::{self, Put};
 use mcp_host::placed::{PLACED, Placed};
 use mcp_host::records::Records;
 use mcp_host::registry::Registry;
-use mcp_host::server;
 use serde_json::{Value, json};
-use tempfile::TempDir;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
+
+use crate::support::{self, Scratch, pocket_command, rpc, serve_tools, text};
 
 // The stand-in tool's executable: it says back the text it is handed after the mark its placed folder holds, read
 // as it answers, so a call answered from a folder taken away under it would fail; handed two named pipes, it opens
@@ -56,28 +55,7 @@ fn manifest(name: &str, entry: &str, tool_more: &str, entry_more: &str) -> Strin
   )
 }
 
-struct Scratch {
-  dir: TempDir,
-  // Sockets are bound under a short path of their own.
-  sockets: TempDir,
-}
-
 impl Scratch {
-  fn new() -> Self {
-    Self {
-      dir: tempfile::tempdir().unwrap(),
-      sockets: tempfile::Builder::new().prefix("rg").tempdir_in("/tmp").unwrap(),
-    }
-  }
-
-  fn data(&self) -> PathBuf {
-    self.dir.path().join("data")
-  }
-
-  fn registry(&self) -> Registry {
-    Registry::of(&self.data())
-  }
-
   // The platform mode the data root keeps, as bmo-web's install writes it.
   fn mode(&self, word: &str) {
     fs::create_dir_all(self.data().join("env")).unwrap();
@@ -112,29 +90,8 @@ impl Scratch {
     fs::write(placed.join("mark.txt"), mark).unwrap();
   }
 
-  // A host serving the registry alone, its catalogue read once.
-  fn host(&self) -> Arc<Host> {
-    let placed = Placed::new(None, self.sockets.path().to_owned()).registered(self.registry());
-
-    placed.reread();
-
-    Arc::new(Host {
-      placed: Arc::new(placed),
-      pass_env: Vec::new(),
-      drain: mcp_host::drain::Drain::default(),
-      account: Default::default(),
-    })
-  }
-
   fn session(&self, shown: &[&str]) -> Session {
-    serde_json::from_value(json!({
-      "holderName": "tester",
-      "namespaces": ["fixture"],
-      "capabilities": ["fixture.read"],
-      "grants": [],
-      "shown": shown,
-    }))
-    .unwrap()
+    support::session(json!({ "namespaces": ["fixture"], "capabilities": ["fixture.read"], "shown": shown }))
   }
 }
 
@@ -158,10 +115,6 @@ fn take(registry: &Registry, name: &str, service: Option<&str>) -> Result<Vec<St
   let mut said = Vec::new();
 
   install::take(registry, name, service, &mut said).map(|()| said)
-}
-
-fn text(answer: &Value) -> String {
-  answer["content"][0]["text"].as_str().unwrap_or_default().to_owned()
 }
 
 // What one call of the entry under the session answers.
@@ -617,28 +570,6 @@ async fn a_call_in_flight_goes_on_in_the_version_it_started_in_through_an_upgrad
   assert!(!first.dir.exists() && !second.dir.exists());
 }
 
-// One JSON-RPC request to the in-process host's namespace, answered as the bytes it sent back.
-async fn rpc(port: u16, token: &str, namespace: &str, method: &str, params: Value) -> (StatusCode, Bytes) {
-  let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-  let (mut link, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
-
-  tokio::spawn(connection);
-
-  let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
-  let asked = Request::post(format!("/mcp/{namespace}"))
-    .header("host", "127.0.0.1")
-    .header("content-type", "application/json")
-    .header("accept", "application/json, text/event-stream")
-    .header("mcp-protocol-version", "2025-06-18")
-    .header("authorization", format!("Bearer {token}"))
-    .body(Full::new(Bytes::from(body.to_string())))
-    .unwrap();
-  let response = link.send_request(asked).await.unwrap();
-  let status = response.status();
-
-  (status, response.into_body().collect().await.unwrap().to_bytes())
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_sessions_initialize_and_tools_list_stay_byte_for_byte_while_its_toolbook_changes() {
   let scratch = Scratch::new();
@@ -649,15 +580,7 @@ async fn a_running_sessions_initialize_and_tools_list_stay_byte_for_byte_while_i
   let host = scratch.host();
   let records = Arc::new(Records::load(&scratch.dir.path().join("sessions")).unwrap());
   let token = records.issue(scratch.session(&["fixture/echo_back"])).unwrap();
-  let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-  let port = listener.local_addr().unwrap().port();
-  let app = server::tools(
-    records,
-    host.clone(),
-    Arc::new(AsyncCalls::new(std::env::temp_dir().join("mcp-host-calls"), WakeTries::default())),
-  );
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  let port = serve_tools(records, host.clone()).await;
 
   let opening = json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "probe", "version": "1" } });
   let front = || async {
@@ -702,15 +625,7 @@ fn the_command_says_what_it_did_and_ends_0_1_or_2_as_it_did_refused_or_could_not
 
   scratch.mode("console");
 
-  let pocket = |args: &[&str]| {
-    Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
-      .arg("--data-root")
-      .arg(scratch.data())
-      .args(args)
-      .env_remove("BMO_POCKET_SOURCE")
-      .output()
-      .unwrap()
-  };
+  let pocket = |args: &[&str]| pocket_command(&scratch.data()).args(args).output().unwrap();
   let folder = folder.to_str().unwrap();
 
   let refused = pocket(&["put", folder]);
@@ -941,14 +856,13 @@ fn the_app_verb_declares_a_screen_only_apps_two_settings_and_places_nothing() {
   let service = AccountService::start(false);
   let file = scratch.data().join("app.toml");
   let pocket = |args: &[&str], address: Option<String>| {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_bmo-pocket"));
+    let mut command = pocket_command(&scratch.data());
 
-    command.arg("--data-root").arg(scratch.data()).args(args).env_remove("WEB_TOKEN_FILE");
+    command.args(args);
 
-    match address {
-      Some(address) => command.env("WEB_ADDRESS", address).env("WEB_TOKEN", "chain-token"),
-      None => command.env_remove("WEB_ADDRESS").env_remove("WEB_TOKEN"),
-    };
+    if let Some(address) = address {
+      command.env("WEB_ADDRESS", address).env("WEB_TOKEN", "chain-token");
+    }
 
     command.output().unwrap()
   };
@@ -1045,17 +959,7 @@ fn the_platform_mode_decides_whether_the_delegation_chain_is_asked() {
   let address = format!("http://127.0.0.1:{}", service.port);
   let file = scratch.data().join("app.toml");
   let web = scratch.data().join("env/web.env");
-  let pocket = |args: &[&str]| {
-    Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
-      .arg("--data-root")
-      .arg(scratch.data())
-      .args(args)
-      .env_remove("WEB_ADDRESS")
-      .env_remove("WEB_TOKEN")
-      .env_remove("WEB_TOKEN_FILE")
-      .output()
-      .unwrap()
-  };
+  let pocket = |args: &[&str]| pocket_command(&scratch.data()).args(args).output().unwrap();
   let app = "[app]\nkey = \"ledger\"\nname = \"Ledger\"\ndescription = \"Keeps the accounts.\"\n";
 
   scratch.mode("standalone");

@@ -46,7 +46,7 @@ author's road through them.
   - The Python and TypeScript examples carry a copy of their language's kit beside the executable, and a copy
     keeps it as it stands in `sdk/`.
 - **The repository's tests put every example** into a scratch registry, call it through the host as a session
-  calls it, and run each example's own check (`docs/mcp-host.md`, 「Tests」), so an example that stops working
+  calls it, and run each example's own check, so an example that stops working
   fails the suite.
 
 ## The manifest

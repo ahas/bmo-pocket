@@ -22,8 +22,10 @@ use mcp_host::owed::Pace;
 use mcp_host::platform_mode::PlatformMode;
 use serde_json::{Value, json};
 
-use super::console::{send, vendored_release};
+use super::console::send;
 use super::fixture::{CONSOLE, Fixture, ISSUER, MANIFEST_TEXT, SCHEMA, SCRIPT};
+
+use crate::support::console_bundle;
 
 /// What the key of one unit holds, as the stand-in answers it.
 #[derive(Default, Clone)]
@@ -408,20 +410,6 @@ fn a_key_holds_no_standing_where_the_host_judges_nothing() {
   assert!(account.opens_to_anyone("viewer", "pocket/toolbook:shared"));
 }
 
-// A bundle folder as the build of `console/` writes it.
-fn bundle() -> tempfile::TempDir {
-  let folder = tempfile::tempdir().unwrap();
-  let (_, layer) = vendored_release();
-
-  std::fs::write(folder.path().join("module.js"), "export default { routes: [] };\n").unwrap();
-  std::fs::write(folder.path().join("style.css"), ".pocket {}\n").unwrap();
-  std::fs::write(folder.path().join("words.json"), r#"{"en":{"pocket":{"title":{"screen":"Tools"}}}}"#)
-    .unwrap();
-  std::fs::write(folder.path().join("layer.json"), json!({ "layer": layer }).to_string()).unwrap();
-
-  folder
-}
-
 // The deployment's console probe asks the face's four paths under the host's own issuer token and takes 401
 // alone (the testbed's docs/deploy.md, 「The console probe」), in console mode as in any, and whether or not
 // the account service answers; the reads and the tools face refuse it 401 as well.
@@ -433,7 +421,7 @@ async fn the_issuer_token_is_refused_401_on_the_console_face_and_the_tools_face(
 
   let account = stand.account();
   let fixture = Fixture::judged_by(MANIFEST_TEXT, account.clone());
-  let folder = bundle();
+  let folder = console_bundle();
   let face = mcp_host::console::face(folder.path(), CONSOLE, &account).unwrap();
   let named = |field: &str| face.manifest()[field].as_str().unwrap().to_owned();
   let paths = [
@@ -482,7 +470,7 @@ async fn the_console_face_admits_the_key_of_a_unit_viewing_the_host_and_asks_the
 
   let account = stand.account();
   let fixture = Fixture::judged_by(MANIFEST_TEXT, account.clone());
-  let folder = bundle();
+  let folder = console_bundle();
   let face = mcp_host::console::face(folder.path(), CONSOLE, &account).unwrap();
   let (_, port) = fixture.serve_with_console(face);
   let ask = |method: Method, path: &'static str, key: &'static str, owner: Option<&'static str>| async move {

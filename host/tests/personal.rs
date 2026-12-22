@@ -5,19 +5,16 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_tool::Session;
 use mcp_host::handler::Host;
-use mcp_host::placed::{Catalogue, Placed};
-use mcp_host::registry::Registry;
+use mcp_host::placed::Catalogue;
 use serde_json::{Value, json};
-use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 
-const SCHEMA: &str = r#"{ "type": "object", "properties": { "text": { "type": "string" } } }"#;
+use crate::support::{self, SCHEMA, Scratch, text};
 
 // A personal tool's manifest: one entry `my/<entry>`, run by `./weekly`, with what `more` adds to the entry.
 fn personal_manifest(name: &str, namespace: &str, entry: &str, more: &str) -> String {
@@ -26,23 +23,7 @@ fn personal_manifest(name: &str, namespace: &str, entry: &str, more: &str) -> St
   )
 }
 
-struct Scratch {
-  dir: TempDir,
-  sockets: TempDir,
-}
-
 impl Scratch {
-  fn new() -> Self {
-    Self {
-      dir: tempfile::tempdir().unwrap(),
-      sockets: tempfile::Builder::new().prefix("pt").tempdir_in("/tmp").unwrap(),
-    }
-  }
-
-  fn registry(&self) -> Registry {
-    Registry::of(&self.dir.path().join("data"))
-  }
-
   // A personal tool's description placed in its owner's registry at `version`, its pointer naming `owner`.
   fn personal(&self, owner: &str, pointed_owner: Option<&str>, name: &str, version: &str, manifest: &str) {
     let owned = self.registry().owned(owner);
@@ -83,31 +64,6 @@ impl Scratch {
     fs::write(placed.join("echo.json"), SCHEMA).unwrap();
     tools
   }
-
-  fn host(&self) -> Arc<Host> {
-    self.host_over(None)
-  }
-
-  // The host reading `tools` for its platform tools beside the owners' registry.
-  fn host_over(&self, tools: Option<PathBuf>) -> Arc<Host> {
-    let relay = vec![env!("CARGO_BIN_EXE_bmo-pocket").to_owned(), "relay".to_owned()];
-    let placed = Placed::new(tools, self.sockets.path().to_owned())
-      .registered(self.registry())
-      .relayed_by(relay);
-
-    placed.reread();
-
-    Arc::new(Host {
-      placed: Arc::new(placed),
-      pass_env: Vec::new(),
-      drain: mcp_host::drain::Drain::default(),
-      account: Default::default(),
-    })
-  }
-
-  fn runner_socket(&self) -> PathBuf {
-    self.sockets.path().join("runner.sock")
-  }
 }
 
 // A session acting for `owner`, its runner the one given.
@@ -128,11 +84,7 @@ fn session(owner: Option<&str>, runner: Value) -> Session {
     record["runner"] = runner;
   }
 
-  serde_json::from_value(record).unwrap()
-}
-
-fn text(answer: &Value) -> String {
-  answer["content"][0]["text"].as_str().unwrap_or_default().to_owned()
+  support::session(record)
 }
 
 // The personal entries a session holds, each with the owner of the tool it is held of.
@@ -545,22 +497,6 @@ async fn a_call_is_handed_its_addresses_and_secrets_where_the_chain_allows_them(
   assert!(asking.try_recv().is_err(), "the runner was asked a call that was refused");
 }
 
-// `bmo-pocket` run on the scratch data root, answering its exit code, what it said and why it refused.
-fn pocket(scratch: &Scratch, words: &[&str]) -> (i32, String, String) {
-  let ran = std::process::Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
-    .arg("--data-root")
-    .arg(scratch.dir.path().join("data"))
-    .args(words)
-    .output()
-    .unwrap();
-
-  (
-    ran.status.code().unwrap_or(-1),
-    String::from_utf8_lossy(&ran.stdout).into_owned(),
-    String::from_utf8_lossy(&ran.stderr).into_owned(),
-  )
-}
-
 // A built personal tool as its owner's machine holds it: the manifest, its schema, and code and data beside them.
 fn built(scratch: &Scratch, folder: &str, manifest: &str) -> PathBuf {
   let dir = scratch.dir.path().join("built").join(folder);
@@ -581,7 +517,7 @@ fn an_owner_put_places_the_description_copy_alone_under_the_version_its_machine_
   let scratch = Scratch::new();
   let weekly = built(&scratch, "weekly", &personal_manifest("weekly", "my", "weekly_summary", ""));
   let (code, said, refused) =
-    pocket(&scratch, &["put", "--owner", "a1", "--version", "100-abc", weekly.to_str().unwrap()]);
+    scratch.pocket(&["put", "--owner", "a1", "--version", "100-abc", weekly.to_str().unwrap()]);
 
   assert_eq!(code, 0, "{refused}");
   assert!(said.contains("put a1's weekly 100-abc"), "{said}");
@@ -610,7 +546,7 @@ fn an_owner_put_places_the_description_copy_alone_under_the_version_its_machine_
 
   // Outside a personal tool's rules: a namespace not `my`, an address that is no host name, a bad version name.
   let elsewhere = built(&scratch, "elsewhere", &personal_manifest("elsewhere", "notes", "jot", ""));
-  let (code, _, refused) = pocket(&scratch, &["put", "--owner", "a1", elsewhere.to_str().unwrap()]);
+  let (code, _, refused) = scratch.pocket(&["put", "--owner", "a1", elsewhere.to_str().unwrap()]);
 
   assert_eq!(code, 1);
   assert!(refused.contains("stand in the namespace `my`"), "{refused}");
@@ -623,20 +559,20 @@ fn an_owner_put_places_the_description_copy_alone_under_the_version_its_machine_
       personal_manifest("reaching", "my", "reach", "")
     ),
   );
-  let (code, _, refused) = pocket(&scratch, &["put", "--owner", "a1", reaching.to_str().unwrap()]);
+  let (code, _, refused) = scratch.pocket(&["put", "--owner", "a1", reaching.to_str().unwrap()]);
 
   assert_eq!(code, 1);
   assert!(refused.contains("[permissions] network: \"*\" is no host name"), "{refused}");
 
   let (code, _, refused) =
-    pocket(&scratch, &["put", "--owner", "a1", "--version", "../up", weekly.to_str().unwrap()]);
+    scratch.pocket(&["put", "--owner", "a1", "--version", "../up", weekly.to_str().unwrap()]);
 
   assert_eq!(code, 1);
   assert!(refused.contains("no version's name"), "{refused}");
 
   // Another of a1's tools may not take the same entry; b2's may.
   let twin = built(&scratch, "twin", &personal_manifest("twin", "my", "weekly_summary", ""));
-  let (code, _, refused) = pocket(&scratch, &["put", "--owner", "a1", twin.to_str().unwrap()]);
+  let (code, _, refused) = scratch.pocket(&["put", "--owner", "a1", twin.to_str().unwrap()]);
 
   assert_eq!(code, 1);
   assert!(
@@ -644,20 +580,20 @@ fn an_owner_put_places_the_description_copy_alone_under_the_version_its_machine_
     "{refused}"
   );
 
-  let (code, _, refused) = pocket(&scratch, &["put", "--owner", "b2", twin.to_str().unwrap()]);
+  let (code, _, refused) = scratch.pocket(&["put", "--owner", "b2", twin.to_str().unwrap()]);
 
   assert_eq!(code, 0, "{refused}");
 
   // A new version moves the pointer; going back to one still standing points at it as it stands.
   let (code, said, _) =
-    pocket(&scratch, &["put", "--owner", "a1", "--version", "200-def", weekly.to_str().unwrap()]);
+    scratch.pocket(&["put", "--owner", "a1", "--version", "200-def", weekly.to_str().unwrap()]);
 
   assert_eq!(code, 0);
   assert!(said.contains("moved a1's weekly from 100-abc to 200-def"), "{said}");
   fs::write(placed.join("mark"), "kept").unwrap();
 
   let (code, said, _) =
-    pocket(&scratch, &["put", "--owner", "a1", "--version", "100-abc", weekly.to_str().unwrap()]);
+    scratch.pocket(&["put", "--owner", "a1", "--version", "100-abc", weekly.to_str().unwrap()]);
 
   assert_eq!(code, 0);
   assert!(said.contains("moved a1's weekly from 200-def to 100-abc"), "{said}");
@@ -668,7 +604,7 @@ fn an_owner_put_places_the_description_copy_alone_under_the_version_its_machine_
   );
 
   // Listed per owner, with its entries and permissions; taken from the owner's registry alone.
-  let (code, said, _) = pocket(&scratch, &["list", "--owner", "a1", "--json"]);
+  let (code, said, _) = scratch.pocket(&["list", "--owner", "a1", "--json"]);
   let listed: Value = serde_json::from_str(&said).unwrap();
 
   assert_eq!(code, 0);
@@ -679,19 +615,19 @@ fn an_owner_put_places_the_description_copy_alone_under_the_version_its_machine_
   assert_eq!(listed[0]["entries"][0]["description"], "Sums up the week.");
   assert_eq!(listed[0]["permissions"], json!({ "network": [], "secrets": [] }));
 
-  let (code, said, _) = pocket(&scratch, &["take", "--owner", "a1", "weekly"]);
+  let (code, said, _) = scratch.pocket(&["take", "--owner", "a1", "weekly"]);
 
   assert_eq!(code, 0);
   assert!(said.contains("took a1's weekly 100-abc"), "{said}");
   assert!(scratch.registry().owned("a1").get("weekly").is_none());
   assert!(scratch.registry().owned("b2").get("twin").is_some());
 
-  let (code, _, refused) = pocket(&scratch, &["take", "--owner", "a1", "weekly"]);
+  let (code, _, refused) = scratch.pocket(&["take", "--owner", "a1", "weekly"]);
 
   assert_eq!(code, 1);
   assert!(refused.contains("a1 holds no personal tool weekly"), "{refused}");
 
-  let (code, _, refused) = pocket(&scratch, &["take", "--owner", "../x", "weekly"]);
+  let (code, _, refused) = scratch.pocket(&["take", "--owner", "../x", "weekly"]);
 
   assert_eq!(code, 1);
   assert!(refused.contains("no account's name"), "{refused}");

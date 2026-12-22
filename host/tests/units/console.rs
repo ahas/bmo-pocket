@@ -3,7 +3,7 @@
 //! and the screen's role on the control socket's reads, and those reads answered as the issuer is answered them. The
 //! refusals of the bundle's own files are bmo-chat's `bmo-console-face` tests.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use bmo_console_face::{ConsoleFace, read_manifest};
@@ -21,44 +21,11 @@ use tokio::net::TcpStream;
 use crate::units::account::Stand;
 use crate::units::fixture::{CONSOLE, Fixture, ISSUER, MANIFEST_TEXT};
 
-const MODULE: &str = "export default { routes: [] };\n";
-
-// The one release of bmo-ui `console/vendor/` holds, and the version its file is named by.
-pub(crate) fn vendored_release() -> (PathBuf, String) {
-  let vendor = Path::new(env!("CARGO_MANIFEST_DIR")).join("../console/vendor");
-  let mut releases: Vec<PathBuf> = std::fs::read_dir(&vendor)
-    .unwrap()
-    .map(|entry| entry.unwrap().path())
-    .filter(|path| {
-      path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with("bmo-ui-"))
-    })
-    .collect();
-
-  assert_eq!(releases.len(), 1, "console/vendor/ holds one release of bmo-ui: {releases:?}");
-  let release = releases.remove(0);
-  let name = release.file_name().unwrap().to_str().unwrap();
-  let version = name
-    .strip_prefix("bmo-ui-")
-    .and_then(|rest| rest.strip_suffix(".tgz"))
-    .unwrap()
-    .to_owned();
-
-  (release, version)
-}
+use crate::support::{MODULE, console_bundle, vendored_release};
 
 // The host's face over a bundle as the build of `console/` writes it, on the layer `console/vendor/` holds.
 fn face() -> ConsoleFace {
-  let folder = tempfile::tempdir().unwrap();
-  let (_, layer) = vendored_release();
-
-  std::fs::write(folder.path().join("module.js"), MODULE).unwrap();
-  std::fs::write(folder.path().join("style.css"), ".pocket {}\n").unwrap();
-  std::fs::write(folder.path().join("words.json"), r#"{"en":{"pocket":{"title":{"screen":"Tools"}}}}"#)
-    .unwrap();
-  std::fs::write(folder.path().join("layer.json"), json!({ "layer": layer }).to_string()).unwrap();
+  let folder = console_bundle();
 
   console::face(folder.path(), CONSOLE, &Account::default()).unwrap_or_else(|why| panic!("{why}"))
 }

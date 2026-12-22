@@ -38,8 +38,8 @@ A change moves through three stages in order:
    `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check` (108 columns,
    2-space indentation, as `rustfmt.toml` sets).
 3. Verification: the test targets the change touched, then the whole suite once: `cargo test --workspace`, which
-   holds the plugin crate's tests, and `bun test` in `sdk/ts-kit/`, in `client/` and in `tests/host-contract/`, and
-   `bun run check` in `console/`, the screen's typecheck and its tests.
+   holds the plugin crate's tests, `bun run check` in `sdk/ts-kit/`, `client/` and `console/`, each one's typecheck
+   and tests, and `bun test` in `tests/host-contract/`.
    The host-contract test runs only where `BMO_LIVE_CLAUDE` names an installed Claude Code CLI, and skips
    elsewhere.
 

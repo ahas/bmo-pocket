@@ -1,4 +1,4 @@
-//! `bmo-pocket mcp` as a harness starts it (docs/mcp-host.md, 「Tests」): the real host serving a placed tool on a
+//! `bmo-pocket mcp` as a harness starts it (docs/mcp-host.md, 「The harness plugin」): the real host serving a placed tool on a
 //! scratch data root, a tool session issued with its issuer token, and the plugin's MCP server spoken to on its
 //! standard input and output. Every process each binary starts goes down with the test.
 

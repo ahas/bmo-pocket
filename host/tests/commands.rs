@@ -9,6 +9,8 @@ use std::process::{Child, Command, Output, Stdio};
 
 use tempfile::TempDir;
 
+use crate::support::pocket_command;
+
 const MANIFEST: &str = r#"
 [tool]
 name = "garden"
@@ -262,9 +264,7 @@ fn words_that_do_not_read_end_with_two() {
   let dir = tempfile::tempdir().unwrap();
   // No host stands behind the socket named, so only words refused before it is asked end with 2.
   let ended = |args: &[&str]| {
-    Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
-      .arg("--data-root")
-      .arg(dir.path())
+    pocket_command(dir.path())
       .args(args)
       .env("BMO_MCP_HOST_SOCKET", dir.path().join("none.sock"))
       .output()

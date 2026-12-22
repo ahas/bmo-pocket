@@ -7,7 +7,6 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::process::Command;
 
 use mcp_host::catalogue::{self, Bundle, Catalogue, Share, app_key, source_hash};
 use mcp_host::chain::Chain;
@@ -18,23 +17,7 @@ use serde_json::{Value, json};
 
 use crate::registry::AccountService;
 
-const SCHEMA: &str = r#"{ "type": "object", "properties": { "text": { "type": "string" } } }"#;
-
-// A personal app's bundle: `tool.toml` naming one entry `my/<entry>`, its schema, and its code, with what `more`
-// adds to the manifest.
-fn bundle(name: &str, entry: &str, more: &str) -> Bundle {
-  let manifest = format!(
-    "[tool]\nname = \"{name}\"\nprotocol = 1\nrun = [\"./run.sh\"]\n\n[[entry]]\nnamespace = \"my\"\nname = \"{entry}\"\ntitle = \"Weekly summary\"\ndescription = \"Sums up the week.\"\ninput = \"input.json\"\ncapabilities = [\"my.own\"]\n{more}"
-  );
-
-  Bundle {
-    files: BTreeMap::from([
-      ("tool.toml".to_owned(), manifest),
-      ("input.json".to_owned(), SCHEMA.to_owned()),
-      ("run.sh".to_owned(), "#!/bin/sh\necho '{}'\n".to_owned()),
-    ]),
-  }
-}
+use crate::support::{bundle, pocket_command};
 
 fn share_of<'a>(version: &'a str, bundle: Bundle) -> Share<'a> {
   Share {
@@ -310,16 +293,7 @@ fn a_received_tool_is_read_as_of_the_shared_app_its_pointer_names() {
 #[test]
 fn the_cli_prints_what_the_catalogue_keeps_as_json() {
   let dir = tempfile::tempdir().unwrap();
-  let pocket = |words: &[&str]| {
-    Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
-      .arg("--data-root")
-      .arg(dir.path())
-      .args(words)
-      .env_remove("WEB_ADDRESS")
-      .env_remove("WEB_TOKEN")
-      .output()
-      .unwrap()
-  };
+  let pocket = |words: &[&str]| pocket_command(dir.path()).args(words).output().unwrap();
   let listed = pocket(&["catalogue", "list", "--company", "3", "--reader", "21"]);
 
   assert_eq!(listed.status.code(), Some(0));
@@ -537,14 +511,7 @@ fn the_cli_sets_a_locales_text() {
 
   shared(&kept, &service, &share_of("v1", bundle("weekly", "weekly_summary", ""))).unwrap();
 
-  let pocket = |words: &[&str]| {
-    Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
-      .arg("--data-root")
-      .arg(dir.path())
-      .args(words)
-      .output()
-      .unwrap()
-  };
+  let pocket = |words: &[&str]| pocket_command(dir.path()).args(words).output().unwrap();
   let set = pocket(&[
     "catalogue",
     "text",

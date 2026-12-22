@@ -10,7 +10,7 @@
   },
   "scripts": {
     "generate": "openapi-typescript ../docs/openapi.json --output generated/openapi.d.ts",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit && bun test"
   },
   "devDependencies": {
     "bun-types": "^1.4.3",

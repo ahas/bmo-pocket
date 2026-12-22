@@ -13,22 +13,19 @@ use bmo_tool::Session;
 use http::{Method, StatusCode};
 use mcp_host::async_calls::{AsyncCalls, WakeTries};
 use mcp_host::chain::Chain;
-use mcp_host::handler::Host;
 use mcp_host::install;
-use mcp_host::placed::Placed;
 use mcp_host::records::Records;
 use mcp_host::registry::Registry;
 use mcp_host::schedule::Schedules;
 use mcp_host::screens::sha256_hex;
 use mcp_host::server;
 use serde_json::{Value, json};
-use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 
-const SCHEMA: &str = r#"{ "type": "object", "properties": { "text": { "type": "string" } } }"#;
+use crate::support::{self, MODULE, SCHEMA, Scratch};
+
 const ISSUER: &str = "issuer-token-for-screens";
-const MODULE: &str = "export default { routes: [] };\n";
 const CHUNK: &str = "export const one = 1;\n";
 
 // A personal tool's manifest with a screen: one entry `my/<entry>`, run by `./notes`.
@@ -63,38 +60,7 @@ fn words(name: &str) -> Value {
   json!({ "ko": { name: { "title": "notes" } }, "en": { name: { "title": "Notes" } } })
 }
 
-struct Scratch {
-  dir: TempDir,
-  sockets: TempDir,
-}
-
 impl Scratch {
-  fn new() -> Self {
-    Self {
-      dir: tempfile::tempdir().unwrap(),
-      sockets: tempfile::Builder::new().prefix("ps").tempdir_in("/tmp").unwrap(),
-    }
-  }
-
-  fn data(&self) -> PathBuf {
-    self.dir.path().join("data")
-  }
-
-  fn pocket(&self, words: &[&str]) -> (i32, String, String) {
-    let ran = std::process::Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
-      .arg("--data-root")
-      .arg(self.data())
-      .args(words)
-      .output()
-      .unwrap();
-
-    (
-      ran.status.code().unwrap_or(-1),
-      String::from_utf8_lossy(&ran.stdout).into_owned(),
-      String::from_utf8_lossy(&ran.stderr).into_owned(),
-    )
-  }
-
   // The owner's tool put as its machine built it, under `version`.
   fn put(&self, owner: &str, name: &str, version: &str) {
     let folder = self.dir.path().join("built").join(name);
@@ -110,22 +76,6 @@ impl Scratch {
       &mut Vec::new(),
     )
     .unwrap();
-  }
-
-  fn host(&self) -> Arc<Host> {
-    let relay = vec![env!("CARGO_BIN_EXE_bmo-pocket").to_owned(), "relay".to_owned()];
-    let placed = Placed::new(None, self.sockets.path().to_owned())
-      .registered(Registry::of(&self.data()))
-      .relayed_by(relay);
-
-    placed.reread();
-
-    Arc::new(Host {
-      placed: Arc::new(placed),
-      pass_env: Vec::new(),
-      drain: mcp_host::drain::Drain::default(),
-      account: Default::default(),
-    })
   }
 
   // The control socket served in this process, and the records its tokens name.
@@ -145,23 +95,16 @@ impl Scratch {
     tokio::spawn(async move { axum::serve(listener, router).await });
     (socket, records)
   }
-
-  fn runner_socket(&self) -> PathBuf {
-    self.sockets.path().join("runner.sock")
-  }
 }
 
 // A session acting for `owner`, its runner the socket given.
 fn session(owner: &str, runner: &Path) -> Session {
-  serde_json::from_value(json!({
+  support::session(json!({
     "holderName": "screens",
     "namespaces": ["my"],
-    "capabilities": [],
-    "grants": [],
     "ownerAccount": owner,
     "runner": { "socket": runner },
   }))
-  .unwrap()
 }
 
 // A stand-in runner on a socket: it answers which versions it keeps, a screen's file — the chunk with bytes other than

@@ -3,26 +3,16 @@
 //! whole, its copy of a company's app and its seen mark go while the app stays, another account's stay, a company's
 //! catalogue goes only for the company itself, and a second removal takes nothing.
 
-use std::collections::BTreeMap;
 use std::fs;
 
-use mcp_host::catalogue::{self, Bundle, Catalogue, Share};
+use mcp_host::catalogue::{self, Catalogue, Share};
 use mcp_host::registry::Registry;
 use mcp_host::removal;
 use serde_json::json;
 
 use crate::registry::AccountService;
 
-fn bundle() -> Bundle {
-  let manifest = "[tool]\nname = \"weekly\"\nprotocol = 1\nrun = [\"./run.sh\"]\n\n[[entry]]\nnamespace = \"my\"\nname = \"weekly_summary\"\ntitle = \"Weekly summary\"\ndescription = \"Sums up the week.\"\ninput = \"input.json\"\ncapabilities = [\"my.own\"]\n";
-  Bundle {
-    files: BTreeMap::from([
-      ("tool.toml".to_owned(), manifest.to_owned()),
-      ("input.json".to_owned(), r#"{ "type": "object" }"#.to_owned()),
-      ("run.sh".to_owned(), "#!/bin/sh\necho '{}'\n".to_owned()),
-    ]),
-  }
-}
+use crate::support::bundle;
 
 #[test]
 fn an_accounts_tools_copies_and_marks_go_and_nothing_else_does() {
@@ -35,7 +25,7 @@ fn an_accounts_tools_copies_and_marks_go_and_nothing_else_does() {
     unit: "40",
     version: "v1",
     targets: json!([{ "team": true }]),
-    bundle: bundle(),
+    bundle: bundle("weekly", "weekly_summary", ""),
     review_required: false,
     language: None,
   };

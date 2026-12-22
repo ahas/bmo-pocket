@@ -8,15 +8,17 @@ use bmo_pocket_client::{
   SessionRequest, TimeQuery, ToolCallRequest, ToolChange,
 };
 use http::{Method, Request, StatusCode};
-use http_body_util::{BodyExt, Empty, Full};
+use http_body_util::{BodyExt, Empty};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
 use mcp_host::schedule::Schedules;
 use mcp_host::server::{page_by_name, page_by_time};
 use serde_json::{Value, json};
-use tokio::net::{TcpStream, UnixStream};
+use tokio::net::UnixStream;
 
 use crate::units::fixture::{Fixture, ISSUER};
+
+use crate::support::rpc;
 
 #[test]
 fn a_page_by_name_answers_the_names_after_its_cursor_and_says_whether_more_stand() {
@@ -590,29 +592,6 @@ async fn the_event_stream_refuses_a_reader_with_no_token_a_sessions_token_and_a_
   );
 }
 
-// One JSON-RPC request on the tools face, answered by its status.
-async fn rpc(port: u16, token: &str, namespace: &str, method: &str, params: Value) -> StatusCode {
-  let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-  let (mut link, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
-
-  tokio::spawn(connection);
-
-  let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
-  let asked = Request::post(format!("/mcp/{namespace}"))
-    .header("host", "127.0.0.1")
-    .header("content-type", "application/json")
-    .header("accept", "application/json, text/event-stream")
-    .header("mcp-protocol-version", "2025-06-18")
-    .header("authorization", format!("Bearer {token}"))
-    .body(Full::new(Bytes::from(body.to_string())))
-    .unwrap();
-  let response = link.send_request(asked).await.unwrap();
-  let status = response.status();
-
-  response.into_body().collect().await.unwrap();
-  status
-}
-
 #[tokio::test]
 async fn a_session_says_which_servers_of_the_tools_face_its_clients_reached() {
   let fixture = Fixture::new();
@@ -628,11 +607,11 @@ async fn a_session_says_which_servers_of_the_tools_face_its_clients_reached() {
 
   let opening = json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "probe", "version": "1" } });
 
-  assert_eq!(rpc(port, &one.token, "notes", "initialize", opening.clone()).await, StatusCode::OK);
-  assert_eq!(rpc(port, &one.token, "toolbook", "tools/list", json!({})).await, StatusCode::OK);
+  assert_eq!(rpc(port, &one.token, "notes", "initialize", opening.clone()).await.0, StatusCode::OK);
+  assert_eq!(rpc(port, &one.token, "toolbook", "tools/list", json!({})).await.0, StatusCode::OK);
   // A namespace the record does not name is refused before it is reached.
   assert_eq!(
-    rpc(port, &one.token, "pages", "initialize", opening.clone()).await,
+    rpc(port, &one.token, "pages", "initialize", opening.clone()).await.0,
     StatusCode::NOT_FOUND
   );
 

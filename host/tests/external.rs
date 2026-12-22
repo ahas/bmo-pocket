@@ -6,26 +6,20 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
 use bmo_pocket_client::{NameQuery, Pocket, ReachedBy, Transport};
 use bmo_tool::Session;
-use http::Request;
-use http_body_util::{BodyExt, Full};
-use hyper::body::Bytes;
-use hyper_util::rt::TokioIo;
 use mcp_host::async_calls::{AsyncCalls, WakeTries};
-use mcp_host::handler::Host;
 use mcp_host::install::{self, Put};
-use mcp_host::placed::Placed;
 use mcp_host::records::Records;
 use mcp_host::registry::Registry;
 use mcp_host::schedule::Schedules;
 use mcp_host::server;
 use serde_json::{Value, json};
-use tempfile::TempDir;
-use tokio::net::{TcpListener, TcpStream, UnixListener};
+use tokio::net::UnixListener;
+
+use crate::support::{self, Scratch, pocket_command, rpc, serve_tools, text};
 
 // The stand-in MCP server, speaking the protocol on standard input and output a line a message: it marks each start
 // in the file `STARTS` names, lists three tools, says the text back after `MARK`, and ends itself for `fall_over`.
@@ -71,23 +65,7 @@ for line in sys.stdin:
 
 const MANUAL: &str = "# Echo\n\nHand it `text`; it answers the same text.\n";
 
-struct Scratch {
-  dir: TempDir,
-  sockets: TempDir,
-}
-
 impl Scratch {
-  fn new() -> Self {
-    Self {
-      dir: tempfile::tempdir().unwrap(),
-      sockets: tempfile::Builder::new().prefix("ex").tempdir_in("/tmp").unwrap(),
-    }
-  }
-
-  fn registry(&self) -> Registry {
-    Registry::of(&self.dir.path().join("data"))
-  }
-
   fn starts(&self) -> PathBuf {
     self.dir.path().join("starts.txt")
   }
@@ -115,31 +93,10 @@ impl Scratch {
     .unwrap();
     folder.join("server.toml")
   }
-
-  // A host serving the registry alone, its catalogue read once.
-  fn host(&self) -> Arc<Host> {
-    let placed = Placed::new(None, self.sockets.path().to_owned()).registered(self.registry());
-
-    placed.reread();
-
-    Arc::new(Host {
-      placed: Arc::new(placed),
-      pass_env: Vec::new(),
-      drain: mcp_host::drain::Drain::default(),
-      account: Default::default(),
-    })
-  }
 }
 
 fn session(namespaces: &[&str], capabilities: &[&str], shown: &[&str]) -> Session {
-  serde_json::from_value(json!({
-    "holderName": "tester",
-    "namespaces": namespaces,
-    "capabilities": capabilities,
-    "grants": [],
-    "shown": shown,
-  }))
-  .unwrap()
+  support::session(json!({ "namespaces": namespaces, "capabilities": capabilities, "shown": shown }))
 }
 
 fn register(registry: &Registry, file: &Path, allow: &[&str]) -> Result<Vec<String>, String> {
@@ -153,42 +110,10 @@ fn register(registry: &Registry, file: &Path, allow: &[&str]) -> Result<Vec<Stri
   install::register_server(registry, &asked, &mut said).map(|()| said)
 }
 
-fn text(answer: &Value) -> String {
-  answer["content"][0]["text"].as_str().unwrap_or_default().to_owned()
-}
-
-// The tools face served in this process for the records, on a port of its own.
-async fn serve(records: Arc<Records>, host: Arc<Host>) -> u16 {
-  let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-  let port = listener.local_addr().unwrap().port();
-  let app = server::tools(
-    records,
-    host,
-    Arc::new(AsyncCalls::new(std::env::temp_dir().join("mcp-host-calls"), WakeTries::default())),
-  );
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  port
-}
-
 // One toolbook tool called on the tools face, answered as its result.
 async fn toolbook(port: u16, token: &str, tool: &str, arguments: Value) -> Value {
-  let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-  let (mut link, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
-
-  tokio::spawn(connection);
-
-  let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-    "params": { "name": tool, "arguments": arguments } });
-  let asked = Request::post("/mcp/toolbook")
-    .header("host", "127.0.0.1")
-    .header("content-type", "application/json")
-    .header("accept", "application/json, text/event-stream")
-    .header("mcp-protocol-version", "2025-06-18")
-    .header("authorization", format!("Bearer {token}"))
-    .body(Full::new(Bytes::from(body.to_string())))
-    .unwrap();
-  let answer = link.send_request(asked).await.unwrap().into_body().collect().await.unwrap().to_bytes();
+  let called = json!({ "name": tool, "arguments": arguments });
+  let (_, answer) = rpc(port, token, "toolbook", "tools/call", called).await;
 
   serde_json::from_slice::<Value>(&answer).unwrap()["result"].clone()
 }
@@ -225,7 +150,7 @@ async fn a_registered_stdio_server_is_listed_described_and_called_through_the_to
   // Listed, described and called through the toolbook as any booked entry.
   let records = Arc::new(Records::load(&scratch.dir.path().join("sessions")).unwrap());
   let token = records.issue(holding.clone()).unwrap();
-  let port = serve(records, host.clone()).await;
+  let port = serve_tools(records, host.clone()).await;
   let listed = toolbook(port, &token, "list", json!({})).await;
   let lines = text(&listed);
 
@@ -303,7 +228,7 @@ async fn a_streamable_http_registration_is_sent_its_token_files_text_as_its_bear
   let records = Arc::new(Records::load(&far.dir.path().join("sessions")).unwrap());
   let shown = ["outer/echo_text", "outer/write_note", "outer/fall_over"];
   let far_token = records.issue(session(&["outer"], &["outer.use"], &shown)).unwrap();
-  let port = serve(records, far_host).await;
+  let port = serve_tools(records, far_host).await;
 
   // The near side registers the far side's namespace as an external server under `relay`.
   let near = Scratch::new();
@@ -382,14 +307,7 @@ fn a_registration_is_refused_naming_what_failed_and_nothing_is_placed() {
 fn the_command_registers_a_server_by_mcp_and_lists_it() {
   let scratch = Scratch::new();
   let file = scratch.registration("stand-in", "reached_by = \"call\"");
-  let pocket = |args: &[&str]| {
-    Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
-      .arg("--data-root")
-      .arg(scratch.dir.path().join("data"))
-      .args(args)
-      .output()
-      .unwrap()
-  };
+  let pocket = |args: &[&str]| pocket_command(&scratch.data()).args(args).output().unwrap();
   let file = file.to_str().unwrap();
   let put = pocket(&["put", "--mcp", file, "--allow", "outer.use"]);
 

@@ -11,4 +11,5 @@ mod plugin;
 mod registry;
 mod removal;
 mod screens;
+mod support;
 mod units;

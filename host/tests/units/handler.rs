@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bmo_tool::Session;
-use mcp_host::handler::{Host, Refusal, misfits};
+use mcp_host::handler::{Host, misfits};
 use mcp_host::placed::{PLACED, Placed};
 use serde_json::json;
 

@@ -8,7 +8,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "check": "bunx tsc --noEmit"
+    "check": "bunx tsc --noEmit && bun test"
   },
   "devDependencies": {
     "bun-types": "^1.4.0",
