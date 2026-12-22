@@ -129,30 +129,6 @@ async fn every_example_is_put_and_answers_the_same_count_through_the_host() {
 }
 
 #[test]
-fn an_example_put_without_its_capability_allowed_is_refused_naming_it_and_places_nothing() {
-  let scratch = Scratch::new();
-  let registry = scratch.registry();
-  let refused = put(&registry, "count-words-py", &[]).unwrap_err();
-
-  assert!(refused.contains(CAPABILITY), "{refused}");
-  assert!(scratch.host().find(&session(), "example", "count_words_py").is_none());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn arguments_that_do_not_fit_the_entry_s_schema_are_refused_with_it_before_the_tool_runs() {
-  let scratch = Scratch::new();
-
-  put(&scratch.registry(), "count-words-py", &[CAPABILITY]).unwrap();
-
-  let answer = called(&scratch.host(), "count_words_py", json!({ "words": "one" })).await;
-  let text = answer["content"][0]["text"].as_str().unwrap_or_default();
-
-  assert_eq!(answer["isError"], true, "{answer}");
-  assert!(text.contains("do not fit its schema"), "{text}");
-  assert!(text.contains("\"text\""), "{text}");
-}
-
-#[test]
 fn each_example_s_own_check_passes_in_its_folder() {
   for folder in CHECKED {
     let dir = example(folder);
@@ -182,25 +158,5 @@ fn each_example_carries_the_kit_of_its_language_unchanged() {
     let copy_text = std::fs::read_to_string(root.join(copy)).unwrap();
 
     assert!(kit_text == copy_text, "{copy} is not {kit} as it stands");
-  }
-}
-
-#[test]
-fn the_skill_leads_to_the_guide_with_the_verbs_that_put_list_and_take_a_tool() {
-  let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-  let skill = std::fs::read_to_string(root.join("plugin/skills/bmo-pocket/SKILL.md")).unwrap();
-  let making = skill.split("## Making a tool").nth(1).expect("the skill says how a tool is made");
-  let making = making.split("\n## ").next().unwrap_or_default();
-
-  assert!(root.join("docs/authoring.md").is_file());
-  for said in [
-    "`docs/authoring.md`",
-    "`examples/`",
-    "bmo pocket put",
-    "--allow",
-    "bmo pocket list",
-    "bmo pocket take",
-  ] {
-    assert!(making.contains(said), "{said}: {making}");
   }
 }

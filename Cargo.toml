@@ -66,8 +66,7 @@ bmo-tool = { path = "sdk/contract" }
 # The registry and the host the example tools are put into and called through, as `bmo-pocket put` and a session
 # reach them.
 mcp-host = { path = "host" }
-# The workspace's packages as `cargo metadata` answers them, the other manifests a project carries, and the example
-# tools' answers.
+# What the example tools are called with and answer, and the manifests the repository's tests read.
 serde_json.workspace = true
 tempfile.workspace = true
 tokio.workspace = true

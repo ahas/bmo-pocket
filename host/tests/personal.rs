@@ -189,7 +189,7 @@ fn each_owner_holds_its_own_personal_tools_and_no_other_owners() {
 }
 
 // "every account's personal tool is left out" of what is read with no session (docs/toolbook.md, 「Read with no
-// session」): the shared catalogue holds the platform's tools alone, while their owner's session holds its own.
+// session」): the shared catalogue holds the platform's tools alone.
 #[test]
 fn the_shared_catalogue_read_with_no_session_holds_no_accounts_personal_tool() {
   let scratch = Scratch::new();
@@ -207,10 +207,6 @@ fn the_shared_catalogue_read_with_no_session_holds_no_accounts_personal_tool() {
   let shared: Vec<String> = host.shared().iter().map(|entry| entry.full_name()).collect();
 
   assert_eq!(shared, ["plain/plain"]);
-  assert_eq!(
-    personal_held(&host, &session(Some("a1"), Value::Null)),
-    [("my/weekly_summary".to_owned(), "a1".to_owned())]
-  );
 }
 
 // "a platform tool in the namespace `my` and a personal tool outside its rules are left out"

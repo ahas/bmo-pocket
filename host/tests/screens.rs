@@ -12,7 +12,9 @@ use bmo_pocket_client::transport::request;
 use bmo_tool::Session;
 use http::{Method, StatusCode};
 use mcp_host::async_calls::{AsyncCalls, WakeTries};
+use mcp_host::chain::Chain;
 use mcp_host::handler::Host;
+use mcp_host::install;
 use mcp_host::placed::Placed;
 use mcp_host::records::Records;
 use mcp_host::registry::Registry;
@@ -99,10 +101,15 @@ impl Scratch {
 
     built(&folder, name, &words(&format!("my-{}", name.replace('_', "-"))));
 
-    let (code, _, refused) =
-      self.pocket(&["put", "--owner", owner, "--version", version, folder.to_str().unwrap()]);
-
-    assert_eq!(code, 0, "{refused}");
+    install::put_owned(
+      &Registry::of(&self.data()),
+      owner,
+      &folder,
+      (Some(version), None),
+      &Chain::of(&self.data()),
+      &mut Vec::new(),
+    )
+    .unwrap();
   }
 
   fn host(&self) -> Arc<Host> {

@@ -259,10 +259,22 @@ fn the_site_tools_are_read_off_the_web_namespaces_facts() {
 
 #[test]
 fn words_that_do_not_read_end_with_two() {
-  let host = start();
+  let dir = tempfile::tempdir().unwrap();
+  // No host stands behind the socket named, so only words refused before it is asked end with 2.
+  let ended = |args: &[&str]| {
+    Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
+      .arg("--data-root")
+      .arg(dir.path())
+      .args(args)
+      .env("BMO_MCP_HOST_SOCKET", dir.path().join("none.sock"))
+      .output()
+      .unwrap()
+      .status
+      .code()
+  };
 
-  assert_eq!(host.bmo_pocket(&["tool", "describe", "garden"]).status.code(), Some(2));
-  assert_eq!(host.bmo_pocket(&["tool", "call", "garden/echo", "[]"]).status.code(), Some(2));
+  assert_eq!(ended(&["tool", "describe", "garden"]), Some(2));
+  assert_eq!(ended(&["tool", "call", "garden/echo", "[]"]), Some(2));
 }
 
 // Where nothing names the data root or the runtime directory (docs/api.md, 「The variables」, 「The control socket」):

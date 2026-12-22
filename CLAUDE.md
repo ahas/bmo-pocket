@@ -15,12 +15,12 @@ name; it reads their manifests.
 - **No dependency from another repository but the base libraries** `bmo-app-transport`, `bmo-chain`, `bmo-chat`,
   `bmo-chat-client`, `bmo-console-face` and `bmo-ui`: no `bmo-*` crate or package of another unit, no path
   outside the repository, no git source. Another unit is reached over its documented API, on the road
-  `bmo-app-transport` gives a unit standing on this machine. `tests/repository.rs` fails on any of these.
+  `bmo-app-transport` gives a unit standing on this machine. The testbed's `dependencies` check holds it.
 - **A base never knows its consumers.** The host supplies the mechanism and a safe default; no code here
   names a service, a tool or a caller that uses it.
 - **English only** in code, comments, strings, tests and documents, and in commit messages. Messages the
   host answers with are English sentences or status codes; people's text is rendered by the web unit's
-  language packs. `tests/repository.rs` fails on Hangul in any `.rs`, `.ts` or `.py` file.
+  language packs. The testbed's `language` check holds it.
 - **No personal data** in code, documents, tests or commits: no names of the callers or the people behind them,
   no host names, home paths, mail addresses, telephone numbers, tokens or private network addresses; tests use
   neutral names. `PERSONAL-DATA.md` states the rule whole and the testbed's `personal-data` check holds it.

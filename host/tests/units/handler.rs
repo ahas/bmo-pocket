@@ -76,33 +76,6 @@ fn a_tool_is_added_as_one_folder_and_listed_by_name_where_a_record_shows_it() {
   );
 }
 
-// An entry declaring a grant runs only where the record's grants hold its resource whole, and one declaring none
-// runs for any session holding it.
-#[tokio::test]
-async fn an_entry_declaring_a_grant_runs_only_where_the_records_grants_hold_it() {
-  let fixture = Fixture::new();
-  let host = &fixture.host;
-  let ungranted = fixture.session(&["notes.read", "notes.write"], &["notes"]);
-  let granted = fixture.session(&["notes.read", "notes.write"], &["notes.keep"]);
-  let write = host.find(&ungranted, "notes", "write_note").unwrap();
-
-  match host.attempt(&write, &ungranted, json!({ "text": "a" })).await {
-    Err(Refusal::Denied(why)) => assert!(why.contains("notes.keep"), "{why}"),
-    other => panic!("an ungranted call ran: {other:?}"),
-  }
-
-  assert!(fixture.handed().is_empty());
-
-  let answered = host.attempt(&write, &granted, json!({ "text": "a" })).await.unwrap();
-
-  assert_eq!(answered["content"][0]["text"], "noted:a");
-  assert_eq!(fixture.handed()[0]["grants"], json!([{ "resource": "notes.keep" }]));
-
-  let read = host.find(&ungranted, "notes", "read_note").unwrap();
-
-  assert!(host.attempt(&read, &ungranted, json!({ "text": "b" })).await.is_ok());
-}
-
 // An entry for the system alone is reached where the record names its namespace, and by none other.
 #[test]
 fn an_entry_for_the_system_alone_is_reached_within_the_records_namespaces() {

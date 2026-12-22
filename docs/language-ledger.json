@@ -1,5 +1,4 @@
 {
   "host/tests/catalogue.rs": 5,
-  "sdk/contract/tests/contract/manifest.rs": 4,
-  "tests/repository.rs": 1
+  "sdk/contract/tests/contract/manifest.rs": 4
 }

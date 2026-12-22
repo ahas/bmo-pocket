@@ -24,7 +24,6 @@
     "@vitejs/plugin-vue": "6.0.10",
     "bmo-ui": "file:vendor/bmo-ui-1.1.0-0.nightly.20261128.4.tgz",
     "nuxt": "^4.5.2",
-    "playwright-core": "1.62.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5.9.3",
     "unplugin-auto-import": "21.1.0",

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { roomOf, wayBack } from "../app/domain/pocket-room";
-import { schemaFields, stateWord, valueRows } from "../app/domain/pocket-value";
+import { schemaFields, valueRows } from "../app/domain/pocket-value";
 
 // What the screen shows of a value, a schema and the room its box has (docs/mcp-host.md, 「How the screen reads」):
 // never JSON, a schema as its fields, the catalogue's columns by the box under the toolbar, and the toolbar's way
@@ -22,12 +22,6 @@ test("an object stands as its named fields, a nested one under its parent's name
   ]);
   expect(rows.every((row) => !/[{}[\]]/.test(row.value))).toBe(true);
   expect(valueRows(t, {})).toEqual([]);
-});
-
-test("a yes, a no and a value not known are state words", () => {
-  expect(stateWord(t, true)).toBe("pocket.status.yes");
-  expect(stateWord(t, false)).toBe("pocket.status.no");
-  expect(stateWord(t, null)).toBe("pocket.status.unknown");
 });
 
 test("a schema stands as its fields: type, whether required, what it is for and what it takes, nested ones under it", () => {

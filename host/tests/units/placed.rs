@@ -88,10 +88,10 @@ async fn a_flip_of_the_link_onto_another_release_is_followed_and_the_new_release
   place(&two.join("tools"), "gamma", &manifest("gamma", "gamma_one"));
   assert_eq!(serves(&placed, &["beta", "gamma"]).await, ["beta", "gamma"]);
 
-  // And the old one's is not.
+  // And the old one's is not: a tool put there is still out once a later one in the new release is read.
   place(&one.join("tools"), "delta", &manifest("delta", "delta_one"));
-  tokio::time::sleep(Duration::from_millis(300)).await;
-  assert_eq!(served(&placed), ["beta", "gamma"]);
+  place(&two.join("tools"), "omega", &manifest("omega", "omega_one"));
+  assert_eq!(serves(&placed, &["beta", "gamma", "omega"]).await, ["beta", "gamma", "omega"]);
 }
 
 #[test]

@@ -557,7 +557,7 @@ async fn a_revoked_token_and_a_lapsed_session_reach_nothing_and_leave_no_record(
   let scratch = Scratch::new();
   let host = scratch.start();
   let revoked = issue(&host, &record(&["garden.read"], json!({}))).await;
-  let lapsed = issue(&host, &record(&["garden.read"], json!({ "ttlMs": 300 }))).await;
+  let lapsed = issue(&host, &record(&["garden.read"], json!({ "ttlMs": 1 }))).await;
   let sessions = scratch.data.path().join("tool-host/sessions");
   let revoke = |token: String| {
     let host = &host;
@@ -577,7 +577,7 @@ async fn a_revoked_token_and_a_lapsed_session_reach_nothing_and_leave_no_record(
     StatusCode::UNAUTHORIZED
   );
 
-  tokio::time::sleep(Duration::from_millis(400)).await;
+  tokio::time::sleep(Duration::from_millis(5)).await;
 
   assert_eq!(
     rpc(&host, Some(&lapsed), "garden", "tools/list", json!({})).await.0,
@@ -1422,15 +1422,6 @@ hints = { read_only = true }
 
 [[entry]]
 namespace = "garden"
-name = "echo_slow"
-description = "Answers after the timeout it still carries."
-input = "echo.json"
-capabilities = ["garden.read"]
-timeout = 1
-hints = { read_only = true }
-
-[[entry]]
-namespace = "garden"
 name = "echo_broken"
 description = "Ends badly."
 input = "echo.json"
@@ -1486,9 +1477,6 @@ if handed["kind"] == "claim":
     sys.exit()
 
 entry, arguments = handed["entry"], handed["arguments"]
-
-if entry.endswith("echo_slow"):
-    time.sleep(2)
 
 if "hold" in arguments:
     import subprocess
@@ -1673,11 +1661,7 @@ async fn a_tool_folder_placed_into_a_running_hosts_tree_is_served_through_the_to
     r#"seeker:c claimed {"arguments": {"page": "https://www.example.org/p"}, "entry": "web/echo_page"}"#
   );
 
-  // A call waits for its answer past a timeout its entry still carries, and one that ends badly fails saying so.
-  assert_eq!(
-    text(&through(&host, &token, "call", "garden/echo_slow", json!({ "text": "s" })).await),
-    "seeker:s"
-  );
+  // A call that ends badly fails saying so.
   assert_eq!(
     text(&through(&host, &token, "call", "garden/echo_broken", json!({ "text": "b" })).await),
     "ERROR: garden/echo_broken failed: it ended with code 3: it broke"

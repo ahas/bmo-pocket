@@ -3,4 +3,3 @@
 
 mod deploy;
 mod examples;
-mod repository;

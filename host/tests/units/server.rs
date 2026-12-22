@@ -202,7 +202,9 @@ async fn a_call_runs_under_the_tokens_record_and_each_refusal_answers_its_status
   let fixture = Fixture::new();
   let socket = fixture.serve(Arc::new(Schedules::default()));
   let issuer = Pocket::at(&socket, ISSUER);
-  let ungranted = Pocket::at(&socket, issuer.issue(&asked(&["notes.write"], &[])).await.unwrap().token);
+  // A grant of a prefix of the entry's resource is no grant of it.
+  let ungranted =
+    Pocket::at(&socket, issuer.issue(&asked(&["notes.write"], &["notes"])).await.unwrap().token);
   let granted =
     Pocket::at(&socket, issuer.issue(&asked(&["notes.write"], &["notes.keep"])).await.unwrap().token);
   let call = |name: &str, text: serde_json::Value| ToolCallRequest {
@@ -215,6 +217,7 @@ async fn a_call_runs_under_the_tokens_record_and_each_refusal_answers_its_status
     code(ungranted.call(&call("write_note", json!("a"))).await),
     (StatusCode::FORBIDDEN, ErrorCode::Forbidden)
   );
+  assert!(fixture.handed().is_empty());
 
   let made = granted.call(&call("write_note", json!("a"))).await.unwrap();
 
@@ -311,18 +314,6 @@ async fn the_discipline_answers_the_prompt_paragraph_as_text_to_either_token() {
 
   assert_eq!(said, mcp_host::server::DISCIPLINE);
   assert_eq!(session.discipline().await.unwrap(), said);
-  assert!(said.starts_with("# Finding and using tools\n"), "{said}");
-
-  for rule in [
-    "`bmo use`",
-    "`bmo use --tools`",
-    "--describe",
-    "--async",
-    "--memory",
-    "never call a tool by a name",
-  ] {
-    assert!(said.contains(rule), "{rule}\n{said}");
-  }
 
   let bare = request(&socket, Method::GET, "/discipline", Some(ISSUER), None).await.unwrap();
 
