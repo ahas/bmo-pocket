@@ -34,7 +34,6 @@ fn sha256_text(text: &str) -> bool {
   text.len() == 64 && text.chars().all(|one| one.is_ascii_digit() || ('a'..='f').contains(&one))
 }
 
-/// The SHA-256 of some bytes in lowercase hexadecimal.
 fn read_json(dir: &Path, file: &str) -> Result<(Vec<u8>, Value), String> {
   let path = dir.join(SCREEN_FOLDER).join(file);
   let bytes = std::fs::read(&path).map_err(|why| format!("{SCREEN_FOLDER}/{file}: {why}"))?;
