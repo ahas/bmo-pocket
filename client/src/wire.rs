@@ -226,6 +226,8 @@ pub struct Tool {
   pub service: Option<String>,
   /// The key of the app it belongs to; none for a tool that is part of the system.
   pub app: Option<String>,
+  /// The capabilities that show it in a narrower form to a session without all of `capabilities`.
+  pub bundles: Vec<String>,
 }
 
 /// Which of the toolbook's two calling tools reaches a tool: `call` one that only reads, `act` any other.

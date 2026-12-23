@@ -736,6 +736,8 @@ export interface components {
         Tool: {
             /** @description The key of the app it belongs to; none for a tool that is part of the system. */
             app: string | null;
+            /** @description The capabilities that show it in a narrower form to a session without all of `capabilities`. */
+            bundles: string[];
             /** @description What a session must hold to be shown it whole. */
             capabilities: string[];
             description: string;

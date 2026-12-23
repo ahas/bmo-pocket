@@ -1122,6 +1122,13 @@
               "null"
             ]
           },
+          "bundles": {
+            "description": "The capabilities that show it in a narrower form to a session without all of `capabilities`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "capabilities": {
             "description": "What a session must hold to be shown it whole.",
             "items": {
@@ -1216,7 +1223,8 @@
           "manual",
           "reachedBy",
           "service",
-          "app"
+          "app",
+          "bundles"
         ],
         "type": "object"
       },

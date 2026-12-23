@@ -394,6 +394,13 @@ async fn a_record_holding_a_bundle_alone_is_shown_its_tools_narrowed_and_one_hol
   let narrowed = shown(&host, &bundles).await;
   let names = |tools: &[(String, Value)]| tools.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>();
 
+  // The listing names the bundle that shows an entry, beside what holds it whole.
+  let tools = control(&host, Method::GET, "/namespaces/notes/tools", Some(&both), None).await;
+  let tools: Value = tools.json().unwrap();
+  let filed = tools["items"].as_array().unwrap().iter().find(|tool| tool["name"] == "note_add").unwrap();
+
+  assert_eq!(filed["bundles"], json!(["notes.brief"]));
+
   assert_eq!(names(&whole).iter().filter(|name| *name == "note_add").count(), 1);
   assert!(names(&whole).contains(&"status".to_owned()));
   assert!(

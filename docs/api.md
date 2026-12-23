@@ -434,6 +434,7 @@ host tells of its catalogue as the registry changes under it.
 | `reachedBy` | string | Which of the toolbook's `call` and `act` reaches it: `call` where `hints.readOnly` holds, `act` otherwise |
 | `service` | string or null | The repository whose own tool it is, as `put --service` registered it; null for a tool put by hand, found in the tools root or an owner's personal tool |
 | `app` | string or null | The key of the app it belongs to (「`[app]`」); null for a tool that is part of the system |
+| `bundles` | array of strings | The capabilities that show it in a narrower form to a session without all of `capabilities` (「`[[entry]]`」) |
 
 - **A tool's key in its namespace is its name,** so `after` answers the tools whose names sort after it, a string
   for the reason a namespace's cursor is one.
