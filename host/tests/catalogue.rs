@@ -2,7 +2,8 @@
 //! its source hash; the hash reckoned alike whatever order the files come in, and a bundle changed on disk refused;
 //! the copies, the review, the approval, the withdrawal, an owner's passing and a promotion kept; a received tool
 //! put with the app its pointer names and read as of that app; a skill and an MCP server shared as kinds of their own,
-//! a bundle naming no kind or several refused; the text by locale, a plain string in the maker's language, one locale
+//! a bundle naming no kind or several refused; several items in one bundle, a repository written for another tool, and
+//! a plugin's parts from version to version; the text by locale, a plain string in the maker's language, one locale
 //! set, marked and cleared; and the CLI's words.
 
 use std::collections::BTreeMap;
@@ -28,6 +29,7 @@ fn share_of<'a>(version: &'a str, bundle: Bundle) -> Share<'a> {
     bundle,
     review_required: false,
     language: None,
+    repository_name: None,
   }
 }
 
@@ -401,7 +403,7 @@ fn an_mcp_server_asks_for_its_address_host_and_its_secret_and_holds_to_its_trans
 }
 
 #[test]
-fn a_bundle_naming_no_kind_or_several_is_refused_and_an_item_keeps_its_kind() {
+fn a_bundle_naming_no_kind_or_several_is_refused_and_an_apps_or_servers_name_keeps_its_kind() {
   let dir = tempfile::tempdir().unwrap();
   let service = AccountService::start(false);
   let kept = Catalogue::of(dir.path(), "3").unwrap();
@@ -431,6 +433,199 @@ fn a_bundle_naming_no_kind_or_several_is_refused_and_an_item_keeps_its_kind() {
       .unwrap_err()
       .contains("shared as mcp, never as app")
   );
+}
+
+// A bundle filing each item of `parts` in its folder, `<kind folder>/<name>`, under a manifest naming them all.
+fn plugin(name: &str, parts: &[(&str, Bundle)]) -> Bundle {
+  let mut points: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+  let mut files = BTreeMap::new();
+
+  for (folder, item) in parts {
+    let (point, file) = match folder.split_once('/').unwrap().0 {
+      "apps" => ("apps", "tool.toml"),
+      "skills" => ("skills", "SKILL.md"),
+      _ => ("mcp_servers", "mcp.toml"),
+    };
+
+    points.entry(point).or_default().push(format!("{folder}/{file}"));
+    files.extend(item.files.iter().map(|(path, text)| (format!("{folder}/{path}"), text.clone())));
+  }
+
+  let contributes: String = points.iter().map(|(point, paths)| format!("{point} = {paths:?}\n")).collect();
+
+  files.insert(
+    "bmo-extension.toml".to_owned(),
+    format!("name = \"{name}\"\ndescription = \"A week's kit.\"\n[contributes]\n{contributes}"),
+  );
+  Bundle { files }
+}
+
+fn note(name: &str) -> Bundle {
+  skill(&format!("name: {name}\ndescription: Reads {name}.\n"))
+}
+
+fn held(version: &catalogue::Version) -> Vec<(&str, &str)> {
+  version.parts.iter().map(|part| (part.kind.as_str(), part.name.as_str())).collect()
+}
+
+#[test]
+fn a_bundle_of_several_items_reads_each_and_refuses_one_name_twice_or_a_folder_it_lacks() {
+  let dir = tempfile::tempdir().unwrap();
+  let tracker =
+    mcp("transport = \"remote\"\nurl = \"https://tracker.example.com/mcp\"\nauth = \"none\"", "");
+  let mixed = plugin(
+    "week-kit",
+    &[
+      (
+        "apps/weekly",
+        bundle("weekly", "summary", "[permissions]\nnetwork = [\"files.example.com\"]\n"),
+      ),
+      (
+        "skills/week-notes",
+        skill("name: week-notes\ndescription: Notes.\nhooks:\n  PreToolUse: []\n"),
+      ),
+      ("mcp/tracker", tracker),
+    ],
+  );
+  let read = catalogue::preview(dir.path(), &mixed, None).unwrap();
+  let parts = read["parts"].as_array().unwrap();
+
+  assert_eq!((read["kind"].as_str(), read["name"].as_str()), (Some("plugin"), Some("week-kit")));
+  assert_eq!(
+    read["permissions"]["network"],
+    json!(["files.example.com", "tracker.example.com"]),
+    "the version asks for what its parts ask for together"
+  );
+  assert_eq!(parts.len(), 3);
+  assert_eq!(
+    (parts[0]["path"].as_str(), parts[0]["tools"][0]["name"].as_str()),
+    (Some("apps/weekly"), Some("summary"))
+  );
+  assert_eq!(parts[1]["hooks"], json!(["PreToolUse"]));
+
+  let refused = |bundle: Bundle| catalogue::preview(dir.path(), &bundle, None).unwrap_err();
+  let twice = plugin(
+    "week-kit",
+    &[
+      ("apps/tracker", bundle("tracker", "summary", "")),
+      ("mcp/tracker", mcp("transport = \"local\"\ncommand = [\"./s\"]\n", "")),
+    ],
+  );
+
+  assert!(refused(twice).contains("under one name"));
+
+  let mut lacking = plugin("week-kit", &[("skills/week-notes", note("week-notes"))]);
+
+  lacking.files.remove("skills/week-notes/SKILL.md");
+  assert!(refused(lacking).contains("does not hold"));
+  assert!(refused(plugin("week-kit", &[("skills/other", note("week-notes"))])).contains("takes its name"));
+
+  let mut rooted = plugin("week-kit", &[("skills/week-notes", note("week-notes"))]);
+
+  rooted.files.extend(note("week-kit").files);
+  assert!(refused(rooted).contains("one or the other"));
+}
+
+#[test]
+fn a_plugins_new_version_adds_and_drops_parts_and_older_ones_keep_theirs() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+
+  shared(&kept, &service, &share_of("v1", note("week-kit"))).unwrap();
+
+  // A record kept before parts stood is read as holding its one item, and reading writes nothing.
+  let file = dir.path().join("tool-host/catalogue/3/apps/17-week-kit.json");
+  let mut old: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+
+  old["versions"][0].as_object_mut().unwrap().remove("parts");
+  fs::write(&file, old.to_string()).unwrap();
+  assert_eq!(held(&kept.get("17-week-kit").unwrap().versions[0]), [("skill", "week-kit")]);
+  catalogue::install(&kept, "17-week-kit", "21", "v1", "self").unwrap();
+  assert!(!fs::read_to_string(&file).unwrap().contains("\"parts\""));
+
+  let two = plugin("week-kit", &[("skills/week-kit", note("week-kit")), ("skills/extra", note("extra"))]);
+  let record = shared(&kept, &service, &share_of("v2", two)).unwrap();
+
+  assert_eq!(record.kind, "plugin");
+
+  let one = plugin("week-kit", &[("skills/extra", note("extra"))]);
+
+  shared(&kept, &service, &share_of("v3", one)).unwrap();
+
+  let record = kept.get("17-week-kit").unwrap();
+
+  assert_eq!(record.kind, "skill");
+  assert_eq!(held(&record.versions[0]), [("skill", "week-kit")]);
+  assert_eq!(held(&record.versions[1]), [("skill", "week-kit"), ("skill", "extra")]);
+  assert_eq!(held(&record.versions[2]), [("skill", "extra")]);
+}
+
+#[test]
+fn a_name_that_would_stand_under_another_plugins_settings_is_refused_before_they_are_declared() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+
+  shared(&kept, &service, &share_of("v1", bundle("week_kit", "summary", ""))).unwrap();
+
+  let declared = service.kept().len();
+  let why = shared(&kept, &service, &share_of("v1", note("week-kit"))).unwrap_err();
+
+  assert!(why.contains("17-week_kit"), "{why}");
+  assert_eq!(service.kept().len(), declared);
+}
+
+#[test]
+fn a_repository_written_for_another_tool_is_one_plugin_of_its_skills_and_says_what_it_leaves_out() {
+  let dir = tempfile::tempdir().unwrap();
+  let mut repository = Bundle::default();
+
+  for name in ["first", "second"] {
+    repository
+      .files
+      .extend(note(name).files.into_iter().map(|(path, text)| (format!("skills/{name}/{path}"), text)));
+  }
+
+  for (path, text) in [
+    ("hooks/hooks.json", r#"{"hooks": {"SessionStart": []}}"#),
+    (".claude-plugin/marketplace.json", r#"{"plugins": [{"name": "kit", "source": "./"}]}"#),
+    (
+      ".codex-plugin/plugin.json",
+      r#"{"interface": {"displayName": "The Kit", "category": "Developer Tools", "websiteURL": "https://example.com", "supportURL": "http://example.com"}}"#,
+    ),
+  ] {
+    repository.files.insert(path.to_owned(), text.to_owned());
+  }
+
+  let read = catalogue::preview(dir.path(), &repository, Some("Skill.Kit")).unwrap();
+
+  assert_eq!((read["name"].as_str(), read["title"].as_str()), (Some("skill-kit"), Some("The Kit")));
+  assert_eq!(read["parts"].as_array().unwrap().len(), 2);
+  assert_eq!(
+    read["leftOut"],
+    json!([{ "kind": "hook", "name": "SessionStart", "path": "hooks/hooks.json" }])
+  );
+  assert_eq!(
+    read["listing"],
+    json!({ "category": "development", "links": { "website": "https://example.com" } })
+  );
+
+  repository.files.insert(".mcp.json".to_owned(), "not json".to_owned());
+
+  let read = catalogue::preview(dir.path(), &repository, Some("kit")).unwrap();
+
+  assert_eq!(read["leftOut"][0]["name"], ".mcp.json", "a file that does not read is still named");
+
+  repository.files.insert(
+    ".claude-plugin/marketplace.json".to_owned(),
+    r#"{"plugins": [{"name": "one", "source": "./plugins/one"}, {"name": "two", "source": "./plugins/two"}]}"#
+      .to_owned(),
+  );
+
+  let why = catalogue::preview(dir.path(), &repository, Some("kit")).unwrap_err();
+
+  assert!(why.contains("one, two"), "{why}");
 }
 
 #[test]
@@ -717,7 +912,7 @@ fn a_preview_reads_a_bundle_as_a_share_would_and_keeps_nothing() {
     skill("name: week-notes\ndescription: Reads the week's notes.\n"),
     "name = \"week-notes\"\ndisplay_name = \"Week notes\"\ndescription = \"The week's notes.\"\npublisher = \"aha\"\nicon_name = \"i-material-symbols-notes\"\n\n[contributes]\nskills = [\"SKILL.md\"]\n",
   );
-  let read = catalogue::preview(dir.path(), &one).unwrap();
+  let read = catalogue::preview(dir.path(), &one, None).unwrap();
 
   assert_eq!((read["kind"].as_str(), read["name"].as_str()), (Some("skill"), Some("week-notes")));
   assert_eq!(read["title"], "Week notes", "the manifest's text stands over the kind file's");
@@ -725,11 +920,11 @@ fn a_preview_reads_a_bundle_as_a_share_would_and_keeps_nothing() {
   assert_eq!(read["extension"]["contributes"]["skills"][0], "SKILL.md");
 
   assert!(
-    catalogue::preview(dir.path(), &bundle("weekly", "summary", "")).is_ok(),
+    catalogue::preview(dir.path(), &bundle("weekly", "summary", ""), None).is_ok(),
     "an item carrying no manifest previews as its kind alone"
   );
   assert!(
-    catalogue::preview(dir.path(), &skill("description: No name.\n"))
+    catalogue::preview(dir.path(), &skill("description: No name.\n"), None)
       .unwrap_err()
       .contains("does not read"),
     "front matter naming no item"
@@ -827,7 +1022,7 @@ fn an_extension_manifest_out_of_shape_or_contributing_what_the_bundle_does_not_c
   );
   assert!(
     refused("v4", &format!("{named}[contributes]\nskills = [\"SKILL.md\"]\npersonas = [\"p.md\"]\n"))
-      .contains("one item"),
+      .contains("point's"),
     "a persona a skill bundle carries"
   );
   assert!(
@@ -835,12 +1030,12 @@ fn an_extension_manifest_out_of_shape_or_contributing_what_the_bundle_does_not_c
       "v5",
       &format!("{named}[contributes]\nskills = [\"SKILL.md\"]\nsystem_prompts = [\"p.md\"]\n")
     )
-    .contains("one item"),
+    .contains("point's"),
     "a system prompt a skill bundle carries"
   );
   assert!(
     refused("v6", &format!("{named}[contributes]\nskills = [\"reference/notes.md\"]\n"))
-      .contains("one item")
+      .contains("point's")
   );
   assert!(
     refused("v7", &format!("{named}[contributes]\napps = [\"tool.toml\"]\n"))

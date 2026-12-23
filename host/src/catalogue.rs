@@ -1,6 +1,6 @@
-//! A company's catalogue of the items its people share (docs/catalogue.md): a personal app, a skill, an MCP
-//! server, a persona, a system prompt or a memory pack. Under `tool-host/catalogue/<company>/` stand one record
-//! an item, the source bundle of each version shared and the moment each reader last looked; each change is made
+//! A company's catalogue of the plugins its people share (docs/catalogue.md), each holding personal apps, skills, MCP
+//! servers, personas, system prompts or a memory pack. Under `tool-host/catalogue/<company>/` stand one record
+//! a plugin, the source bundle of each version shared and the moment each reader last looked; each change is made
 //! under the catalogue's lock and each file written whole. The verbs of `bmo-pocket catalogue` stand here; the
 //! host's call path reads none of it.
 
@@ -19,10 +19,13 @@ use crate::records::{now_ms, sha256_hex};
 use crate::registry::{owner_name, version_name};
 
 mod bundle;
+mod foreign;
 
 pub(crate) use bundle::front_matter_description;
-pub use bundle::{McpFile, PackedMemory, Read, ServerPart, read_bundle, read_memory_pack};
-use bundle::{language_faults, read_checked};
+pub use bundle::{
+  LeftOut, Links, Listing, ListingIcon, McpFile, PackedMemory, Part, PartTool, ServerPart, read_memory_pack,
+};
+use bundle::{Plugin, language_faults, read_plugin};
 
 /// The folder under the host's own the companies' catalogues stand in, one each.
 const CATALOGUE: &str = "catalogue";
@@ -74,7 +77,15 @@ pub struct Approval {
 pub struct Version {
   pub version: String,
   pub source_hash: String,
+  /// What all its parts ask for together.
   pub permissions: Permissions,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub parts: Vec<Part>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub left_out: Vec<LeftOut>,
+  /// Whether `parts` was made up as the record was read, so it is not written back.
+  #[serde(skip)]
+  filled: bool,
   /// The lessons its memory pack leaves with whoever has it, none where it carries no pack.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub memories: Vec<PackedMemory>,
@@ -189,6 +200,55 @@ impl Record {
     }
   }
 
+  // A version kept before parts stood holds the one item its record names.
+  fn fill_parts(mut self) -> Self {
+    let language = self.language.clone().unwrap_or_else(|| FALLBACK_LANGUAGE.to_owned());
+    let texts = |by_locale: &BTreeMap<String, String>, one: &str| {
+      if by_locale.is_empty() {
+        BTreeMap::from([(language.clone(), one.to_owned())])
+      } else {
+        by_locale.clone()
+      }
+    };
+    let titles = texts(&self.titles, &self.title);
+    let descriptions = texts(&self.descriptions, &self.description);
+
+    for version in self.versions.iter_mut().filter(|version| version.parts.is_empty()) {
+      version.filled = true;
+      version.parts = vec![Part {
+        kind: self.kind.clone(),
+        name: self.name.clone(),
+        path: String::new(),
+        titles: titles.clone(),
+        descriptions: descriptions.clone(),
+        permissions: version.permissions.clone(),
+        tools: Vec::new(),
+        hooks: Vec::new(),
+      }];
+    }
+
+    self
+  }
+
+  // Why the parts cannot follow the versions shared: an app's and an MCP server's name is placed on the PC as the one
+  // it first was.
+  fn swap_fault(&self, parts: &[Part]) -> Option<String> {
+    let on_pc = |kind: &str| matches!(kind, "app" | "mcp");
+
+    parts.iter().filter(|part| on_pc(&part.kind)).find_map(|part| {
+      let before = self
+        .versions
+        .iter()
+        .flat_map(|version| &version.parts)
+        .find(|one| one.name == part.name && on_pc(&one.kind) && one.kind != part.kind)?;
+
+      Some(format!(
+        "{} of the app {} is shared as {}, never as {}",
+        part.name, self.id, before.kind, part.kind
+      ))
+    })
+  }
+
   // `title` and `description` set again from the text by locale: the maker's language's, else the first held.
   fn settle_text(&mut self) {
     let language = self.language.clone().unwrap_or_else(|| FALLBACK_LANGUAGE.to_owned());
@@ -213,6 +273,13 @@ impl Record {
       .find(|one| one.version == version)
       .ok_or_else(|| format!("the app {id} has no version {version}"))
   }
+}
+
+// The record a file holds, where one reads.
+fn read_record(file: &Path) -> Option<Record> {
+  serde_json::from_str::<Record>(&fs::read_to_string(file).ok()?)
+    .ok()
+    .map(Record::fill_parts)
 }
 
 /// The hash a share records of a bundle (docs/catalogue.md, 「The source hash」): the SHA-256 of its files in the byte
@@ -313,7 +380,7 @@ impl Catalogue {
       return None;
     }
 
-    serde_json::from_str(&fs::read_to_string(self.record_file(id)).ok()?).ok()
+    read_record(&self.record_file(id))
   }
 
   fn must(&self, id: &str) -> Result<Record, String> {
@@ -325,7 +392,13 @@ impl Catalogue {
   fn put(&self, record: &mut Record) -> Result<(), String> {
     record.updated_at = now_ms();
 
-    let text = serde_json::to_string_pretty(record).map_err(|why| why.to_string())?;
+    let mut kept = record.clone();
+
+    for version in kept.versions.iter_mut().filter(|version| version.filled) {
+      version.parts.clear();
+    }
+
+    let text = serde_json::to_string_pretty(&kept).map_err(|why| why.to_string())?;
 
     files::write_whole(&self.record_file(&record.id), text.as_bytes())
       .map_err(|why| format!("the app {} could not be written: {why}", record.id))
@@ -345,10 +418,7 @@ impl Catalogue {
       .collect();
 
     files.sort();
-    files
-      .iter()
-      .filter_map(|file| serde_json::from_str(&fs::read_to_string(file).ok()?).ok())
-      .collect()
+    files.iter().filter_map(|file| read_record(file)).collect()
   }
 
   // One change to an app's record, made under the lock and written whole.
@@ -431,9 +501,11 @@ pub struct Share<'a> {
   pub review_required: bool,
   /// The maker's language, which a plain text the item names no language for is read in.
   pub language: Option<&'a str>,
+  /// The name of the repository the bundle came from, which names a plugin that names none itself.
+  pub repository_name: Option<&'a str>,
 }
 
-/// A version of a maker's app shared into the catalogue: the bundle checked, the app's two settings declared on the
+/// A version of a maker's plugin shared into the catalogue: the bundle checked, its two settings declared on the
 /// chain, neither offered nor on by default, the bundle kept and the version recorded with its hash. Answers the record as it stands.
 pub fn share(
   catalogue: &Catalogue,
@@ -450,16 +522,10 @@ pub fn share(
   }
 
   let scratch = catalogue.root.join(".reading").join(format!("{}-{}", now_ms(), std::process::id()));
-  let mut read = read_checked(&scratch, &asked.bundle, "app")?;
+  let read = read_plugin(&scratch, &asked.bundle, "app", asked.language, asked.repository_name)?;
   let memories = read_memory_pack(&asked.bundle)?;
-  let extension = crate::extension::read(&asked.bundle, read.kind, &read.name)?;
-  settle_texts(&mut read, extension.as_ref());
   let name = read.name.clone();
-  let language = read
-    .language
-    .clone()
-    .or_else(|| asked.language.map(str::to_owned))
-    .unwrap_or_else(|| FALLBACK_LANGUAGE.to_owned());
+  let language = read.language.clone().unwrap_or_else(|| FALLBACK_LANGUAGE.to_owned());
 
   language_faults(Some(&language))?;
 
@@ -483,15 +549,37 @@ pub fn share(
     on: false,
   };
 
+  let _locked = catalogue.lock().map_err(|why| format!("the catalogue could not be locked: {why}"))?;
+  let kept = catalogue.get(&id);
+
+  match &kept {
+    Some(record) => {
+      if record.versions.iter().any(|one| one.version == asked.version) {
+        return Err(format!("the app {id} has shared version {} already", asked.version));
+      }
+
+      if let Some(why) = record.swap_fault(&read.parts) {
+        return Err(why);
+      }
+    }
+    None => {
+      if let Some(other) = catalogue.list().into_iter().find(|other| other.key == key) {
+        return Err(format!(
+          "{name:?} would stand under the settings of the app {}; give it another name",
+          other.id
+        ));
+      }
+    }
+  }
+
   said.extend(
     chain
       .declare(&app)
       .map_err(|why| format!("the settings of the app {key} could not be declared: {why}"))?,
   );
 
-  let _locked = catalogue.lock().map_err(|why| format!("the catalogue could not be locked: {why}"))?;
   let now = now_ms();
-  let mut record = catalogue.get(&id).unwrap_or_else(|| Record {
+  let mut record = kept.unwrap_or_else(|| Record {
     id: id.clone(),
     kind: read.kind.to_owned(),
     key: key.clone(),
@@ -514,12 +602,9 @@ pub fn share(
     updated_at: now,
   });
 
-  if record.versions.iter().any(|one| one.version == asked.version) {
-    return Err(format!("the app {id} has shared version {} already", asked.version));
-  }
-
-  if record.kind != read.kind {
-    return Err(format!("the app {id} is shared as {}, never as {}", record.kind, read.kind));
+  // The parts made up for older versions are written from here on: the record's kind and texts are about to move.
+  for version in &mut record.versions {
+    version.filled = false;
   }
 
   let hash = source_hash(&asked.bundle.files);
@@ -539,6 +624,7 @@ pub fn share(
     record.descriptions.insert(locale, text);
   }
 
+  record.kind = read.kind.to_owned();
   record.language = Some(language);
   record.title = title;
   record.description = description;
@@ -549,9 +635,12 @@ pub fn share(
   record.versions.push(Version {
     version: asked.version.to_owned(),
     source_hash: hash.clone(),
-    permissions: read.permissions.clone(),
+    permissions: read.permissions,
+    parts: read.parts,
+    left_out: read.left_out,
+    filled: false,
     memories,
-    extension,
+    extension: read.extension,
     shared_at: now,
     review: Review {
       state: "pending".to_owned(),
@@ -569,48 +658,40 @@ pub fn share(
   Ok(record)
 }
 
-/// The manifest's texts stand as the item's over its kind file's where it gives them (docs/catalogue.md,
-/// 「The extension manifest」).
-fn settle_texts(read: &mut Read, extension: Option<&crate::extension::Extension>) {
-  let Some(extension) = extension else { return };
-
-  if let Some(title) = &extension.display_name {
-    read.title = title.clone();
-  }
-
-  if let Some(description) = &extension.description {
-    read.description = description.clone();
-  }
-}
-
-/// A bundle read as an item and nothing kept: what a share of it would say it is — its kind, its name, its texts,
-/// the language a plain text is written in, what it asks for, its memory pack and its extension manifest
-/// (docs/catalogue.md, 「A source bundle」). Whoever installs an item from outside the catalogue shows this before
-/// anything is kept, so every refusal of a share is said here first, and nothing is written or declared.
-pub fn preview(data_root: &Path, bundle: &Bundle) -> Result<Value, String> {
+/// A bundle read as a plugin and nothing kept: what a share of it would say it is — its kind, its name, its texts,
+/// the language a plain text is written in, what it asks for, the items it holds, what it holds that is not installed,
+/// the listing it gives, its memory pack and its extension manifest (docs/catalogue.md, 「A source bundle」). Whoever
+/// installs from outside the catalogue shows this before anything is kept, so every refusal of a share is said here
+/// first, and nothing is written or declared.
+pub fn preview(data_root: &Path, bundle: &Bundle, repository_name: Option<&str>) -> Result<Value, String> {
   let scratch = catalogues(data_root)
     .join(".preview")
     .join(format!("{}-{}", now_ms(), std::process::id()));
-  let read = (|| -> Result<(Read, Value), String> {
-    let mut read = read_checked(&scratch, bundle, "item")?;
-    let extension = crate::extension::read(bundle, read.kind, &read.name)?;
-    let kept =
-      serde_json::to_value(&extension).map_err(|why| format!("the manifest does not write: {why}"))?;
-
-    settle_texts(&mut read, extension.as_ref());
-    Ok((read, kept))
-  })();
-
+  let read = read_plugin(&scratch, bundle, "item", None, repository_name);
   let _ = fs::remove_dir_all(&scratch);
-  let (read, extension) = read?;
+  let Plugin {
+    kind,
+    name,
+    title,
+    description,
+    language,
+    permissions,
+    parts,
+    left_out,
+    listing,
+    extension,
+  } = read?;
 
   Ok(json!({
-    "kind": read.kind,
-    "name": read.name,
-    "title": serde_json::to_value(&read.title).map_err(|why| why.to_string())?,
-    "description": serde_json::to_value(&read.description).map_err(|why| why.to_string())?,
-    "language": read.language,
-    "permissions": read.permissions,
+    "kind": kind,
+    "name": name,
+    "title": title,
+    "description": description,
+    "language": language,
+    "permissions": permissions,
+    "parts": parts,
+    "leftOut": left_out,
+    "listing": listing,
     "memories": read_memory_pack(bundle)?,
     "extension": extension,
   }))

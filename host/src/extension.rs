@@ -1,6 +1,5 @@
 //! An item's extension manifest, `bmo-extension.toml` at its bundle's root (docs/catalogue.md, 「The extension
-//! manifest」): the item described as an extension, and what it contributes checked against the one item the bundle
-//! carries.
+//! manifest」): the item described as an extension, and what it contributes checked against what the bundle carries.
 
 use std::collections::BTreeMap;
 
@@ -19,6 +18,7 @@ pub struct Declared {
   pub name: String,
   pub display_name: Option<Text>,
   pub description: Option<Text>,
+  pub contributes: Contributes,
 }
 
 // The bounds a manifest keeps.
@@ -29,16 +29,94 @@ pub(crate) const ICON_NAME_MOST: usize = 64;
 pub const CATEGORIES: [&str; 7] =
   ["persona", "memory-pack", "system-prompt", "tool", "app", "skill", "mcp"];
 
-/// The kind file each kind puts through its point, and the points it stands under there (docs/catalogue.md,
-/// 「Kinds」 and 「The extension manifest」).
-const POINTS: [(&str, &str, &[&str]); 6] = [
-  ("app", MANIFEST, &["tools", "apps"]),
-  ("skill", SKILL, &["skills"]),
-  ("mcp", MCP, &["mcp_servers"]),
-  ("persona", PERSONA, &["personas"]),
-  ("system-prompt", PROMPT, &["system_prompts"]),
-  ("memory-pack", MEMORY_PACK, &["memory_packs"]),
+/// How one kind stands in a bundle (docs/catalogue.md, 「Kinds」 and 「The extension manifest」): the file that names
+/// it, the folder an item of it stands in among several, none where it stands at the root alone, and the points it
+/// is contributed under.
+pub(crate) struct Shape {
+  pub kind: &'static str,
+  pub file: &'static str,
+  pub folder: Option<&'static str>,
+  points: &'static [&'static str],
+}
+
+pub(crate) const SHAPES: [Shape; 6] = [
+  Shape {
+    kind: "app",
+    file: MANIFEST,
+    folder: Some("apps"),
+    points: &["tools", "apps"],
+  },
+  Shape {
+    kind: "skill",
+    file: SKILL,
+    folder: Some("skills"),
+    points: &["skills"],
+  },
+  Shape {
+    kind: "mcp",
+    file: MCP,
+    folder: Some("mcp"),
+    points: &["mcp_servers"],
+  },
+  Shape {
+    kind: "persona",
+    file: PERSONA,
+    folder: Some("personas"),
+    points: &["personas"],
+  },
+  Shape {
+    kind: "system-prompt",
+    file: PROMPT,
+    folder: Some("prompts"),
+    points: &["system_prompts"],
+  },
+  Shape {
+    kind: "memory-pack",
+    file: MEMORY_PACK,
+    folder: None,
+    points: &["memory_packs"],
+  },
 ];
+
+/// An item standing in its own folder among a bundle's, as the manifest names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Foldered<'a> {
+  pub kind: &'static str,
+  /// The folder, and the name it is filed under in it.
+  pub folder: &'a str,
+  pub name: &'a str,
+}
+
+// `<folder>/<name>/<file>` of one of the kinds that stand in folders.
+fn foldered(path: &str) -> Option<Foldered<'_>> {
+  let (folder, file) = path.rsplit_once('/')?;
+  let (kind_folder, name) = folder.split_once('/')?;
+  let shape = SHAPES.iter().find(|shape| shape.folder == Some(kind_folder) && shape.file == file)?;
+
+  (!name.is_empty() && !name.contains('/')).then_some(Foldered {
+    kind: shape.kind,
+    folder,
+    name,
+  })
+}
+
+impl Contributes {
+  /// The items the manifest files in folders, each once and in the order first named; none for a bundle of one item
+  /// at its root.
+  pub(crate) fn folders(&self) -> Vec<Foldered<'_>> {
+    let mut found: Vec<Foldered> = Vec::new();
+
+    for (_, paths) in self.every() {
+      for one in paths.iter().filter_map(|path| foldered(path)) {
+        if !found.contains(&one) {
+          found.push(one);
+        }
+      }
+    }
+
+    found
+  }
+}
 
 /// What an extension contributes, by contribution point: each a list of the bundle's paths, or for a built-in of the
 /// names its service gives what it contributes, since nothing of a built-in travels in a bundle.
@@ -187,11 +265,12 @@ pub fn declared(bundle: &Bundle) -> Result<Option<Declared>, String> {
     name: file.name,
     display_name: file.display_name,
     description: file.description,
+    contributes: file.contributes,
   }))
 }
 
-/// The bundle's extension manifest read and checked against the item of `kind` named `name` it carries, none where it
-/// carries none (docs/catalogue.md, 「The extension manifest」).
+/// The bundle's extension manifest read and checked against the item of `kind` named `name` it carries, or the plugin
+/// of that name where it files its items in folders, none where it carries none (docs/catalogue.md, 「The extension manifest」).
 pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>, String> {
   let Some(text) = bundle.files.get(EXTENSION) else {
     return Ok(None);
@@ -252,7 +331,11 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
       })?),
     };
 
-  contributions_faults(bundle, kind, &file.contributes)?;
+  if file.contributes.folders().is_empty() {
+    contributions_faults(bundle, kind, &file.contributes)?;
+  } else {
+    folder_faults(bundle, &file.contributes)?;
+  }
 
   Ok(Some(Extension {
     name: file.name,
@@ -272,60 +355,35 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
   }))
 }
 
-// What the manifest contributes held to the one item the bundle carries: every contribution names a file the bundle
-// holds at its root, each root file stands only under the point of the kind it names, the item's own kind file
-// stands under the point its kind is put through, and the memory pack beside a runnable item stands under its own.
-fn contributions_faults(bundle: &Bundle, kind: &str, contributes: &Contributes) -> Result<(), String> {
-  let points: [(&str, &Vec<String>); 7] = [
-    ("tools", &contributes.tools),
-    ("apps", &contributes.apps),
-    ("skills", &contributes.skills),
-    ("mcp_servers", &contributes.mcp_servers),
-    ("personas", &contributes.personas),
-    ("system_prompts", &contributes.system_prompts),
-    ("memory_packs", &contributes.memory_packs),
-  ];
-  let (_, own_file, own_points) = POINTS
+// The file at `path` is one `point` takes.
+fn point_fault(point: &str, path: &str) -> Result<(), String> {
+  let kind = foldered(path).map(|one| one.kind);
+  let takes = SHAPES
     .iter()
-    .find(|(named, _, _)| *named == kind)
-    .ok_or_else(|| format!("{kind:?} is no kind an extension contributes through"))?;
-  let mut named_own = false;
+    .find(|shape| kind.map_or(shape.file == path, |kind| shape.kind == kind))
+    .map_or(&[][..], |shape| shape.points);
 
-  for (point, named) in points {
-    for path in named {
-      let takes = POINTS
-        .iter()
-        .find(|(_, file, _)| *file == path.as_str())
-        .map_or(&[][..], |(_, _, takes)| takes);
-
-      if !takes.contains(&point) {
-        return Err(format!(
-          "its {EXTENSION} contributes {path:?} as {point}; a bundle carries one item, so its {point} name only the \
-           file at its root a {kind} puts through it"
-        ));
-      }
-
-      if path != *own_file && path != MEMORY_PACK {
-        return Err(format!(
-          "its {EXTENSION} contributes {path:?} as {point}, which is another kind's file; a bundle carries one \
-           item, whose own kind file is {own_file}"
-        ));
-      }
-
-      if !bundle.files.contains_key(path) {
-        return Err(format!("its {EXTENSION} contributes {path:?}, which the bundle does not hold"));
-      }
-
-      named_own |= path == *own_file && own_points.contains(&point);
-    }
+  if !takes.contains(&point) {
+    return Err(format!(
+      "its {EXTENSION} contributes {path:?} as {point}, which names neither that point's <folder>/<name>/<file> nor \
+       its file at the root"
+    ));
   }
 
-  if !named_own {
-    return Err(format!("its {EXTENSION} does not contribute the item's own {own_file}"));
+  Ok(())
+}
+
+fn held_fault(bundle: &Bundle, path: &str) -> Result<(), String> {
+  if !bundle.files.contains_key(path) {
+    return Err(format!("its {EXTENSION} contributes {path:?}, which the bundle does not hold"));
   }
 
-  if *own_file != MEMORY_PACK
-    && bundle.files.contains_key(MEMORY_PACK)
+  Ok(())
+}
+
+// The memory pack at the root is contributed wherever the bundle carries it beside what it runs.
+fn memory_fault(bundle: &Bundle, contributes: &Contributes) -> Result<(), String> {
+  if bundle.files.contains_key(MEMORY_PACK)
     && !contributes.memory_packs.iter().any(|path| path == MEMORY_PACK)
   {
     return Err(format!(
@@ -334,4 +392,60 @@ fn contributions_faults(bundle: &Bundle, kind: &str, contributes: &Contributes) 
   }
 
   Ok(())
+}
+
+// What the manifest contributes held to the one item standing at the bundle's root: every contribution names a file
+// the bundle holds there, the item's own kind file stands under the point its kind is put through, and the memory
+// pack beside a runnable item stands under its own.
+fn contributions_faults(bundle: &Bundle, kind: &str, contributes: &Contributes) -> Result<(), String> {
+  let own = SHAPES
+    .iter()
+    .find(|shape| shape.kind == kind)
+    .ok_or_else(|| format!("{kind:?} is no kind an extension contributes through"))?;
+  let mut named_own = false;
+
+  for (point, named) in contributes.every() {
+    for path in named {
+      point_fault(point, path)?;
+
+      if path != own.file && path != MEMORY_PACK {
+        return Err(format!(
+          "its {EXTENSION} contributes {path:?} as {point}, which is another kind's file; the item at the root has \
+           {} as its own",
+          own.file
+        ));
+      }
+
+      held_fault(bundle, path)?;
+      named_own |= path == own.file;
+    }
+  }
+
+  if !named_own {
+    return Err(format!("its {EXTENSION} does not contribute the item's own {}", own.file));
+  }
+
+  memory_fault(bundle, contributes)
+}
+
+// The same for items filed in folders: the root then holds no item's file, so no file is two items'.
+fn folder_faults(bundle: &Bundle, contributes: &Contributes) -> Result<(), String> {
+  if let Some(shape) = SHAPES
+    .iter()
+    .find(|shape| shape.folder.is_some() && bundle.files.contains_key(shape.file))
+  {
+    return Err(format!(
+      "the bundle holds {} at its root beside the folders its {EXTENSION} contributes; it is one or the other",
+      shape.file
+    ));
+  }
+
+  for (point, named) in contributes.every() {
+    for path in named {
+      point_fault(point, path)?;
+      held_fault(bundle, path)?;
+    }
+  }
+
+  memory_fault(bundle, contributes)
 }

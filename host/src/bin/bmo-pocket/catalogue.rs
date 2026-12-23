@@ -34,12 +34,18 @@ pub(super) enum CatalogueVerb {
     /// The maker's language, which a plain text the item names no language for is read in.
     #[arg(long)]
     language: Option<String>,
+    /// The repository's name, which names a plugin that names none itself.
+    #[arg(long)]
+    name: Option<String>,
   },
   /// A bundle read as an item and nothing kept: what a share of it would say it is.
   Preview {
     /// The source bundle's file, `{"files": {<path>: <text>}}`.
     #[arg(long)]
     bundle: PathBuf,
+    /// The repository's name, which names a plugin that names none itself.
+    #[arg(long)]
+    name: Option<String>,
   },
   /// One locale's text of an item set, or cleared.
   Text {
@@ -179,6 +185,7 @@ pub(super) fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode 
       bundle,
       review_required,
       language,
+      name,
     } => (|| {
       let catalogue = of(&company)?;
       let targets: serde_json::Value =
@@ -196,6 +203,7 @@ pub(super) fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode 
         bundle,
         review_required,
         language: language.as_deref(),
+        repository_name: name.as_deref(),
       };
 
       record(kept::share(&catalogue, &chain, &asked, &mut said))
@@ -278,13 +286,13 @@ pub(super) fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode 
       note,
     } => of(&company).and_then(|catalogue| record(kept::promote(&catalogue, &id, &by, &note))),
     CatalogueVerb::Promotions => Ok(serde_json::Value::Array(kept::promotions(data_root))),
-    CatalogueVerb::Preview { bundle } => std::fs::read_to_string(&bundle)
+    CatalogueVerb::Preview { bundle, name } => std::fs::read_to_string(&bundle)
       .map_err(|why| format!("the bundle could not be read: {why}"))
       .and_then(|text| {
         serde_json::from_str::<Bundle>(&text)
           .map_err(|why| format!("the bundle {} does not read: {why}", bundle.display()))
       })
-      .and_then(|bundle| kept::preview(data_root, &bundle)),
+      .and_then(|bundle| kept::preview(data_root, &bundle, name.as_deref())),
     CatalogueVerb::Seen { company, account } => of(&company)
       .and_then(|catalogue| catalogue.seen(&account))
       .map(|at| serde_json::json!({ "at": at })),

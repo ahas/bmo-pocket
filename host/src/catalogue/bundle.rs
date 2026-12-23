@@ -1,7 +1,7 @@
-//! What a source bundle holds, read and checked as the kind the file at its root names (docs/catalogue.md, 「A
-//! source bundle」 and 「Kinds」).
+//! What a source bundle holds, read and checked as a plugin of one item or several (docs/catalogue.md, 「A source
+//! bundle」 and 「Kinds」).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::{fs, io};
 
@@ -9,10 +9,10 @@ use bmo_tool::manifest::{LOCALES, MANIFEST, Manifest, PermissionsPart, Text};
 use serde::{Deserialize, Serialize};
 
 use super::{
-  BUNDLE_MOST, Bundle, KIND_FILES, MCP, MEMORY_PACK, MEMORY_PACK_KIND, PERSONA, PROMPT, Permissions, SKILL,
-  app_name, inside, skill_name,
+  BUNDLE_MOST, Bundle, FALLBACK_LANGUAGE, KIND_FILES, MCP, MEMORY_PACK, MEMORY_PACK_KIND, PERSONA, PROMPT,
+  Permissions, SKILL, app_name, foreign, inside, skill_name,
 };
-use crate::extension::{Declared, EXTENSION};
+use crate::extension::{Declared, EXTENSION, Extension, Foldered};
 use crate::placed::schema_faults;
 
 // The bounds a memory pack keeps.
@@ -20,6 +20,82 @@ const PACK_MOST: usize = 20;
 const PACK_KEY_MOST: usize = 48;
 const PACK_TEXT_MOST: usize = 600;
 const PACK_CONDITION_MOST: usize = 200;
+
+/// The most items one plugin holds.
+const PARTS_MOST: usize = 50;
+
+/// One item a version holds (docs/catalogue.md, 「A version」).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Part {
+  pub kind: String,
+  pub name: String,
+  /// The folder of the bundle it stands in, empty where it is the whole bundle.
+  pub path: String,
+  pub titles: BTreeMap<String, String>,
+  pub descriptions: BTreeMap<String, String>,
+  pub permissions: Permissions,
+  /// An app's entries.
+  #[serde(default)]
+  pub tools: Vec<PartTool>,
+  /// The events a skill's front matter runs commands on while it is in use.
+  #[serde(default)]
+  pub hooks: Vec<String>,
+}
+
+/// One tool a part serves.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartTool {
+  pub name: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub title: Option<String>,
+  pub description: String,
+}
+
+/// Something a bundle holds that there is no place for here, so it is neither installed nor run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftOut {
+  pub kind: String,
+  pub name: String,
+  pub path: String,
+}
+
+/// How a plugin presents itself beside its name and one-line description.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listing {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub category: Option<String>,
+  /// The long description by locale.
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  pub details: BTreeMap<String, String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub icon: Option<ListingIcon>,
+  #[serde(default)]
+  pub links: Links,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub developer: Option<String>,
+}
+
+/// An SVG text, or an icon a screen draws by name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ListingIcon {
+  Svg(String),
+  Name(String),
+}
+
+/// The addresses a listing names.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Links {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub documentation: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub support: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub website: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub privacy: Option<String>,
+}
 
 /// One lesson of a memory pack, as the version keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,16 +204,34 @@ pub fn read_memory_pack(bundle: &Bundle) -> Result<Vec<PackedMemory>, String> {
   Ok(kept)
 }
 
-/// What a bundle reads as, whatever its kind: its name, its texts and the language a plain one is written in, and
-/// what it asks for.
+/// What one item reads as, whatever its kind: its name, its texts and the language a plain one is written in, what it
+/// asks for, the tools it serves and the events it runs commands on.
 #[derive(Clone, Debug)]
-pub struct Read {
+pub(super) struct Read {
   pub kind: &'static str,
   pub name: String,
   pub title: Text,
   pub description: Text,
   pub language: Option<String>,
   pub permissions: Permissions,
+  pub tools: Vec<PartTool>,
+  pub hooks: Vec<String>,
+}
+
+/// What a bundle reads as: the plugin's name, its texts and the items it holds.
+#[derive(Clone, Debug)]
+pub(super) struct Plugin {
+  /// The kind of the one item it holds, `plugin` where it holds several.
+  pub kind: &'static str,
+  pub name: String,
+  pub title: Text,
+  pub description: Text,
+  pub language: Option<String>,
+  pub permissions: Permissions,
+  pub parts: Vec<Part>,
+  pub left_out: Vec<LeftOut>,
+  pub listing: Option<Listing>,
+  pub extension: Option<Extension>,
 }
 
 // A skill's front matter: what a share reads of it. Every other key stays the program's.
@@ -151,6 +245,19 @@ struct FrontMatter {
   summary: Option<Text>,
   #[serde(default)]
   language: Option<String>,
+  #[serde(default)]
+  hooks: Option<serde_norway::Value>,
+}
+
+// The events a front matter's `hooks` names; a value of another shape is still said to run something.
+fn hook_events(hooks: Option<serde_norway::Value>) -> Vec<String> {
+  match hooks {
+    None | Some(serde_norway::Value::Null) => Vec::new(),
+    Some(serde_norway::Value::Mapping(events)) => {
+      events.keys().filter_map(|event| event.as_str().map(str::to_owned)).collect()
+    }
+    Some(_) => vec!["hooks".to_owned()],
+  }
 }
 
 /// An MCP server's declaration, `mcp.toml` (docs/catalogue.md, 「Kinds」).
@@ -325,7 +432,7 @@ pub(crate) fn front_matter_description(text: &str) -> Option<String> {
 
 // A markdown item — a skill, a persona or a system prompt — read off its bundle: its name and one-line description
 // in its front matter, its texts where it gives them, and its body as its program reads it.
-fn read_document(bundle: &Bundle, file: &str, kind: &'static str) -> Result<Read, String> {
+pub(super) fn read_document(bundle: &Bundle, file: &str, kind: &'static str) -> Result<Read, String> {
   let text = bundle.files.get(file).ok_or_else(|| format!("the bundle holds no {file}"))?;
   let front = front_matter(file, text)?;
 
@@ -350,6 +457,8 @@ fn read_document(bundle: &Bundle, file: &str, kind: &'static str) -> Result<Read
     name: front.name,
     language: front.language,
     permissions: Permissions::default(),
+    tools: Vec::new(),
+    hooks: hook_events(front.hooks),
   })
 }
 
@@ -379,6 +488,8 @@ fn read_pack(bundle: &Bundle, declared: Option<&Declared>) -> Result<Read, Strin
     name,
     language: None,
     permissions: Permissions::default(),
+    tools: Vec::new(),
+    hooks: Vec::new(),
   })
 }
 
@@ -396,6 +507,8 @@ fn read_mcp(bundle: &Bundle) -> Result<Read, String> {
     description: server.description,
     language: server.language,
     permissions,
+    tools: Vec::new(),
+    hooks: Vec::new(),
   })
 }
 
@@ -412,6 +525,15 @@ fn read_app(scratch: &Path, bundle: &Bundle) -> Result<Read, String> {
     return Err(format!("{name}: {why}"));
   }
 
+  let tools = manifest
+    .entries
+    .iter()
+    .map(|entry| PartTool {
+      name: entry.name.clone(),
+      title: entry.title.clone(),
+      description: entry.description.clone(),
+    })
+    .collect();
   let first = manifest.entries.first();
   let (title, description, language) = match &manifest.app {
     Some(app) => (app.name.clone(), app.description.clone(), app.language.clone()),
@@ -432,12 +554,15 @@ fn read_app(scratch: &Path, bundle: &Bundle) -> Result<Read, String> {
       network: manifest.permissions.network.clone(),
       secrets: manifest.permissions.secrets.clone(),
     },
+    tools,
+    hooks: Vec::new(),
   })
 }
 
-/// A bundle read as the kind the file at its root names (docs/catalogue.md, 「Kinds」); a bundle of `MEMORY_PACK`
-/// alone is a memory pack's own kind, named by `declared`; refused where no kind file stands, or more than one.
-pub fn read_bundle(scratch: &Path, bundle: &Bundle, declared: Option<&Declared>) -> Result<Read, String> {
+// The one item at a bundle's root, read as the kind the file there names (docs/catalogue.md, 「Kinds」); a bundle of
+// `MEMORY_PACK` alone is a memory pack's own kind, named by `declared`; refused where no kind file stands, or more
+// than one.
+fn read_item(scratch: &Path, bundle: &Bundle, declared: Option<&Declared>) -> Result<Read, String> {
   let named: Vec<&str> = KIND_FILES
     .iter()
     .filter(|(_, file)| bundle.files.contains_key(*file))
@@ -459,6 +584,199 @@ pub fn read_bundle(scratch: &Path, bundle: &Bundle, declared: Option<&Declared>)
        {PROMPT}, one of which names its kind"
     )),
   }
+}
+
+// The files of one folder of a bundle, by their paths inside it.
+fn folder_of(bundle: &Bundle, folder: &str) -> Bundle {
+  Bundle {
+    files: bundle
+      .files
+      .iter()
+      .filter_map(|(path, text)| Some((path.strip_prefix(folder)?.strip_prefix('/')?, text)))
+      .map(|(path, text)| (path.to_owned(), text.clone()))
+      .collect(),
+  }
+}
+
+/// The item standing in `folder` of the bundle, read as `kind`.
+pub(super) fn read_foldered(
+  scratch: &Path,
+  bundle: &Bundle,
+  kind: &str,
+  folder: &str,
+) -> Result<Read, String> {
+  let inner = folder_of(bundle, folder);
+  let read = match kind {
+    "app" => read_app(scratch, &inner),
+    "skill" => read_document(&inner, SKILL, "skill"),
+    "mcp" => read_mcp(&inner),
+    "persona" => read_document(&inner, PERSONA, "persona"),
+    "system-prompt" => read_document(&inner, PROMPT, "system-prompt"),
+    other => Err(format!("{other:?} stands in no folder")),
+  };
+
+  read.map_err(|why| format!("{folder}: {why}"))
+}
+
+// Whether two items of a plugin would be placed under one name: apps and MCP servers share a folder on the PC.
+fn placed_together(kind: &str) -> &str {
+  if matches!(kind, "app" | "mcp") { "app or mcp" } else { kind }
+}
+
+/// The plugin named `name` holding the items given, each with the folder it stands in; `language` is the asker's, which
+/// a plain text its item names no language for is read in.
+pub(super) fn plugin_of(
+  name: String,
+  title: Text,
+  description: Text,
+  items: Vec<(String, Read)>,
+  language: Option<&str>,
+) -> Result<Plugin, String> {
+  if items.len() > PARTS_MOST {
+    return Err(format!("the bundle holds {} items; a plugin holds at most {PARTS_MOST}", items.len()));
+  }
+
+  let mut placed = BTreeSet::new();
+  let mut permissions = Permissions::default();
+  let kind = match items.as_slice() {
+    [(_, only)] => only.kind,
+    _ => "plugin",
+  };
+  let own_language = match items.as_slice() {
+    [(_, only)] => only.language.clone(),
+    _ => None,
+  };
+  let mut parts = Vec::new();
+
+  for (path, read) in items {
+    if !placed.insert((placed_together(read.kind).to_owned(), read.name.clone())) {
+      return Err(format!(
+        "the bundle holds two items named {:?} that would be placed under one name",
+        read.name
+      ));
+    }
+
+    for (held, asked) in [
+      (&mut permissions.network, &read.permissions.network),
+      (&mut permissions.secrets, &read.permissions.secrets),
+    ] {
+      for one in asked {
+        if !held.contains(one) {
+          held.push(one.clone());
+        }
+      }
+    }
+
+    let written = read.language.as_deref().or(language).unwrap_or(FALLBACK_LANGUAGE);
+
+    parts.push(Part {
+      kind: read.kind.to_owned(),
+      titles: read.title.by_locale(written),
+      descriptions: read.description.by_locale(written),
+      name: read.name,
+      path,
+      permissions: read.permissions,
+      tools: read.tools,
+      hooks: read.hooks,
+    });
+  }
+
+  Ok(Plugin {
+    kind,
+    name,
+    title,
+    description,
+    language: own_language.or_else(|| language.map(str::to_owned)),
+    permissions,
+    parts,
+    left_out: Vec::new(),
+    listing: None,
+    extension: None,
+  })
+}
+
+// The plugin of the one item at the bundle's root, which the manifest's texts describe where it gives them.
+fn read_single(
+  scratch: &Path,
+  bundle: &Bundle,
+  declared: Option<&Declared>,
+  language: Option<&str>,
+) -> Result<Plugin, String> {
+  let mut read = read_item(scratch, bundle, declared)?;
+  let extension = crate::extension::read(bundle, read.kind, &read.name)?;
+
+  if let Some(declared) = declared {
+    read.title = declared.display_name.clone().unwrap_or(read.title);
+    read.description = declared.description.clone().unwrap_or(read.description);
+  }
+
+  let mut plugin = plugin_of(
+    read.name.clone(),
+    read.title.clone(),
+    read.description.clone(),
+    vec![(String::new(), read)],
+    language,
+  )?;
+
+  plugin.extension = extension;
+  Ok(plugin)
+}
+
+// The plugin of the items the manifest files in folders, named and described by the manifest; one item alone lends it
+// the texts the manifest leaves out.
+fn read_folders(
+  scratch: &Path,
+  bundle: &Bundle,
+  declared: &Declared,
+  folders: &[Foldered],
+  language: Option<&str>,
+) -> Result<Plugin, String> {
+  let name = &declared.name;
+
+  if !plugin_name(name) {
+    return Err(format!("{name:?} is no plugin's name"));
+  }
+
+  let extension = crate::extension::read(bundle, "plugin", name)?;
+  let mut items = Vec::new();
+
+  for one in folders {
+    let read = read_foldered(scratch, bundle, one.kind, one.folder)?;
+
+    if read.name != one.name {
+      return Err(format!("{} holds an item named {:?}; the folder takes its name", one.folder, read.name));
+    }
+
+    items.push((one.folder.to_owned(), read));
+  }
+
+  let only = match items.as_slice() {
+    [(_, only)] => Some(only),
+    _ => None,
+  };
+  let title = declared
+    .display_name
+    .clone()
+    .or_else(|| only.map(|one| one.title.clone()))
+    .unwrap_or_else(|| name.clone().into());
+  let description = declared
+    .description
+    .clone()
+    .or_else(|| only.map(|one| one.description.clone()))
+    .unwrap_or_default();
+  let mut plugin = plugin_of(name.clone(), title, description, items, language)?;
+
+  plugin.extension = extension;
+  Ok(plugin)
+}
+
+/// A plugin's name: a lower-case letter, then lower-case letters, digits, `_` and `-`, at most 64.
+pub(super) fn plugin_name(name: &str) -> bool {
+  name.len() <= 64
+    && name.chars().next().is_some_and(|first| first.is_ascii_lowercase())
+    && name
+      .chars()
+      .all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, '_' | '-'))
 }
 
 // The bundle's files written into a scratch folder, its manifest read there as a personal tool's, and the folder
@@ -497,9 +815,16 @@ fn read_manifest(scratch: &Path, bundle: &Bundle) -> Result<Manifest, String> {
   read
 }
 
-// What a share and a preview both read first: the bundle's paths and size held, then the item read as its kind,
-// through `scratch`; `whose` names the folder a path climbs out of.
-pub(super) fn read_checked(scratch: &Path, bundle: &Bundle, whose: &str) -> Result<Read, String> {
+// What a share and a preview both read: the bundle's paths and size held, then the plugin it holds, through
+// `scratch`; `whose` names the folder a path climbs out of, and `repository_name` names a repository written for
+// another tool that names no plugin itself.
+pub(super) fn read_plugin(
+  scratch: &Path,
+  bundle: &Bundle,
+  whose: &str,
+  language: Option<&str>,
+  repository_name: Option<&str>,
+) -> Result<Plugin, String> {
   if let Some(path) = bundle.files.keys().find(|path| !inside(path)) {
     return Err(format!("the bundle holds a file {path:?} outside the {whose}'s folder"));
   }
@@ -509,6 +834,18 @@ pub(super) fn read_checked(scratch: &Path, bundle: &Bundle, whose: &str) -> Resu
   }
 
   let declared = crate::extension::declared(bundle)?;
+  let folders = declared.as_ref().map(|one| one.contributes.folders()).unwrap_or_default();
+  let at_root = KIND_FILES.iter().any(|(_, file)| bundle.files.contains_key(*file));
+  let lone_pack = bundle.files.contains_key(MEMORY_PACK) && !foreign::holds_skills(bundle);
+  let mut plugin = match &declared {
+    Some(declared) if !folders.is_empty() => read_folders(scratch, bundle, declared, &folders, language)?,
+    None if !at_root && !lone_pack => foreign::read(scratch, bundle, language, repository_name)?,
+    _ => read_single(scratch, bundle, declared.as_ref(), language)?,
+  };
 
-  read_bundle(scratch, bundle, declared.as_ref())
+  if declared.is_some() {
+    plugin.left_out = foreign::left_out(bundle);
+  }
+
+  Ok(plugin)
 }
