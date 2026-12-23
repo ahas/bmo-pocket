@@ -447,5 +447,13 @@ fn folder_faults(bundle: &Bundle, contributes: &Contributes) -> Result<(), Strin
     }
   }
 
+  let named = contributes.folders();
+
+  if let Some(path) =
+    bundle.files.keys().find(|path| foldered(path).is_some_and(|one| !named.contains(&one)))
+  {
+    return Err(format!("its {EXTENSION} does not contribute the bundle's {path}"));
+  }
+
   memory_fault(bundle, contributes)
 }

@@ -520,6 +520,13 @@ fn a_bundle_of_several_items_reads_each_and_refuses_one_name_twice_or_a_folder_i
   assert!(refused(lacking).contains("does not hold"));
   assert!(refused(plugin("week-kit", &[("skills/other", note("week-notes"))])).contains("takes its name"));
 
+  let mut unnamed = plugin("week-kit", &[("skills/week-notes", note("week-notes"))]);
+
+  unnamed
+    .files
+    .insert("skills/other/SKILL.md".to_owned(), note("other").files["SKILL.md"].clone());
+  assert!(refused(unnamed).contains("does not contribute"));
+
   let mut rooted = plugin("week-kit", &[("skills/week-notes", note("week-notes"))]);
 
   rooted.files.extend(note("week-kit").files);
