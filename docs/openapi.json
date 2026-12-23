@@ -1115,6 +1115,13 @@
       "Tool": {
         "description": "One tool of a namespace, in the form the token holds it.",
         "properties": {
+          "app": {
+            "description": "The key of the app it belongs to; none for a tool that is part of the system.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "capabilities": {
             "description": "What a session must hold to be shown it whole.",
             "items": {
@@ -1208,7 +1215,8 @@
           "system",
           "manual",
           "reachedBy",
-          "service"
+          "service",
+          "app"
         ],
         "type": "object"
       },

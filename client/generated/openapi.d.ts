@@ -734,6 +734,8 @@ export interface components {
         };
         /** @description One tool of a namespace, in the form the token holds it. */
         Tool: {
+            /** @description The key of the app it belongs to; none for a tool that is part of the system. */
+            app: string | null;
             /** @description What a session must hold to be shown it whole. */
             capabilities: string[];
             description: string;

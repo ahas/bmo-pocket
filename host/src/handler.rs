@@ -227,6 +227,7 @@ impl Entry {
       manual: self.manual(),
       reached_by: self.reached_by(),
       service: self.tool.service.clone(),
+      app: self.tool.manifest.app.as_ref().map(|app| app.key.clone()),
     }
   }
 }

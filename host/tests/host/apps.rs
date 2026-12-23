@@ -131,6 +131,14 @@ async fn an_app_a_record_withholds_is_out_of_its_listings_and_refused_on_every_r
   withhold(json!([]));
 
   assert!(book(&host, &token).await.contains("garden/sow_where"));
+
+  let tools = control(&host, Method::GET, "/namespaces/garden/tools", Some(&token), None).await;
+  let tools: Value = tools.json().unwrap();
+  let app_of = |name: &str| {
+    tools["items"].as_array().unwrap().iter().find(|tool| tool["name"] == name).unwrap()["app"].clone()
+  };
+
+  assert_eq!((app_of("sow_where"), app_of("plant_get")), (json!("almanac"), Value::Null));
   assert_eq!(
     text(&through(&host, &token, "call", "garden/sow_where", json!({})).await),
     "almanac:garden/sow_where"

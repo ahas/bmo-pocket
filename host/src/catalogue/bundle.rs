@@ -390,8 +390,27 @@ fn front_matter(file: &str, text: &str) -> Result<FrontMatter, String> {
 pub(crate) fn front_matter_description(text: &str) -> Option<String> {
   front_matter(SKILL, text)
     .ok()
-    .map(|front| front.description.trim().to_owned())
+    .map(|front| front.description)
+    .or_else(|| plain_description(text))
+    .map(|one| one.trim().to_owned())
     .filter(|one| !one.is_empty())
+}
+
+// A plain one-line `description` holding `: ` is no YAML, and no maintained library reads it, yet the programs
+// that run a skill do. It is read off its line for the telling alone; a share still reads strictly.
+fn plain_description(text: &str) -> Option<String> {
+  let mut lines = text.lines();
+
+  if lines.next()?.trim_end() != "---" {
+    return None;
+  }
+
+  let mut front = lines.take_while(|line| line.trim_end() != "---");
+  let value = front.find_map(|line| line.strip_prefix("description: "))?.trim();
+  let continued = front.next().is_some_and(|line| line.starts_with([' ', '\t']));
+  let plain = !value.starts_with(['"', '\'', '|', '>', '[', '{', '&', '*', '!']);
+
+  (plain && !continued).then(|| value.to_owned())
 }
 
 // A markdown item — a skill, a persona or a system prompt — read off its bundle: its name and one-line description

@@ -350,6 +350,7 @@ fn a_skill_is_shared_as_a_kind_of_its_own_asking_for_nothing() {
   assert!(refused(skill("name: Week Notes\ndescription: x\n")).contains("no skill's name"));
   assert!(refused(skill("name: week-notes\ndescription: \"\"\n")).contains("no description"));
   assert!(refused(skill("name: [week\n")).contains("does not read"));
+  assert!(refused(skill("name: week-notes\ndescription: Notes: kept.\n")).contains("does not read"));
 
   let mut open = skill("");
 
