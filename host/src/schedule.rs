@@ -79,6 +79,7 @@ fn failure_text(result: &Value) -> String {
 /// `--pass-env` names reach it as they reach every call.
 pub fn record(entry: &Entry, at: i64) -> Session {
   Session {
+    slots: BTreeSet::new(),
     holder_name: HOLDER.to_owned(),
     namespaces: BTreeSet::from([entry.namespace().to_owned()]),
     capabilities: entry.capabilities().into_iter().collect(),

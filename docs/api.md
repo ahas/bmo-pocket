@@ -38,6 +38,7 @@ service's delegation chain (「The CLI」, 「An app on the delegation chain」)
 | 401 | `unauthorized` | a request carries no bearer token, or one that is neither the issuer token, a tool session's nor a unit's key: never issued, revoked, or past its `expiresAt`; on the console face, one that is neither the console token nor a unit's key; a unit's key the account service could not be asked of |
 | 403 | `forbidden` | the token is right but may not do this: a tool-session token on an issuer's route, a unit's key whose unit does not hold the relation the call asks, a call whose entry declares a grant the session's grants do not hold, the sentence naming the missing grant, or a call of an entry whose app the session's record withholds, the sentence saying it is turned off by the organisation's settings, or, in console mode, a call whose tool's service holds no `member` row for a capability the call needs or whose rows the account service did not answer for, the sentence naming the row; on the console face, a route the screen uses asked with no `Owner-Role` allowing the screen's role |
 | 404 | `not-found` | the route is right, but the namespace, the entry or the tool session its path or body names is not one the token sees; on the console face, the manifest, the words or a bundle file where the host holds no bundle or no file of that name |
+| 404 | `unfilled` | `POST /tool-calls` of a `slot` no placed tool fills |
 | 404 | `no-route` | no route answers the method and path |
 | 410 | `gone` | `GET /events`, where an event after the cursor is no longer held: one older than the window the host holds, or a cursor of an earlier run of the host (「Events」) |
 | 422 | `arguments-misfit` | `POST /tool-calls`, where the input does not fit the entry's schema in the form the session holds; the sentence names each misfit and carries the schema |
@@ -322,6 +323,8 @@ among them, does so on the control socket as the holder of a held session (「A 
     does. A session issued under a key for an `ownerAccount` also asks that the unit acts for that person, who must
     be a user by number. A key whose unit does not hold the relation is 403 `forbidden`; one no unit has, and one
     the account service could not be asked of, 401 `unauthorized`.
+  - **A key that holds `editor` on `pocket/slot:*` and not on the host** takes `POST /tool-sessions` alone, for a
+    record of `holderName`, `slots` and `ttlMs`; any other field is 403 `forbidden`.
 - **The split is what keeps a session to its record.** A session's token can issue nothing, so no holder of one can
   hand itself a wider record.
 
@@ -440,8 +443,11 @@ host tells of its catalogue as the registry changes under it.
 
 | Route | Token | Request | Answer |
 |---|---|---|---|
-| `POST /tool-calls` | a session's | `{namespace, name, input}` | 200 `{namespace, name, result, spentMs}`: the tool result as the tool answered it and how long the call took; 400 `bad-request`; 404 `not-found`; 403 `forbidden`; 422 `arguments-misfit`; 502 `tool-failed` |
+| `POST /tool-calls` | a session's | `{namespace, name, input}` or `{slot, input}` | 200 `{namespace, name, result, spentMs}`: the tool result as the tool answered it and how long the call took; 400 `bad-request`; 404 `not-found`; 403 `forbidden`; 404 `unfilled`; 422 `arguments-misfit`; 502 `tool-failed` |
 
+- **A call of a slot** runs the first by full name of the shared catalogue's entries filling it that the session
+  holds; the answer names it. A slot nothing fills is 404 `unfilled`, one filled by nothing the session holds
+  404 `not-found`.
 - **A call is dispatched as a session's call on the tools face is,** under the token's record, through the same
   schema, capability and grant checks. An entry for the system alone is shown to no session, and is reached here
   under a record naming its namespace. What the record's tools keep goes on until the record ends.
@@ -520,9 +526,10 @@ service beside it is `docs/mcp-host.md`, 「Tokens」.
 | Field | Type | Meaning |
 |---|---|---|
 | `holderName` | string, required | Who holds the session, a name a tool may read and the host never interprets |
-| `namespaces` | array of strings, required | The namespaces the session may use |
-| `capabilities` | array of strings, required | The capabilities the session holds, as the issuer resolved them |
-| `grants` | array, required | The grants it holds, each `{resource}`: the resources it may act on |
+| `namespaces` | array of strings | The namespaces the session may use; none where absent |
+| `capabilities` | array of strings | The capabilities the session holds, as the issuer resolved them; none where absent |
+| `slots` | array of strings | The slots whose filling entries the session holds whole, besides those of its namespaces; the host alone reads it |
+| `grants` | array | The grants it holds, each `{resource}`: the resources it may act on |
 | `shown` | array of strings | The full names of the entries its namespaces list by name; none listed by name where absent |
 | `entries` | array of strings or null | The full names of the only entries the session reaches, those for the system alone among them; every entry its namespaces and capabilities give it where absent or null |
 | `variables` | object of strings | Variables handed to every call's environment |
@@ -813,6 +820,7 @@ answers as the tool did.
 | `output` | string | The output schema's file, where it answers an object |
 | `hints` | table | `read_only`, `destructive`, `open_world` (booleans) and `idempotent`; a read-only entry is reached by `call`, any other by `act` |
 | `capabilities` | array of strings | What a record must hold to be shown it whole; required unless `system` |
+| `fills` | array of strings | The slots it fills, each `<owner>/<name>` (the SDK's `docs/slots.md`): a record naming one holds the entry; none for a `system` entry |
 | `grant` | string | The resource a session's grants must hold for a call of it to run (`docs/mcp-host.md`, 「Grants」) |
 | `timeout` | integer | Read and given no effect |
 | `unbounded` | boolean | Read and given no effect: every call waits for its own answer, and ends with its caller (`docs/mcp-host.md`, 「The host's stop」) |
@@ -828,6 +836,16 @@ answers as the tool did.
 - **`[entry.claims]`:** `hosts`, the hosts whose pages it claims, each with its subdomains.
 - **`[[entry.schedule]]`:** a time the host calls the entry by itself (「Schedules」): `cron`, the pattern, and
   `arguments`, the table each call is handed, none by default.
+
+### `[[line]]`
+
+What one run line takes of the tool: `name`, the line's; `shown`, full names of the tool's entries the line shows
+by name; `capabilities`, those its record holds; `held`, the supervisor capability they stand under, absent where
+the line holds them itself. The line's namespaces are those of the tool's entries.
+
+| Route | Token | Answer |
+|---|---|---|
+| `GET /lines/{line}` | the issuer's | 200 `{namespaces, shown, capabilities, held}`: what every placed tool says the line takes, `held` the same three by supervisor capability; empty where no tool names the line |
 
 ### `[app]`
 
@@ -982,7 +1000,7 @@ name is refused, naming it.
   of `Authorization`, read afresh at each connection.
 - **`[tools.<name>]`,** by a tool's name as the server lists it: `manual`, a Markdown file named by its path
   relative to the registration's folder and inside it, which the toolbook's `describe` answers whole after the
-  description, and a tool's `manual` field carries.
+  description, and a tool's `manual` field carries; and `fills`, the slots the tool fills.
 
 ### How a listed tool reads as an entry
 

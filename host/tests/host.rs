@@ -145,6 +145,7 @@ name = "plant_get"
 description = "One plant."
 input = "any.json"
 capabilities = ["garden.read"]
+fills = ["common/page"]
 hints = { read_only = true }
 
 [[entry]]
@@ -179,6 +180,16 @@ description = "The pieces still owed a row."
 input = "any.json"
 capabilities = ["desk.read"]
 hints = { read_only = true }
+
+[[line]]
+name = "chat"
+shown = ["garden/plant_get"]
+capabilities = ["garden.read"]
+
+[[line]]
+name = "chat"
+held = "web.pages"
+capabilities = ["desk.read"]
 "#;
 
 const READERS_SCRIPT: &str = r#"

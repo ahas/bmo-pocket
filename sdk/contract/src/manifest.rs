@@ -142,6 +142,28 @@ pub struct ClaimsPart {
   pub hosts: Vec<String>,
 }
 
+/// What one run line takes of the tool: the entries it shows by name, the capabilities its record holds, and the
+/// supervisor capability those stand under, none where the line holds them itself. The line's namespaces are those
+/// of the tool's entries.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinePart {
+  pub name: String,
+  #[serde(default)]
+  pub shown: Vec<String>,
+  #[serde(default)]
+  pub capabilities: Vec<String>,
+  #[serde(default)]
+  pub held: Option<String>,
+}
+
+/// Whether a name is a slot's, `<owner>/<name>`.
+pub fn slot_name(name: &str) -> bool {
+  name
+    .split_once('/')
+    .is_some_and(|(owner, slot)| namespace_name(owner) && namespace_name(slot))
+}
+
 /// One entry a session calls.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -164,6 +186,9 @@ pub struct Entry {
   pub hints: HintsPart,
   #[serde(default)]
   pub capabilities: Vec<String>,
+  /// The slots the entry fills, each `<owner>/<name>`: a session that names one holds the entry.
+  #[serde(default)]
+  pub fills: Vec<String>,
   /// The resource a session's grants must hold for a call of it to run.
   #[serde(default)]
   pub grant: Option<String>,
@@ -591,6 +616,8 @@ struct Written {
   #[serde(default)]
   entry: Vec<Entry>,
   #[serde(default)]
+  line: Vec<LinePart>,
+  #[serde(default)]
   resources: Option<ResourcesPart>,
   #[serde(default)]
   card: Option<toml::Table>,
@@ -609,6 +636,8 @@ struct Written {
 pub struct Manifest {
   pub tool: ToolPart,
   pub entries: Vec<Entry>,
+  /// What each run line takes of the tool.
+  pub lines: Vec<LinePart>,
   pub resources: Option<ResourcesPart>,
   /// The card master's declaration of the tool's node service, read by the card master alone.
   pub card: Option<toml::Table>,
@@ -676,6 +705,7 @@ impl Manifest {
     let manifest = Self {
       tool: written.tool,
       entries: written.entry,
+      lines: written.line,
       resources: written.resources,
       card: written.card,
       helper: written.helper,
@@ -760,6 +790,14 @@ impl Manifest {
         return Err(format!("{at}: a capability with no name"));
       }
 
+      if let Some(slot) = entry.fills.iter().find(|slot| !slot_name(slot)) {
+        return Err(format!("{at}: `{slot}` is no slot's name"));
+      }
+
+      if entry.system && !entry.fills.is_empty() {
+        return Err(format!("{at}: an entry for the system alone fills no slot"));
+      }
+
       if entry.grant.as_deref().is_some_and(|grant| grant.trim().is_empty()) {
         return Err(format!("{at}: a grant with no name"));
       }
@@ -778,6 +816,16 @@ impl Manifest {
 
       if let Some(file) = entry.manual.as_deref().filter(|file| !inside(file)) {
         return Err(format!("{at}: its manual `{file}` does not stand inside the tool's folder"));
+      }
+    }
+
+    for line in &self.lines {
+      if line.name.trim().is_empty() {
+        return Err("a run line with no name".to_owned());
+      }
+
+      if let Some(shown) = line.shown.iter().find(|shown| !seen.contains(*shown)) {
+        return Err(format!("the line {}: `{shown}` is no entry of the tool", line.name));
       }
     }
 

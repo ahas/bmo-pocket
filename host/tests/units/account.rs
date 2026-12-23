@@ -317,6 +317,56 @@ async fn a_key_the_account_service_does_not_answer_held_is_refused_and_a_held_ke
   assert!(Pocket::at(&socket, ISSUER).health().await.unwrap().ready);
 }
 
+// A key holding `editor pocket/slot:*` and nothing on the host issues a record of slots alone, and no more.
+#[tokio::test]
+async fn a_key_of_slots_alone_issues_a_record_of_slots_and_does_nothing_else() {
+  let stand = Stand::start().await;
+
+  stand.key("narrow", "unit-d", &[("editor", "pocket/slot:*")], &[]);
+
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, stand.account());
+  let socket = fixture.serve(Arc::new(mcp_host::schedule::Schedules::default()));
+  let narrow = Pocket::at(&socket, "narrow");
+  let slots = SessionRequest {
+    holder_name: "tester".to_owned(),
+    slots: ["common/page".to_owned()].into(),
+    ttl_ms: Some(60_000),
+    ..SessionRequest::default()
+  };
+  let forbidden = (StatusCode::FORBIDDEN, ErrorCode::Forbidden);
+
+  for wider in [
+    issuing(None),
+    SessionRequest {
+      owner_account: Some("7".to_owned()),
+      ..slots.clone()
+    },
+    SessionRequest {
+      variables: [("PLOT".to_owned(), "own".to_owned())].into(),
+      ..slots.clone()
+    },
+  ] {
+    assert_eq!(code(narrow.issue(&wider).await), forbidden);
+  }
+
+  assert_eq!(code(narrow.health().await), forbidden);
+
+  let issued = narrow.issue(&slots).await.unwrap();
+
+  assert!(issued.namespaces.is_empty() && issued.capabilities.is_empty());
+
+  let session = Pocket::at(&socket, &issued.token);
+  let other = session
+    .call(&ToolCallRequest {
+      namespace: "notes".to_owned(),
+      name: "note_add".to_owned(),
+      input: Default::default(),
+    })
+    .await;
+
+  assert_eq!(code(other), (StatusCode::NOT_FOUND, ErrorCode::NotFound));
+}
+
 #[tokio::test]
 async fn a_caller_is_asked_about_under_the_hosts_own_key_where_it_holds_one() {
   let stand = Stand::start().await;

@@ -13,9 +13,9 @@ use serde_json::{Map, Value, json};
 use crate::error::{ErrorCode, WireError};
 use crate::harness::{ENTRY, MCP_COMMAND, PLUGIN, harness_tools};
 use crate::wire::{
-  CancelRequest, Claim, ClaimRequest, Event, EventPage, Health, KeptCall, Namespace, NamespacePage,
+  CancelRequest, Claim, ClaimRequest, Event, EventPage, Health, KeptCall, Line, Namespace, NamespacePage,
   SchedulePage, ScreenCallRequest, ScreenPage, ServerPage, SessionPage, StandingSession, Tool, ToolCall,
-  ToolCallRequest, ToolPage, ToolSession, UsePage,
+  ToolCallBody, ToolPage, ToolSession, UsePage,
 };
 
 /// Where the schemas the routes refer to stand in the document.
@@ -124,7 +124,7 @@ fn schema<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
 fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
   use ErrorCode::{
     ArgumentsMisfit, BadRequest, Failed, Forbidden, Gone, NotFound, RunnerUnreached, ToolFailed,
-    Unauthorized,
+    Unauthorized, Unfilled,
   };
 
   vec![
@@ -250,9 +250,9 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
         result is answered 200.",
       token: Token::Session,
       parameters: Vec::new(),
-      request: Some(schema::<ToolCallRequest>(generator)),
+      request: Some(schema::<ToolCallBody>(generator)),
       answer: (200, Answer::Json(schema::<ToolCall>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, NotFound, ArgumentsMisfit, ToolFailed],
+      codes: &[Unauthorized, BadRequest, Forbidden, NotFound, Unfilled, ArgumentsMisfit, ToolFailed],
     },
     Route {
       method: "post",
@@ -265,6 +265,18 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       request: Some(schema::<ClaimRequest>(generator)),
       answer: (200, Answer::Json(schema::<Claim>(generator))),
       codes: &[Unauthorized, BadRequest, Forbidden],
+    },
+    Route {
+      method: "get",
+      path: "/lines/{line}",
+      operation: "readLine",
+      tag: "tools",
+      summary: "What the placed tools' manifests say a run line takes: namespaces, shown entries and capabilities.",
+      token: Token::Issuer,
+      parameters: vec![path_parameter("line", "The run line's name.")],
+      request: None,
+      answer: (200, Answer::Json(schema::<Line>(generator))),
+      codes: &[Unauthorized, Forbidden],
     },
     Route {
       method: "get",

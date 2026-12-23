@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::Arc;
 
-use bmo_pocket_client::{Listing, ReachedBy, Tool, ToolHints};
+use bmo_pocket_client::{Line, Listing, ReachedBy, Tool, ToolHints};
 use bmo_tool::manifest::Entry as Declared;
 use bmo_tool::protocol::Asked;
 use bmo_tool::{Answer, Held, Hints, Session, Withheld, narrowed};
@@ -259,10 +259,19 @@ impl Refusal {
   }
 }
 
-// The form a session holds a placed entry in, and the bundle's capability where it is a bundle's: none for an
-// entry for the system alone, outside the session's namespaces or outside the entries its record narrows it to.
+// The form a session holds a placed entry in, and the bundle's capability where it is a bundle's: whole where the
+// entry fills a slot the record names, and none for an entry for the system alone, outside the session's namespaces
+// or outside the entries its record narrows it to.
 fn placed_held(declared: &Declared, session: &Session) -> Option<(Held, Option<String>)> {
-  if declared.system || !session.uses(&declared.namespace) || !session.reaches(&declared.full_name()) {
+  if declared.system || !session.reaches(&declared.full_name()) {
+    return None;
+  }
+
+  if declared.fills.iter().any(|slot| session.slots.contains(slot)) {
+    return Some((Held::Whole, None));
+  }
+
+  if !session.uses(&declared.namespace) {
     return None;
   }
 
@@ -555,6 +564,55 @@ impl Host {
         .then(|| self.every().into_iter().find(|entry| entry.system() && entry.full_name() == full))
         .flatten()
     })
+  }
+
+  /// The entry a call of a slot runs: the first by full name the session holds of the shared catalogue's entries
+  /// that fill it. None where nothing fills it at all; an error where something does and the session holds none.
+  pub fn filling(&self, session: &Session, slot: &str) -> Option<Result<Entry, String>> {
+    let filled: Vec<String> = self
+      .shared()
+      .iter()
+      .filter(|entry| entry.declared().fills.iter().any(|one| one == slot))
+      .map(Entry::full_name)
+      .collect();
+    let first = filled.first()?.clone();
+
+    Some(
+      self
+        .held(session)
+        .into_iter()
+        .find(|entry| filled.contains(&entry.full_name()))
+        .ok_or(first),
+    )
+  }
+
+  /// What the run line of this name takes of every placed tool: its namespaces, the entries shown, the capabilities,
+  /// and the same under each supervisor capability a tool names.
+  pub fn line(&self, name: &str) -> Line {
+    let mut line = Line::default();
+
+    for tool in &self.placed.current().tools {
+      let namespaces: BTreeSet<String> = tool
+        .manifest
+        .entries
+        .iter()
+        .filter(|entry| !entry.system)
+        .map(|entry| entry.namespace.clone())
+        .collect();
+
+      for part in tool.manifest.lines.iter().filter(|part| part.name == name) {
+        let taken = match &part.held {
+          Some(capability) => line.held.entry(capability.clone()).or_default(),
+          None => &mut line.taken,
+        };
+
+        taken.namespaces.extend(namespaces.iter().cloned());
+        taken.shown.extend(part.shown.iter().cloned());
+        taken.capabilities.extend(part.capabilities.iter().cloned());
+      }
+    }
+
+    line
   }
 
   /// Every namespace a placed tool declares an entry or its resources in.

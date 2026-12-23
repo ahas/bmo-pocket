@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lines/{line}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the placed tools' manifests say a run line takes: namespaces, shown entries and capabilities. */
+        get: operations["readLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/namespaces": {
         parameters: {
             query?: never;
@@ -388,7 +405,7 @@ export interface components {
             namespace: string;
         };
         /** @description A stable code a caller decides on, each answered with one status. */
-        ErrorCode: "bad-request" | "unauthorized" | "forbidden" | "not-found" | "no-route" | "gone" | "arguments-misfit" | "failed" | "tool-failed" | "runner-unreached";
+        ErrorCode: "bad-request" | "unauthorized" | "forbidden" | "not-found" | "unfilled" | "no-route" | "gone" | "arguments-misfit" | "failed" | "tool-failed" | "runner-unreached";
         /** @description One event of the stream. */
         Event: {
             /**
@@ -467,6 +484,22 @@ export interface components {
             via: string | null;
             /** @description Its wake: the instruction it was queued as, or still owed. */
             wake?: unknown;
+        };
+        /** @description What the manifests of the placed tools say one run line takes. */
+        Line: {
+            capabilities: string[];
+            /** @description The same under each supervisor capability a tool names, by that capability. */
+            held: {
+                [key: string]: components["schemas"]["LineTaken"];
+            };
+            namespaces: string[];
+            shown: string[];
+        };
+        /** @description Namespaces, entries shown by name and capabilities of a run line. */
+        LineTaken: {
+            capabilities: string[];
+            namespaces: string[];
+            shown: string[];
         };
         /** @description The line a tool adds to its namespace's listing, and its place among the namespace's lines. */
         Listing: {
@@ -624,18 +657,22 @@ export interface components {
          *     it stands.
          */
         SessionRequest: {
+            /** @default [] */
             capabilities: string[];
             entries?: string[] | null;
+            /** @default [] */
             grants: components["schemas"]["Granted"][];
             holderName: string;
             labels?: {
                 [key: string]: unknown;
             };
+            /** @default [] */
             namespaces: string[];
             ownerAccount?: string | null;
             runner?: components["schemas"]["Runner"] | null;
             secretSpace?: string | null;
             shown?: string[];
+            slots?: string[];
             /**
              * Format: uint64
              * @description How long the session stands, in milliseconds; none stands until it is revoked.
@@ -646,6 +683,17 @@ export interface components {
             };
             variablesFile?: string | null;
             withheldAppsFile?: string | null;
+        };
+        /**
+         * @description A call of the entry that fills a slot, under the token's session: the first by full name it holds of those
+         *     that fill it.
+         */
+        SlotCallRequest: {
+            /** @description The tool's own arguments. */
+            input: {
+                [key: string]: unknown;
+            };
+            slot: string;
         };
         /**
          * @description A tool session that stands, as `GET /tool-sessions` answers it: its holder, its record's reach and its times,
@@ -676,6 +724,11 @@ export interface components {
             };
             namespaces: string[];
             shown: string[];
+            /**
+             * @description The slots whose filling entries it holds.
+             * @default []
+             */
+            slots: string[];
             /** @description The names of the variables handed to its calls, in order of name; their values are never answered. */
             variables: string[];
         };
@@ -717,6 +770,8 @@ export interface components {
              */
             spentMs: number;
         };
+        /** @description What `POST /tool-calls` takes: a tool by its name, or whatever fills a slot. */
+        ToolCallBody: components["schemas"]["ToolCallRequest"] | components["schemas"]["SlotCallRequest"];
         /** @description A call of one tool under the token's session. */
         ToolCallRequest: {
             /** @description The tool's own arguments. */
@@ -786,6 +841,11 @@ export interface components {
             };
             namespaces: string[];
             shown: string[];
+            /**
+             * @description The slots whose filling entries it holds.
+             * @default []
+             */
+            slots: string[];
             token: string;
             variables: {
                 [key: string]: string;
@@ -1027,6 +1087,53 @@ export interface operations {
                     "application/json": components["schemas"]["WireError"] & {
                         /** @enum {unknown} */
                         code?: "unauthorized";
+                    };
+                };
+            };
+        };
+    };
+    readLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run line's name. */
+                line: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Line"];
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
                     };
                 };
             };
@@ -1578,7 +1685,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ToolCallRequest"];
+                "application/json": components["schemas"]["ToolCallBody"];
             };
         };
         responses: {
@@ -1627,7 +1734,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found. */
+            /** @description Refused or failed: not-found, unfilled. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1635,7 +1742,7 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WireError"] & {
                         /** @enum {unknown} */
-                        code?: "not-found";
+                        code?: "not-found" | "unfilled";
                     };
                 };
             };

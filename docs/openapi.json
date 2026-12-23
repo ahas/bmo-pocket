@@ -157,6 +157,11 @@
             "type": "string"
           },
           {
+            "const": "unfilled",
+            "description": "No placed tool fills the slot the call names.",
+            "type": "string"
+          },
+          {
             "const": "no-route",
             "description": "No route answers the method and path.",
             "type": "string"
@@ -389,6 +394,78 @@
           "via",
           "startedAt",
           "state"
+        ],
+        "type": "object"
+      },
+      "Line": {
+        "description": "What the manifests of the placed tools say one run line takes.",
+        "properties": {
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "held": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LineTaken"
+            },
+            "description": "The same under each supervisor capability a tool names, by that capability.",
+            "type": "object"
+          },
+          "namespaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "shown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "namespaces",
+          "shown",
+          "capabilities",
+          "held"
+        ],
+        "type": "object"
+      },
+      "LineTaken": {
+        "description": "Namespaces, entries shown by name and capabilities of a run line.",
+        "properties": {
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "namespaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "shown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "namespaces",
+          "shown",
+          "capabilities"
         ],
         "type": "object"
       },
@@ -797,6 +874,7 @@
         "description": "What an issuer asks a session to be issued with: the record less the times the host answers, and how long\nit stands.",
         "properties": {
           "capabilities": {
+            "default": [],
             "items": {
               "type": "string"
             },
@@ -814,6 +892,7 @@
             "uniqueItems": true
           },
           "grants": {
+            "default": [],
             "items": {
               "$ref": "#/components/schemas/Granted"
             },
@@ -827,6 +906,7 @@
             "type": "object"
           },
           "namespaces": {
+            "default": [],
             "items": {
               "type": "string"
             },
@@ -856,6 +936,13 @@
             ]
           },
           "shown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "slots": {
             "items": {
               "type": "string"
             },
@@ -895,6 +982,25 @@
           "namespaces",
           "capabilities",
           "grants"
+        ],
+        "type": "object"
+      },
+      "SlotCallRequest": {
+        "additionalProperties": false,
+        "description": "A call of the entry that fills a slot, under the token's session: the first by full name it holds of those\nthat fill it.",
+        "properties": {
+          "input": {
+            "additionalProperties": true,
+            "description": "The tool's own arguments.",
+            "type": "object"
+          },
+          "slot": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot",
+          "input"
         ],
         "type": "object"
       },
@@ -972,6 +1078,15 @@
             "type": "array",
             "uniqueItems": true
           },
+          "slots": {
+            "default": [],
+            "description": "The slots whose filling entries it holds.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
           "variables": {
             "description": "The names of the variables handed to its calls, in order of name; their values are never answered.",
             "items": {
@@ -988,6 +1103,7 @@
           "grants",
           "shown",
           "entries",
+          "slots",
           "variables",
           "labels",
           "expiresAt",
@@ -1122,6 +1238,17 @@
           "spentMs"
         ],
         "type": "object"
+      },
+      "ToolCallBody": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ToolCallRequest"
+          },
+          {
+            "$ref": "#/components/schemas/SlotCallRequest"
+          }
+        ],
+        "description": "What `POST /tool-calls` takes: a tool by its name, or whatever fills a slot."
       },
       "ToolCallRequest": {
         "additionalProperties": false,
@@ -1329,6 +1456,15 @@
             "type": "array",
             "uniqueItems": true
           },
+          "slots": {
+            "default": [],
+            "description": "The slots whose filling entries it holds.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
           "token": {
             "type": "string"
           },
@@ -1353,6 +1489,7 @@
           "grants",
           "shown",
           "entries",
+          "slots",
           "variables",
           "variablesFile",
           "labels",
@@ -1823,6 +1960,89 @@
           "unauthorized"
         ],
         "x-token": "either"
+      }
+    },
+    "/lines/{line}": {
+      "get": {
+        "operationId": "readLine",
+        "parameters": [
+          {
+            "description": "The run line's name.",
+            "in": "path",
+            "name": "line",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Line"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "forbidden"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden."
+          }
+        },
+        "summary": "What the placed tools' manifests say a run line takes: namespaces, shown entries and capabilities.",
+        "tags": [
+          "tools"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden"
+        ],
+        "x-token": "issuer"
       }
     },
     "/namespaces": {
@@ -2848,7 +3068,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ToolCallRequest"
+                "$ref": "#/components/schemas/ToolCallBody"
               }
             }
           },
@@ -2946,7 +3166,8 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "not-found"
+                            "not-found",
+                            "unfilled"
                           ]
                         }
                       }
@@ -2955,7 +3176,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found."
+            "description": "Refused or failed: not-found, unfilled."
           },
           "422": {
             "content": {
@@ -3013,6 +3234,7 @@
           "bad-request",
           "forbidden",
           "not-found",
+          "unfilled",
           "arguments-misfit",
           "tool-failed"
         ],

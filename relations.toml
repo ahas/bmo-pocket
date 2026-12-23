@@ -77,6 +77,12 @@ why = "A harness with no session lists and describes the shared catalogue throug
 # no relation: no call asks as `system:root` for `pocket/host:root`: the units reach the host on their `service:` lines,
 #   and a platform administrator holds it by the store's own rules.
 
+[[relation]]
+subject = "service:?"
+relation = "editor"
+object = "pocket/slot:*"
+why = "A service that asks for it issues tool sessions of slots alone, which call the entries filling those slots."
+
 # --- #4926
 
 [[relation]]

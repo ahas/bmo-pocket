@@ -30,6 +30,12 @@ pub enum HostError {
   /// No tool of that full name the token sees.
   #[error("Tool {0} not found")]
   UnknownEntry(String),
+  /// No placed tool fills the slot.
+  #[error("nothing fills the slot `{0}`")]
+  Unfilled(String),
+  /// A key that may only issue records of slots asked for more.
+  #[error("a key that holds slots alone issues a record of holderName, slots and ttlMs alone")]
+  SlotsAlone,
   /// No screen, digest or file of a personal tool's screen the token's session reaches stands at the path.
   #[error("{0}")]
   UnknownScreen(String),
@@ -104,7 +110,9 @@ impl HostError {
       | Self::GrantRefused(_)
       | Self::CapabilityRefused(_)
       | Self::Withheld(_)
-      | Self::KeyNotHeld(_) => ErrorCode::Forbidden,
+      | Self::KeyNotHeld(_)
+      | Self::SlotsAlone => ErrorCode::Forbidden,
+      Self::Unfilled(_) => ErrorCode::Unfilled,
       Self::UnknownNamespace(_)
       | Self::UnknownEntry(_)
       | Self::UnknownCall(_)

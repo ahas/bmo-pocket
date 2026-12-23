@@ -18,15 +18,16 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use bmo_pocket_client::{
-  CallInHand, CancelRequest, Claim, ClaimRequest, Health, NameQuery, Namespace, NamespacePage, Schedule,
-  SchedulePage, ScreenCallRequest, ScreenPage, Server, ServerPage, SessionPage, SessionQuery,
-  StandingSession, TimeQuery, Tool, ToolCall, ToolCallRequest, ToolPage, ToolResult, ToolSession, UseQuery,
+  CallInHand, CancelRequest, Claim, ClaimRequest, Health, Line, NameQuery, Namespace, NamespacePage,
+  Schedule, SchedulePage, ScreenCallRequest, ScreenPage, Server, ServerPage, SessionPage, SessionQuery,
+  SlotCallRequest, StandingSession, TimeQuery, Tool, ToolCall, ToolCallRequest, ToolPage, ToolResult,
+  ToolSession, UseQuery,
 };
 use bmo_tool::manifest::PERSONAL_NAMESPACE;
 use bmo_tool::{Session, SessionRequest};
 use serde_json::Value;
 
-use crate::account::{Admission, HOST, TOOLBOOK as TOOLBOOK_SHARED, subject_of};
+use crate::account::{Admission, HOST, SLOT_RECORDS, TOOLBOOK as TOOLBOOK_SHARED, subject_of};
 use crate::async_calls::{self, AsyncCalls};
 use crate::error::HostError;
 use crate::handler::{Claimant, Entry, Host, Refusal};
@@ -162,6 +163,8 @@ pub enum Caller {
   Issuer,
   /// A unit calling under a key the account service says holds the relation the route asks of it on the host.
   Keyed(String),
+  /// A unit whose key may only issue a tool session of slots.
+  SlotIssuer,
   Session(Arc<Session>),
 }
 
@@ -172,20 +175,21 @@ impl Caller {
     match self {
       Self::Issuer | Self::Keyed(_) => host.every(),
       Self::Session(session) => host.reached(session),
+      Self::SlotIssuer => Vec::new(),
     }
   }
 
   fn session(&self) -> Result<&Arc<Session>, HostError> {
     match self {
       Self::Session(session) => Ok(session),
-      Self::Issuer | Self::Keyed(_) => Err(HostError::SessionOnly),
+      Self::Issuer | Self::Keyed(_) | Self::SlotIssuer => Err(HostError::SessionOnly),
     }
   }
 
   fn issuer(&self) -> Result<(), HostError> {
     match self {
       Self::Issuer | Self::Keyed(_) => Ok(()),
-      Self::Session(_) => Err(HostError::IssuerOnly),
+      Self::Session(_) | Self::SlotIssuer => Err(HostError::IssuerOnly),
     }
   }
 }
@@ -212,6 +216,21 @@ async fn keyed(host: &Host, key: &str, relation: &str, person: Option<&str>) -> 
   }
 }
 
+// A key on the control socket: what it holds on the host, or, on the one route that issues a tool session, the
+// right to issue a record of slots alone.
+async fn control_key(host: &Host, key: &str, relation: &str, issuing: bool) -> Result<Caller, HostError> {
+  let refused = match keyed(host, key, relation, None).await {
+    Err(refused @ HostError::KeyNotHeld(_)) if issuing => refused,
+    answered => return answered,
+  };
+
+  match host.account.admit(key, "editor", SLOT_RECORDS, None).await {
+    Some(Admission::Held(_)) => Ok(Caller::SlotIssuer),
+    Some(Admission::Unchecked(why)) => Err(HostError::KeyUnchecked(why)),
+    _ => Err(refused),
+  }
+}
+
 // Every control route stands behind this: the token is the issuer's, names a tool session, or is the key of a unit
 // the account service says may make the call, and who made the request goes on with it.
 async fn authorise_control(
@@ -230,10 +249,15 @@ async fn authorise_control(
         host.account.renew(&session).await;
         Caller::Session(session)
       }
-      None => match keyed(&host, token, relation_for(request.method()), None).await {
-        Ok(caller) => caller,
-        Err(refusal) => return refusal.into_response(),
-      },
+      None => {
+        let relation = relation_for(request.method());
+        let issuing = request.method() == http::Method::POST && request.uri().path() == "/tool-sessions";
+
+        match control_key(&host, token, relation, issuing).await {
+          Ok(caller) => caller,
+          Err(refusal) => return refusal.into_response(),
+        }
+      }
     }
   };
 
@@ -428,11 +452,31 @@ async fn tool_call(
   body: Bytes,
 ) -> Result<Json<ToolCall>, HostError> {
   let session = caller.session()?;
-  let called: ToolCallRequest =
-    serde_json::from_slice(&body).map_err(|why| HostError::MalformedRequest(why.to_string()))?;
-  let full = format!("{}/{}", called.namespace, called.name);
-  let Some(found) = control.host.find_full(session, &full, true) else {
-    return Err(HostError::UnknownEntry(full));
+  let malformed_body = |why: serde_json::Error| HostError::MalformedRequest(why.to_string());
+  let asked: Value = serde_json::from_slice(&body).map_err(malformed_body)?;
+
+  let (found, called) = if asked.get("slot").is_some() {
+    let SlotCallRequest { slot, input } = serde_json::from_value(asked).map_err(malformed_body)?;
+    let found = match control.host.filling(session, &slot) {
+      None => return Err(HostError::Unfilled(slot)),
+      Some(Err(full)) => return Err(HostError::UnknownEntry(full)),
+      Some(Ok(found)) => found,
+    };
+    let called = ToolCallRequest {
+      namespace: found.namespace().to_owned(),
+      name: found.name().to_owned(),
+      input,
+    };
+
+    (found, called)
+  } else {
+    let called: ToolCallRequest = serde_json::from_value(asked).map_err(malformed_body)?;
+    let full = format!("{}/{}", called.namespace, called.name);
+    let Some(found) = control.host.find_full(session, &full, true) else {
+      return Err(HostError::UnknownEntry(full));
+    };
+
+    (found, called)
   };
 
   call_found(&control, session, &found, called).await
@@ -468,6 +512,17 @@ async fn call_found(
     result,
     spent_ms,
   }))
+}
+
+// What the placed tools' manifests say the run line of a name takes.
+async fn line(
+  State(control): State<Control>,
+  Extension(caller): Extension<Caller>,
+  Path(name): Path<String>,
+) -> Result<Json<Line>, HostError> {
+  caller.issuer()?;
+
+  Ok(Json(control.host.line(&name)))
 }
 
 // The personal tools with a screen the session reaches, each once, in order of name (docs/api.md, 「Personal
@@ -624,12 +679,26 @@ async fn issue(
   Extension(caller): Extension<Caller>,
   body: Bytes,
 ) -> Result<(StatusCode, Json<ToolSession>), HostError> {
-  caller.issuer()?;
+  if !matches!(caller, Caller::SlotIssuer) {
+    caller.issuer()?;
+  }
 
   let asked: SessionRequest = serde_json::from_slice(&body).map_err(|why| {
     eprintln!("mcp-host: a session record was refused: {why}");
     HostError::MalformedRecord(why.to_string())
   })?;
+  if matches!(caller, Caller::SlotIssuer) {
+    let narrow = SessionRequest {
+      holder_name: asked.holder_name.clone(),
+      slots: asked.slots.clone(),
+      ttl_ms: asked.ttl_ms,
+      ..SessionRequest::default()
+    };
+
+    if asked != narrow {
+      return Err(HostError::SlotsAlone);
+    }
+  }
   // A unit calling under its key issues for a person only where it acts for them and they may hold a session.
   if let (Caller::Keyed(key), Some(account)) = (&caller, &asked.owner_account) {
     let person = subject_of(account).ok_or_else(|| {
@@ -829,6 +898,7 @@ pub fn control(
     .route("/namespaces/{namespace}/tools/{toolName}", get(one_tool))
     .route("/tool-calls", post(tool_call))
     .route("/claims", post(claim))
+    .route("/lines/{line}", get(line))
     .route("/screens", get(screen_page))
     .route("/screens/{tool}/calls", post(screen_call))
     .route("/screens/{tool}/{digest}/{*path}", get(screen_file))

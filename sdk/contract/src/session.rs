@@ -38,6 +38,10 @@ pub struct Session {
   /// without it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub entries: Option<BTreeSet<String>>,
+  /// The slots whose filling entries the session holds, besides those of its namespaces. The host alone reads it,
+  /// so a tool is handed the record without it.
+  #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+  pub slots: BTreeSet<String>,
   /// Variables handed to every call's environment.
   #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
   pub variables: BTreeMap<String, String>,
@@ -209,13 +213,18 @@ struct WithheldFile {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionRequest {
   pub holder_name: String,
+  #[serde(default)]
   pub namespaces: BTreeSet<String>,
+  #[serde(default)]
   pub capabilities: BTreeSet<String>,
+  #[serde(default)]
   pub grants: Vec<Granted>,
   #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
   pub shown: BTreeSet<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub entries: Option<BTreeSet<String>>,
+  #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+  pub slots: BTreeSet<String>,
   #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
   pub variables: BTreeMap<String, String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -245,6 +254,7 @@ impl SessionRequest {
       grants: self.grants,
       shown: self.shown,
       entries: self.entries,
+      slots: self.slots,
       variables: self.variables,
       variables_file: self.variables_file,
       withheld_apps_file: self.withheld_apps_file,

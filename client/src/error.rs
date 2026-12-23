@@ -21,6 +21,8 @@ pub enum ErrorCode {
   Forbidden,
   /// The route is right, but nothing the token sees stands at the key it names.
   NotFound,
+  /// No placed tool fills the slot the call names.
+  Unfilled,
   /// No route answers the method and path.
   NoRoute,
   /// An event after the cursor is no longer held: older than the window the host holds, or of an earlier run.
@@ -42,7 +44,7 @@ impl ErrorCode {
       Self::BadRequest => StatusCode::BAD_REQUEST,
       Self::Unauthorized => StatusCode::UNAUTHORIZED,
       Self::Forbidden => StatusCode::FORBIDDEN,
-      Self::NotFound | Self::NoRoute => StatusCode::NOT_FOUND,
+      Self::NotFound | Self::Unfilled | Self::NoRoute => StatusCode::NOT_FOUND,
       Self::Gone => StatusCode::GONE,
       Self::ArgumentsMisfit => StatusCode::UNPROCESSABLE_ENTITY,
       Self::Failed => StatusCode::INTERNAL_SERVER_ERROR,

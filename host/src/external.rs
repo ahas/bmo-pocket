@@ -12,6 +12,7 @@ use std::time::Duration;
 use bmo_pocket_client::{ReachedBy, Server, Transport};
 use bmo_tool::manifest::{
   Entry, HintsPart, Manifest, Mode, PROTOCOL, ToolPart, entry_name, inside, manual, namespace_name,
+  slot_name,
 };
 use http::{HeaderName, HeaderValue};
 use rmcp::model::{CallToolRequestParams, Tool as Listed};
@@ -63,6 +64,9 @@ pub struct ListedPart {
   /// A Markdown file, by its path relative to the registration's folder and inside it.
   #[serde(default)]
   pub manual: Option<String>,
+  /// The slots the tool fills, each `<owner>/<name>`.
+  #[serde(default)]
+  pub fills: Vec<String>,
 }
 
 // Where a registration leaves out which of `call` and `act` reaches a tool its annotations do not mark.
@@ -163,6 +167,10 @@ impl Registration {
         return Err(format!("`{}` is no http or https address", http.url));
       }
       _ => {}
+    }
+
+    if let Some(slot) = self.tools.values().flat_map(|part| &part.fills).find(|slot| !slot_name(slot)) {
+      return Err(format!("`{slot}` is no slot's name"));
     }
 
     if let Some((tool, file)) = self
@@ -286,6 +294,7 @@ pub fn entries(
       output: None,
       hints,
       capabilities: registration.capabilities.clone(),
+      fills: registration.tools.get(&own).map(|part| part.fills.clone()).unwrap_or_default(),
       grant: None,
       timeout: None,
       unbounded: false,
@@ -317,6 +326,7 @@ pub fn entries(
       after_deploy: None,
     },
     entries: read,
+    lines: Vec::new(),
     resources: None,
     card: None,
     helper: None,

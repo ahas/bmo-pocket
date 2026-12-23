@@ -425,3 +425,46 @@ async fn a_record_holding_a_bundle_alone_is_shown_its_tools_narrowed_and_one_hol
   );
   assert_eq!(called(&host, &bundles, "notes", "status", json!({})).await["error"]["code"], -32602);
 }
+
+// A record naming slots alone holds the entries that fill them, called by slot or by name, and nothing else.
+#[tokio::test]
+async fn a_session_of_slots_alone_calls_what_fills_them_and_nothing_else() {
+  let scratch = Scratch::new();
+
+  place_readers(&scratch);
+
+  let host = scratch.start();
+  let token = issue(
+    &host,
+    &json!({ "holderName": "tester", "slots": ["common/page"], "variables": { "PLOT": "slot" } }),
+  )
+  .await;
+  let call = async |token: &str, body: Value| {
+    control(&host, Method::POST, "/tool-calls", Some(token), Some(&body)).await
+  };
+
+  let filled = call(&token, json!({ "slot": "common/page", "input": {} })).await;
+
+  assert_eq!(filled.status, StatusCode::OK);
+  assert_eq!(filled.json().unwrap()["name"], "plant_get");
+
+  let other = call(&token, json!({ "namespace": "garden", "name": "plant_search", "input": {} })).await;
+
+  assert_eq!(other.status, StatusCode::NOT_FOUND);
+
+  let unfilled = call(&token, json!({ "slot": "common/web-search", "input": {} })).await;
+
+  assert_eq!(unfilled.status, StatusCode::NOT_FOUND);
+  assert_eq!(unfilled.json().unwrap()["code"], "unfilled");
+
+  let without = issue(&host, &json!({ "holderName": "tester", "slots": ["common/web-read"] })).await;
+  let refused = call(&without, json!({ "slot": "common/page", "input": {} })).await;
+
+  assert_eq!(refused.json().unwrap()["code"], "not-found");
+
+  let line = issued_ask(&host, Method::GET, "/lines/chat").await;
+
+  assert_eq!(line["namespaces"], json!(["desk", "garden"]));
+  assert_eq!(line["shown"], json!(["garden/plant_get"]));
+  assert_eq!(line["held"]["web.pages"]["capabilities"], json!(["desk.read"]));
+}

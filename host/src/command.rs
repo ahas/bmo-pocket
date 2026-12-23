@@ -257,6 +257,7 @@ async fn call(
   // entry shown by its full name. It stands until the command takes it back after the answer, so no span of it
   // ends the call under it.
   let asked = SessionRequest {
+    slots: BTreeSet::new(),
     holder_name: "shell".to_owned(),
     namespaces: BTreeSet::from([tool.namespace.clone()]),
     capabilities: tool.capabilities.iter().cloned().collect(),

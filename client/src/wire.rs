@@ -261,6 +261,41 @@ pub struct ToolCallRequest {
   pub input: Map<String, Value>,
 }
 
+/// A call of the entry that fills a slot, under the token's session: the first by full name it holds of those
+/// that fill it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SlotCallRequest {
+  pub slot: String,
+  /// The tool's own arguments.
+  pub input: Map<String, Value>,
+}
+
+/// What `POST /tool-calls` takes: a tool by its name, or whatever fills a slot.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ToolCallBody {
+  Named(ToolCallRequest),
+  Slot(SlotCallRequest),
+}
+
+/// What the manifests of the placed tools say one run line takes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Line {
+  #[serde(flatten)]
+  pub taken: LineTaken,
+  /// The same under each supervisor capability a tool names, by that capability.
+  pub held: BTreeMap<String, LineTaken>,
+}
+
+/// Namespaces, entries shown by name and capabilities of a run line.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LineTaken {
+  pub namespaces: BTreeSet<String>,
+  pub shown: BTreeSet<String>,
+  pub capabilities: BTreeSet<String>,
+}
+
 /// The screens of the personal tools a session reaches (docs/api.md, 「Personal screens」), and whether the runner its
 /// record names answered.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -367,6 +402,9 @@ pub struct ToolSession {
   pub shown: BTreeSet<String>,
   /// The full names of the only entries the session reaches; null where its record does not narrow them.
   pub entries: Option<BTreeSet<String>>,
+  /// The slots whose filling entries it holds.
+  #[serde(default)]
+  pub slots: BTreeSet<String>,
   pub variables: BTreeMap<String, String>,
   pub variables_file: Option<PathBuf>,
   pub labels: Map<String, Value>,
@@ -387,6 +425,7 @@ impl ToolSession {
       grants: session.grants.clone(),
       shown: session.shown.clone(),
       entries: session.entries.clone(),
+      slots: session.slots.clone(),
       variables: session.variables.clone(),
       variables_file: session.variables_file.clone(),
       labels: session.labels.clone(),
@@ -496,6 +535,9 @@ pub struct StandingSession {
   pub shown: BTreeSet<String>,
   /// The full names of the only entries it reaches; null where its record does not narrow them.
   pub entries: Option<BTreeSet<String>>,
+  /// The slots whose filling entries it holds.
+  #[serde(default)]
+  pub slots: BTreeSet<String>,
   /// The names of the variables handed to its calls, in order of name; their values are never answered.
   pub variables: Vec<String>,
   pub labels: Map<String, Value>,
@@ -526,6 +568,7 @@ impl StandingSession {
       grants: session.grants.clone(),
       shown: session.shown.clone(),
       entries: session.entries.clone(),
+      slots: session.slots.clone(),
       variables: session.variables.keys().cloned().collect(),
       labels: session.labels.clone(),
       expires_at: session.expires_at,

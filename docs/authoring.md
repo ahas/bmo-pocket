@@ -84,6 +84,7 @@ sets neither.
 | `output` | The output schema's file, where it answers an object |
 | `hints` | `read_only` for an entry that changes nothing, which is reached by `call`; any other is reached by `act`. `destructive` where it takes something away, `idempotent` where a second identical call does what the first did, `open_world` where it reaches outside this machine |
 | `capabilities` | What a session must hold to be shown it; at least one |
+| `fills` | The slots it fills, where another service is to reach it by the slot and not by its name |
 | `grant` | The resource a session's grants must hold for a call of it to run, for an entry that acts on something some sessions may touch and others not |
 | `system` | For the system alone: shown to no session, reached by another tool or the system itself |
 | `ends_at_stop` | Where a call may wait on what stops the host, so the host's stop does not wait on it |

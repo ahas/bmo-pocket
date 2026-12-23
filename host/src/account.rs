@@ -28,6 +28,9 @@ pub const RELATIONS: &str = include_str!("../../relations.toml");
 /// of what an account or a company kept asks admin of the person it is made for.
 pub const HOST: &str = "pocket/host:root";
 
+/// The object a key that issues records of slots alone holds `editor` on.
+pub const SLOT_RECORDS: &str = "pocket/slot:*";
+
 /// The object the shared catalogue's anonymous reads stand on.
 pub const TOOLBOOK: &str = "pocket/toolbook:shared";
 
