@@ -583,9 +583,7 @@ impl Host {
       .filter(|entry| entry.declared().fills.iter().any(|one| one == slot))
       .collect();
     let first = filled.first()?.full_name();
-    let found = filled
-      .iter()
-      .find_map(|entry| self.find_full(session, &entry.full_name(), true));
+    let found = filled.iter().find_map(|entry| self.find_full(session, &entry.full_name(), true));
 
     Some(found.ok_or(first))
   }
