@@ -474,6 +474,16 @@ async fn a_session_of_slots_alone_calls_what_fills_them_and_nothing_else() {
 
   assert_eq!(refused.json().unwrap()["code"], "not-found");
 
+  // An entry for the system alone runs for a record naming its slot, and for no other.
+  let system = issue(&host, &json!({ "holderName": "tester", "slots": ["common/raster"] })).await;
+  let run = call(&system, json!({ "slot": "common/raster", "input": {} })).await;
+
+  assert_eq!(run.json().unwrap()["name"], "desk_page");
+
+  let kept = call(&token, json!({ "slot": "common/raster", "input": {} })).await;
+
+  assert_eq!(kept.json().unwrap()["code"], "not-found");
+
   let line = issued_ask(&host, Method::GET, "/lines/chat").await;
 
   assert_eq!(line["namespaces"], json!(["desk", "garden"]));

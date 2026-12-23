@@ -181,6 +181,14 @@ input = "any.json"
 capabilities = ["desk.read"]
 hints = { read_only = true }
 
+[[entry]]
+namespace = "desk"
+name = "desk_page"
+description = "A page fetched for another tool."
+input = "any.json"
+system = true
+fills = ["common/raster"]
+
 [[line]]
 name = "chat"
 shown = ["garden/plant_get"]
@@ -198,7 +206,7 @@ import json, os, sys
 handed = json.load(sys.stdin)
 
 if handed["entry"].startswith("desk/"):
-    said = "owed on " + handed["session"]["labels"]["desk"]
+    said = "owed on " + handed["session"].get("labels", {}).get("desk", "no desk")
 else:
     said = "plot/" + os.environ["PLOT"] + "  " + os.environ["PLOT"]
 

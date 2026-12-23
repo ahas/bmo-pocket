@@ -447,12 +447,12 @@ host tells of its catalogue as the registry changes under it.
 |---|---|---|---|
 | `POST /tool-calls` | a session's | `{namespace, name, input}` or `{slot, input}` | 200 `{namespace, name, result, spentMs}`: the tool result as the tool answered it and how long the call took; 400 `bad-request`; 404 `not-found`; 403 `forbidden`; 404 `unfilled`; 422 `arguments-misfit`; 502 `tool-failed` |
 
-- **A call of a slot** runs the first by full name of the shared catalogue's entries filling it that the session
-  holds; the answer names it. A slot nothing fills is 404 `unfilled`, one filled by nothing the session holds
+- **A call of a slot** runs the first by full name of the entries filling it that the session holds, or, for one
+  for the system alone, that its record reaches; the answer names it. A slot nothing fills is 404 `unfilled`, one filled by nothing the session holds
   404 `not-found`.
 - **A call is dispatched as a session's call on the tools face is,** under the token's record, through the same
   schema, capability and grant checks. An entry for the system alone is shown to no session, and is reached here
-  under a record naming its namespace. What the record's tools keep goes on until the record ends.
+  under a record naming its namespace or a slot it fills. What the record's tools keep goes on until the record ends.
 
 ### Claims
 
@@ -822,7 +822,7 @@ answers as the tool did.
 | `output` | string | The output schema's file, where it answers an object |
 | `hints` | table | `read_only`, `destructive`, `open_world` (booleans) and `idempotent`; a read-only entry is reached by `call`, any other by `act` |
 | `capabilities` | array of strings | What a record must hold to be shown it whole; required unless `system` |
-| `fills` | array of strings | The slots it fills, each `<owner>/<name>` (the SDK's `docs/slots.md`): a record naming one holds the entry; none for a `system` entry |
+| `fills` | array of strings | The slots it fills, each `<owner>/<name>` (the SDK's `docs/slots.md`): a record naming one holds the entry; a `system` entry is shown to no session, and a record naming a slot it fills reaches it |
 | `grant` | string | The resource a session's grants must hold for a call of it to run (`docs/mcp-host.md`, 「Grants」) |
 | `timeout` | integer | Read and given no effect |
 | `unbounded` | boolean | Read and given no effect: every call waits for its own answer, and ends with its caller (`docs/mcp-host.md`, 「The host's stop」) |

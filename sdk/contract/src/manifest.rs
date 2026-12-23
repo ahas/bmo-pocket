@@ -794,10 +794,6 @@ impl Manifest {
         return Err(format!("{at}: `{slot}` is no slot's name"));
       }
 
-      if entry.system && !entry.fills.is_empty() {
-        return Err(format!("{at}: an entry for the system alone fills no slot"));
-      }
-
       if entry.grant.as_deref().is_some_and(|grant| grant.trim().is_empty()) {
         return Err(format!("{at}: a grant with no name"));
       }

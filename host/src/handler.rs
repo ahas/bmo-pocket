@@ -261,6 +261,13 @@ impl Refusal {
   }
 }
 
+// Whether a record reaches an entry for the system alone: by its namespace, or by a slot it fills.
+fn system_reaches(session: &Session, declared: &Declared) -> bool {
+  declared.system
+    && (session.uses(&declared.namespace) || declared.fills.iter().any(|slot| session.slots.contains(slot)))
+    && session.reaches(&declared.full_name())
+}
+
 // The form a session holds a placed entry in, and the bundle's capability where it is a bundle's: whole where the
 // entry fills a slot the record names, and none for an entry for the system alone, outside the session's namespaces
 // or outside the entries its record narrows it to.
@@ -556,36 +563,31 @@ impl Host {
   }
 
   /// The entry a full name names among those the session holds, or, where `system` says so, among the
-  /// entries for the system alone of the session's namespaces its record reaches too, which the system and other
-  /// tools reach.
+  /// entries for the system alone too that its record reaches.
   pub fn find_full(&self, session: &Session, full: &str, system: bool) -> Option<Entry> {
     let (namespace, name) = full.split_once('/')?;
 
     self.find(session, namespace, name).or_else(|| {
-      (system && session.uses(namespace) && session.reaches(full))
-        .then(|| self.every().into_iter().find(|entry| entry.system() && entry.full_name() == full))
-        .flatten()
+      let mut every = system.then(|| self.every()).into_iter().flatten();
+
+      every.find(|entry| entry.full_name() == full && system_reaches(session, entry.declared()))
     })
   }
 
-  /// The entry a call of a slot runs: the first by full name the session holds of the shared catalogue's entries
-  /// that fill it. None where nothing fills it at all; an error where something does and the session holds none.
+  /// The entry a call of a slot runs: the first by full name of the entries filling it that the session holds,
+  /// or, for one for the system alone, that its record reaches. None where nothing fills it at all; an error where something does and the session holds none.
   pub fn filling(&self, session: &Session, slot: &str) -> Option<Result<Entry, String>> {
-    let filled: Vec<String> = self
-      .shared()
-      .iter()
+    let filled: Vec<Entry> = self
+      .every()
+      .into_iter()
       .filter(|entry| entry.declared().fills.iter().any(|one| one == slot))
-      .map(Entry::full_name)
       .collect();
-    let first = filled.first()?.clone();
+    let first = filled.first()?.full_name();
+    let found = filled
+      .iter()
+      .find_map(|entry| self.find_full(session, &entry.full_name(), true));
 
-    Some(
-      self
-        .held(session)
-        .into_iter()
-        .find(|entry| filled.contains(&entry.full_name()))
-        .ok_or(first),
-    )
+    Some(found.ok_or(first))
   }
 
   /// What the run line of this name takes of every placed tool: its namespaces, the entries shown, the capabilities,
