@@ -181,7 +181,7 @@
   written over.
 - **`text` sets one locale's title and description on the record,** and its long description with `--details`, or
   clears the locale with `--clear`; `--machine` marks it as a translation wrote it, and a text set without it takes
-  that mark away and is the publisher's. The last locale an item holds is never
+  that mark away, and one so set in the record's own language is the publisher's. The last locale an item holds is never
   cleared, and `title` and `description` follow the maker's language's text where it stands. Whoever issues the sessions decides who
   may set it and fills a locale by a translation when a person asks it to (agency's `docs/person-nodes.md`, 「Shared
   apps」); nothing here translates.
@@ -199,8 +199,8 @@
   `links` and `developer`. A key left out stays; `null` takes away `details`, `category`, `icon` or `developer`;
   `links` is set whole. The record's `listed` names what was set, which no later manifest writes over. `listing`
   places no version.
-- **A changed text drops the translations:** where the name, description or long description set differs, every
-  locale a translation wrote is dropped, to be translated again.
+- **A changed source text drops the translations:** where `listing` changes the name, description or long description
+  in the record's own language, every other locale a translation wrote is dropped, to be translated again.
 
 ## An app's record
 

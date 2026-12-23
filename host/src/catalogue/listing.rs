@@ -162,14 +162,11 @@ impl ListingEdit {
     self.links.as_ref().map_or(Ok(()), links_fault)
   }
 
-  /// The edit made on the record: what it sets is the publisher's from here on, and where a text changes, the
-  /// translations made of the old one are dropped to be made again.
+  /// The edit made on the record: what it sets is the publisher's from here on, and where a text of the record's own
+  /// language changes, the translations made of the old one are dropped to be made again.
   pub(super) fn apply(&self, record: &mut Record) {
-    let language = self
-      .language
-      .clone()
-      .or_else(|| record.language.clone())
-      .unwrap_or_else(|| FALLBACK_LANGUAGE.to_owned());
+    let own = record.language.clone().unwrap_or_else(|| FALLBACK_LANGUAGE.to_owned());
+    let language = self.language.clone().unwrap_or_else(|| own.clone());
     let differs = |texts: &BTreeMap<String, String>, text: &String| texts.get(&language) != Some(text);
     let changed = self.title.as_ref().is_some_and(|text| differs(&record.titles, text))
       || self.description.as_ref().is_some_and(|text| differs(&record.descriptions, text))
@@ -179,7 +176,10 @@ impl ListingEdit {
         None => false,
       };
 
-    if changed {
+    // Translations are made from the record's own language, so only a change there leaves them behind.
+    if changed && language == own {
+      record.machine.remove(&language);
+
       for locale in std::mem::take(&mut record.machine) {
         record.titles.remove(&locale);
         record.descriptions.remove(&locale);

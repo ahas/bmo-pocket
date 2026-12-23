@@ -1166,6 +1166,31 @@ fn what_the_publisher_set_of_a_listing_stands_over_a_later_versions_manifest() {
 }
 
 #[test]
+fn a_translation_put_right_loses_no_other_text_and_holds_no_later_version_back() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+
+  shared(&kept, &service, &share_of("v1", described("display_name = \"Week\""))).unwrap();
+
+  for locale in ["ko", "ja"] {
+    catalogue::set_text(&kept, "17-week-kit", locale, Some(text("Machine", "Translated.")), true).unwrap();
+  }
+
+  catalogue::set_text(&kept, "17-week-kit", "ja", Some(text("Put right", "Translated.")), false).unwrap();
+
+  let record = shared(&kept, &service, &share_of("v2", described("display_name = \"Weekly\""))).unwrap();
+
+  assert_eq!(record.title, "Weekly");
+
+  let edit = ListingEdit::read(r#"{"language": "ko", "title": "Mine"}"#).unwrap();
+  let record = catalogue::set_listing(&kept, "17-week-kit", &edit).unwrap();
+
+  assert_eq!(record.descriptions["ko"], "Translated.");
+  assert_eq!(record.titles["ja"], "Put right");
+}
+
+#[test]
 fn a_listing_out_of_shape_is_refused_and_changes_nothing() {
   let dir = tempfile::tempdir().unwrap();
   let service = AccountService::start(false);

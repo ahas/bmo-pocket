@@ -765,7 +765,11 @@ pub fn set_text(
           record.machine.insert(locale.to_owned());
         } else {
           record.machine.remove(locale);
-          listing::mark_texts(record, details.is_some());
+
+          // A translation put right holds no later manifest back; only the record's own language is its source.
+          if locale == record.language.as_deref().unwrap_or(FALLBACK_LANGUAGE) {
+            listing::mark_texts(record, details.is_some());
+          }
         }
       }
       None => {
