@@ -11,11 +11,11 @@ use std::path::{Path, PathBuf};
 use bmo_tool::manifest::{AppPart, MANIFEST, Manifest, Text, tool_folders};
 use serde::{Deserialize, Serialize};
 
-use crate::catalogue::{PackedMemory, SKILL, front_matter_description};
+use crate::catalogue::{Links, PackedMemory, SKILL, front_matter_description};
 use crate::chain::Chain;
 use crate::extension::{
   CATEGORIES, Contributes, ICON_NAME_MOST, VERSION_MOST, category_known, dependency_name, https_address,
-  publisher_name, version_fits,
+  listing_faults, publisher_name, version_fits,
 };
 use crate::files;
 use crate::records::now_ms;
@@ -61,6 +61,14 @@ struct File {
   #[serde(default)]
   categories: Vec<String>,
   #[serde(default)]
+  category: Option<String>,
+  #[serde(default)]
+  details: Option<Text>,
+  #[serde(default)]
+  links: Links,
+  #[serde(default)]
+  developer: Option<String>,
+  #[serde(default)]
   repository: Option<String>,
   #[serde(default)]
   engines: BTreeMap<String, String>,
@@ -89,6 +97,15 @@ pub struct BuiltIn {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub categories: Vec<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub category: Option<String>,
+  /// The long description by locale.
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  pub details: BTreeMap<String, String>,
+  #[serde(default)]
+  pub links: Links,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub developer: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
   pub repository: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub version: Option<String>,
@@ -107,6 +124,9 @@ pub struct BuiltIn {
   /// The service that declared it, which its deployment names.
   pub service: String,
   pub declared_at: u64,
+  /// When it was first declared here; `declared_at` moves with every deployment.
+  #[serde(default)]
+  pub registered_at: u64,
 }
 
 // An extension's name: the app key it stands under on the delegation chain, so that one switch gates what the
@@ -178,6 +198,9 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
     return Err(format!("{shown}: {category:?} is no category; it is one of {}", CATEGORIES.join(", ")));
   }
 
+  listing_faults(file.category.as_deref(), file.details.as_ref(), &file.links)
+    .map_err(|why| format!("{shown}: {why}"))?;
+
   if let Some(repository) = file.repository.as_deref().filter(|repository| !https_address(repository)) {
     return Err(format!("{shown}: the repository {repository:?} is no https address"));
   }
@@ -236,6 +259,9 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
   let memories = holder_lessons(beside, &file.contributes.memory_packs);
   let about = about(beside, &file.name, description.one(), &file.contributes, &memories);
 
+  let details = file.details.map(|text| text.by_locale(&language)).unwrap_or_default();
+  let now = now_ms();
+
   Ok(BuiltIn {
     name: file.name,
     publisher: file.publisher.unwrap_or_else(|| DEFAULT_PUBLISHER.to_owned()),
@@ -247,6 +273,10 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
     icon_svg,
     icon_name: file.icon_name,
     categories: file.categories,
+    category: file.category,
+    details,
+    links: file.links,
+    developer: file.developer,
     repository: file.repository,
     version: file.version,
     engines: file.engines,
@@ -255,7 +285,8 @@ pub fn read(manifest: &Path, service: &str) -> Result<BuiltIn, String> {
     about,
     memories,
     service: service.to_owned(),
-    declared_at: now_ms(),
+    declared_at: now,
+    registered_at: now,
   })
 }
 
@@ -406,7 +437,11 @@ pub fn declare(
   service: &str,
   said: &mut Vec<String>,
 ) -> Result<BuiltIn, String> {
-  let built = read(manifest, service)?;
+  let mut built = read(manifest, service)?;
+
+  if let Some(before) = stored(&record_file(data_root, &built.name)) {
+    built.registered_at = before.registered_at;
+  }
 
   let app = AppPart {
     key: built.name.clone(),
@@ -459,16 +494,26 @@ pub fn withdraw(data_root: &Path, chain: &Chain, name: &str, said: &mut Vec<Stri
   Ok(())
 }
 
+// The record a file holds, where one reads; one kept before registrations were counted was registered when last declared.
+fn stored(file: &Path) -> Option<BuiltIn> {
+  let mut built: BuiltIn = serde_json::from_str(&fs::read_to_string(file).ok()?).ok()?;
+
+  if built.registered_at == 0 {
+    built.registered_at = built.declared_at;
+  }
+
+  Some(built)
+}
+
 /// Every built-in extension that stands, by name.
 pub fn list(data_root: &Path) -> Vec<BuiltIn> {
   let mut found: Vec<BuiltIn> = fs::read_dir(folder(data_root))
     .into_iter()
     .flatten()
     .flatten()
-    .filter_map(|entry| entry.path().into_os_string().into_string().ok())
-    .filter(|path| path.ends_with(".json"))
-    .filter_map(|path| fs::read_to_string(path).ok())
-    .filter_map(|text| serde_json::from_str(&text).ok())
+    .map(|entry| entry.path())
+    .filter(|path| path.extension().is_some_and(|extension| extension == "json"))
+    .filter_map(|path| stored(&path))
     .collect();
 
   found.sort_by(|one, other| one.name.cmp(&other.name));

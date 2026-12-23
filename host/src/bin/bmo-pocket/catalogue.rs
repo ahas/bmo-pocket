@@ -37,6 +37,18 @@ pub(super) enum CatalogueVerb {
     /// The repository's name, which names a plugin that names none itself.
     #[arg(long)]
     name: Option<String>,
+    /// A file of what the publisher sets of the listing (docs/catalogue.md, 「The listing」).
+    #[arg(long)]
+    listing: Option<PathBuf>,
+  },
+  /// What the publisher sets of a plugin's listing, with no new version.
+  Listing {
+    #[arg(long)]
+    company: String,
+    id: String,
+    /// A file of what it sets (docs/catalogue.md, 「The listing」).
+    #[arg(long)]
+    listing: PathBuf,
   },
   /// A bundle read as an item and nothing kept: what a share of it would say it is.
   Preview {
@@ -58,6 +70,9 @@ pub(super) enum CatalogueVerb {
     title: Option<String>,
     #[arg(long, required_unless_present = "clear", requires = "title")]
     description: Option<String>,
+    /// The long description.
+    #[arg(long, requires = "title", conflicts_with = "clear")]
+    details: Option<String>,
     /// Whether a translation wrote it.
     #[arg(long, conflicts_with = "clear")]
     machine: bool,
@@ -168,9 +183,14 @@ pub(super) enum CatalogueVerb {
 
 // One catalogue verb: what it keeps printed as JSON, or why it refused.
 pub(super) fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode {
-  use mcp_host::catalogue::{self as kept, Bundle, Catalogue, Share};
+  use mcp_host::catalogue::{self as kept, Bundle, Catalogue, ListingEdit, LocaleText, Share};
 
   let of = |company: &str| Catalogue::of(data_root, company);
+  let listing_of = |file: &Path| {
+    std::fs::read_to_string(file)
+      .map_err(|why| format!("{}: {why}", file.display()))
+      .and_then(|text| ListingEdit::read(&text))
+  };
   let record = |done: Result<kept::Record, String>| {
     done.and_then(|record| serde_json::to_value(record).map_err(|why| why.to_string()))
   };
@@ -186,6 +206,7 @@ pub(super) fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode 
       review_required,
       language,
       name,
+      listing,
     } => (|| {
       let catalogue = of(&company)?;
       let targets: serde_json::Value =
@@ -204,6 +225,7 @@ pub(super) fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode 
         review_required,
         language: language.as_deref(),
         repository_name: name.as_deref(),
+        listing: listing.as_deref().map(listing_of).transpose()?,
       };
 
       record(kept::share(&catalogue, &chain, &asked, &mut said))
@@ -214,16 +236,28 @@ pub(super) fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode 
       locale,
       title,
       description,
+      details,
       machine,
       clear,
     } => of(&company).and_then(|catalogue| {
       let text = match (clear, title.as_deref(), description.as_deref()) {
-        (false, Some(title), Some(description)) => Some((title, description)),
+        (false, Some(title), Some(description)) => Some(LocaleText {
+          title,
+          description,
+          details: details.as_deref(),
+        }),
         _ => None,
       };
 
       record(kept::set_text(&catalogue, &id, &locale, text, machine))
     }),
+    CatalogueVerb::Listing {
+      company,
+      id,
+      listing,
+    } => {
+      of(&company).and_then(|catalogue| record(kept::set_listing(&catalogue, &id, &listing_of(&listing)?)))
+    }
     CatalogueVerb::List { company, reader } => of(&company).map(|catalogue| {
       let apps = catalogue.list();
       let seen = reader.as_deref().and_then(|reader| catalogue.seen_at(reader));

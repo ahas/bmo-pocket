@@ -11,7 +11,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use super::Bundle;
-use super::bundle::{LeftOut, Links, Listing, ListingIcon, Plugin, plugin_name, plugin_of, read_foldered};
+use super::bundle::{LeftOut, Plugin, plugin_name, plugin_of, read_foldered};
+use super::listing::{Links, Listing, ListingIcon, icon_fault};
 use super::{FALLBACK_LANGUAGE, KIND_FILES, MEMORY_PACK, SKILL};
 use crate::extension::https_address;
 
@@ -19,9 +20,6 @@ const CLAUDE_PLUGIN: &str = ".claude-plugin/plugin.json";
 const CLAUDE_MARKETPLACE: &str = ".claude-plugin/marketplace.json";
 const CODEX_PLUGIN: &str = ".codex-plugin/plugin.json";
 const HOOKS: &str = "hooks/hooks.json";
-
-/// The most bytes a listing's icon holds.
-const ICON_MOST: usize = 64 * 1024;
 
 /// Our category for each one another tool's manifest writes.
 const CATEGORIES: [(&str, &str); 10] = [
@@ -148,8 +146,8 @@ fn listing(bundle: &Bundle, interface: Interface, language: &str) -> Option<List
     .map(|path| path.trim_start_matches("./").to_owned())
     .filter(|path| path.ends_with(".svg"))
     .and_then(|path| bundle.files.get(&path))
-    .filter(|svg| svg.len() <= ICON_MOST)
-    .map(|svg| ListingIcon::Svg(svg.clone()));
+    .map(|svg| ListingIcon::Svg(svg.clone()))
+    .filter(|icon| icon_fault(icon).is_ok());
   let listing = Listing {
     category,
     details: said(interface.long_description)

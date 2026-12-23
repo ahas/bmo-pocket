@@ -8,6 +8,7 @@ use std::{fs, io};
 use bmo_tool::manifest::{LOCALES, MANIFEST, Manifest, PermissionsPart, Text};
 use serde::{Deserialize, Serialize};
 
+use super::listing::Listing;
 use super::{
   BUNDLE_MOST, Bundle, FALLBACK_LANGUAGE, KIND_FILES, MCP, MEMORY_PACK, MEMORY_PACK_KIND, PERSONA, PROMPT,
   Permissions, SKILL, app_name, foreign, inside, skill_name,
@@ -58,43 +59,6 @@ pub struct LeftOut {
   pub kind: String,
   pub name: String,
   pub path: String,
-}
-
-/// How a plugin presents itself beside its name and one-line description.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Listing {
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub category: Option<String>,
-  /// The long description by locale.
-  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-  pub details: BTreeMap<String, String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub icon: Option<ListingIcon>,
-  #[serde(default)]
-  pub links: Links,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub developer: Option<String>,
-}
-
-/// An SVG text, or an icon a screen draws by name.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ListingIcon {
-  Svg(String),
-  Name(String),
-}
-
-/// The addresses a listing names.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Links {
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub documentation: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub support: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub website: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub privacy: Option<String>,
 }
 
 /// One lesson of a memory pack, as the version keeps it.
@@ -718,8 +682,16 @@ fn read_single(
     language,
   )?;
 
-  plugin.extension = extension;
+  describe(&mut plugin, extension);
   Ok(plugin)
+}
+
+// The manifest kept with the version, and the listing it gives.
+fn describe(plugin: &mut Plugin, extension: Option<Extension>) {
+  let language = plugin.language.as_deref().unwrap_or(FALLBACK_LANGUAGE);
+
+  plugin.listing = extension.as_ref().and_then(|one| one.listing(language));
+  plugin.extension = extension;
 }
 
 // The plugin of the items the manifest files in folders, named and described by the manifest; one item alone lends it
@@ -766,7 +738,7 @@ fn read_folders(
     .unwrap_or_default();
   let mut plugin = plugin_of(name.clone(), title, description, items, language)?;
 
-  plugin.extension = extension;
+  describe(&mut plugin, extension);
   Ok(plugin)
 }
 

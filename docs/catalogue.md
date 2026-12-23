@@ -2,9 +2,10 @@
 
 ## What it is
 
-- **The catalogue is where a person's item stands once they share it with their company,** one catalogue a
-  company, kept at home beside the registry, so a receiver installs it whether or not the maker's PC is on. An item is
-  one of six kinds (「Kinds」): a personal app, a skill, an MCP server, a persona, a system prompt or a memory pack.
+- **The catalogue is where what a person shares with their company stands,** one catalogue a company, kept at home
+  beside the registry, so a receiver installs it whether or not the maker's PC is on. What is shared is a plugin,
+  holding one item or several, each of one of six kinds (「Kinds」): a personal app, a skill, an MCP server, a persona,
+  a system prompt or a memory pack.
   What is kept is the item's source, never a
   build: each receiver builds it from that source where it is built at all, and a reader or a head reads it before
   anything runs. The catalogue calls every item an app in its files and verbs, whatever its kind.
@@ -25,10 +26,24 @@
 
 ## Kinds
 
-- **The kind is read off the bundle's root as it is shared,** by the one file standing there that names it:
-  `tool.toml`, a personal app; `SKILL.md`, a skill; `mcp.toml`, an MCP server; `persona.md`, a persona; `prompt.md`, a
-  system prompt; and `memory.toml` standing with none of the others, a memory pack. A bundle holding none of them, or
-  more than one, is refused saying so. A version of an item shared as one kind is never shared as another.
+- **An item's kind is read by the file that names it:** `tool.toml`, a personal app; `SKILL.md`, a skill;
+  `mcp.toml`, an MCP server; `persona.md`, a persona; `prompt.md`, a system prompt; and `memory.toml` standing with
+  none of the others, a memory pack.
+- **A bundle is one of three shapes,** and one that is none of them is refused saying so:
+  - one item at its root, by the one such file there;
+  - several items, each in its folder as `bmo-extension.toml` files them: `apps/<name>/tool.toml`,
+    `skills/<name>/SKILL.md`, `mcp/<name>/mcp.toml`, `personas/<name>/persona.md` or `prompts/<name>/prompt.md`, the
+    folder taking the item's name, with no such file at the root. At most 50; apps and MCP servers share one set of
+    names, and each other kind has its own. An item in such a folder that the manifest does not name is refused;
+  - a repository written for another coding tool, with no manifest and no item at its root: every
+    `skills/<name>/SKILL.md` is a skill of one plugin. It is named by `.claude-plugin/plugin.json`, then
+    `.codex-plugin/plugin.json`, then `--name`, and its texts and listing come from the latter's `interface`, then
+    the former, then `--name`. One whose `.claude-plugin/marketplace.json` keeps several plugins in folders is
+    refused.
+- **What has no place here is left out and said:** the events of `hooks/hooks.json`, `commands/*.md`, `agents/*.md`
+  and the servers of `.mcp.json` and `.lsp.json`, in a bundle with our manifest or written for another tool. None is
+  installed or run.
+- **An app's or an MCP server's name keeps its kind:** a later version of the plugin never shares it as the other.
 - **A personal app** is as `docs/mcp-host.md`, 「Personal tools」, states: its `tool.toml` read as a personal tool's.
   Its text is the manifest's `[app]` name and description where it names one, else its first entry's title, or its
   name, and description. It asks for what its `[permissions]` names.
@@ -75,9 +90,10 @@
 ## The extension manifest
 
 - **A bundle may carry `bmo-extension.toml` at its root,** beside its kind file: the item described as an extension,
-  read as it is shared and checked with the rest, each refusal naming what failed. A bundle without it is shared as
-  ever. It holds:
-  - `name`, the item's name, which must be the one its kind file names;
+  read as it is shared and checked with the rest, each refusal naming what failed. A bundle of one item needs none. It
+  holds:
+  - `name`: of one item at the root, the name its kind file gives; of items in folders, the plugin's own, a
+    lower-case letter, then lower-case letters, digits, `_` and `-`, at most 64;
   - `display_name` and `description`, texts (「Text in several languages」), which stand as the item's title and
     description over its kind file's where given;
   - `publisher`, who the maker publishes as, a lower-case letter, then lower-case letters, digits and `-`, at most 64:
@@ -86,7 +102,9 @@
   - `icon`, the path of an SVG file the bundle holds, which a screen shows the item by;
   - `icon_name`, an icon the showing screen is told to draw, 1 to 64 lower-case letters, digits and `-`, where the
     item names none of its own; the item's own file is shown where both stand;
-  - `categories`, each one of `persona`, `memory-pack`, `system-prompt`, `tool`, `app`, `skill` and `mcp`;
+  - `categories`, each one of `persona`, `memory-pack`, `system-prompt`, `tool`, `app`, `skill` and `mcp`, kept and
+    listed under by nothing;
+  - `category`, `details`, `links` and `developer`, its listing (「The listing」);
   - `repository`, an `https` address the source is kept at;
   - `engines`, a table of what the extension needs by name, `bmo` the platform's version range, kept as written;
   - `dependencies`, other extensions it needs, each `<publisher>.<name>`, kept with the version; the store installs
@@ -99,12 +117,12 @@
     `mcp.toml`; `memory_packs`, the bundle's `memory.toml`; `personas`; and `system_prompts`.
 
   Every other key is refused, naming it.
-- **A bundle carries one item, so its contributions name the files at its root alone:** the kind file under the
-  point its kind is put through — a personal app's `tool.toml` under `tools` or `apps`, a skill's `SKILL.md` under
-  `skills`, an MCP server's `mcp.toml` under `mcp_servers`, a persona's `persona.md` under `personas`, a system
-  prompt's `prompt.md` under `system_prompts`, and a memory pack's `memory.toml` under `memory_packs` — and
-  `memory.toml` under `memory_packs` where a runnable item carries one beside its kind file. A contribution naming any
-  other file, a kind file under another kind's point, or the kind file left unnamed is refused saying so.
+- **Its contributions name the items' files:** each the file of an item at the root or in its folder (「Kinds」),
+  under the point its kind is put through — a personal app's `tool.toml` under `tools` or `apps`, a skill's
+  `SKILL.md` under `skills`, an MCP server's `mcp.toml` under `mcp_servers`, a persona's `persona.md` under
+  `personas`, a system prompt's `prompt.md` under `system_prompts` — and the root's `memory.toml` under
+  `memory_packs`, wherever the bundle carries it. A file under another kind's point, or an item left unnamed, is
+  refused saying so.
 - **The catalogue receives nothing itself:** whoever installs an item hands each contribution to the service that owns
   its point (the agency's `docs/person-nodes.md`, 「Shared apps」), and the points an item leaves out are nothing's to
   receive.
@@ -124,6 +142,7 @@
   on where no link says otherwise — so switching a built-in off is the same setting that gates its screens and the
   tools that stand under its key, held at the person's or the unit's link. `withdraw` takes the record and both
   settings away, and a service's removal calls it.
+- **Each record keeps `registeredAt`,** when it was first declared, beside `declaredAt`, the latest.
 - **Its manifest reads as an item's does** (「The extension manifest」), with two leaves: it carries no bundle, so its
   `icon` names an SVG file beside the manifest in the service's repository, which declaring reads whole; and its
   `[contributes]` name, rather than point at files, the things the service contributes — the app its screen is, the
@@ -158,22 +177,41 @@
 - **The record keeps the text by locale:** `titles` and `descriptions` hold each locale the item's title or
   description is written in, and `title` and `description` the maker's language's, else the first the item holds.
   Each new version's share writes the locales its own text holds over what stood, taking their translation marks
-  away, and every other locale stays as it stood.
-- **`text` sets one locale's title and description on the record,** or clears it with `--clear`; `--machine` marks it
-  as a translation wrote it, and a text set without it takes that mark away. The last locale an item holds is never
+  away, and every other locale stays as it stood; a name or description the publisher set (「The listing」) is not
+  written over.
+- **`text` sets one locale's title and description on the record,** and its long description with `--details`, or
+  clears the locale with `--clear`; `--machine` marks it as a translation wrote it, and a text set without it takes
+  that mark away and is the publisher's. The last locale an item holds is never
   cleared, and `title` and `description` follow the maker's language's text where it stands. Whoever issues the sessions decides who
   may set it and fills a locale by a translation when a person asks it to (agency's `docs/person-nodes.md`, 「Shared
   apps」); nothing here translates.
+
+## The listing
+
+- **A plugin's listing is what presents it beside its name and one-line description:** `category`; `details`, the long
+  description by locale; `icon`, `{"svg": <text>}` of at most 64 KB or `{"name": <icon name>}`; `links`,
+  `documentation`, `support`, `website` and `privacy`, each an `https` address; and `developer`.
+- **A category says what a plugin is used for,** not what it holds: `files-documents`, `communication`,
+  `productivity`, `data-analysis`, `development`, `design-media`, `business-operations`, `research-learning` or
+  `utilities`. A plugin naming none is shown with the rest.
+- **Each version's manifest writes it,** and the publisher's own words stand over every manifest: `listing`, or
+  `share --listing`, takes a JSON file of any of `language`, `title`, `description`, `details`, `category`, `icon`,
+  `links` and `developer`. A key left out stays; `null` takes away `details`, `category`, `icon` or `developer`;
+  `links` is set whole. The record's `listed` names what was set, which no later manifest writes over. `listing`
+  places no version.
+- **A changed text drops the translations:** where the name, description or long description set differs, every
+  locale a translation wrote is dropped, to be translated again.
 
 ## An app's record
 
 - **One JSON object an app, its keys in camelCase,** written whole beside its place and renamed over the old, under the
   catalogue's lock:
   - `id`, the app's name in the catalogue, `<maker>-<name>`, the maker's account and the app's name;
-  - `kind`, `app`, `skill`, `mcp`, `persona`, `system-prompt` or `memory-pack` (「Kinds」); a record that names
-    none is an app's;
+  - `kind`, the kind of the one item its newest version holds, `plugin` where it holds several; a record that names
+    none is an app's. What a version holds is read from its `parts`;
+  - `listing` and `listed` (「The listing」);
   - `key`, the app's key on the delegation chain (「The app on the delegation chain」);
-  - `name`, the item's name, which a receiver's copy stands under; `title` and `description`, its text in the maker's
+  - `name`, the plugin's name, which a receiver's copy stands under; `title` and `description`, its text in the maker's
     language (「Text in several languages」);
   - `language`, the maker's language, the locale `title` and `description` are written in; `titles` and
     `descriptions`, the text by locale, each locale it holds; and `machine`, the locales whose text a translation
@@ -196,7 +234,11 @@
   the catalogue's version and the PC's are one name. A version shared once is never shared again under that name.
 - **What it keeps:** `version`; `sourceHash` (「The source hash」); `permissions`, what the version asks for,
   `network` and `secrets` (「Kinds」); `memories`, its memory pack's lessons as shared, each `key`, `type`, `text`,
-  `recallCondition` and `importance`, none where it carries no pack; `extension`, its extension manifest as read, with the
+  `recallCondition` and `importance`, none where it carries no pack; `parts`, the items it holds, each `{kind, name,
+  path, titles, descriptions, permissions, tools, hooks}` — `path` its folder, empty at the root; `tools` an app's
+  entries as `{name, title, description}`; `hooks` the events a skill's front matter runs commands on; a version kept
+  without them is read as holding the one item the record names; `leftOut`, what it holds that is not installed, each
+  `{kind, name, path}` (「Kinds」); `extension`, its extension manifest as read, with the
   icon's SVG text as `iconSvg` and its icon name as `iconName`, none where it carries none (「The extension manifest」); `sharedAt`; `review`, the automatic review's report (「The
   review」); and `approval`: `required`, whether a head must approve it before anybody installs it, as the chain said
   for the maker when it was shared, and `by` and `at` once a head did.
@@ -210,12 +252,13 @@
   names alone, so none climbs out of the folder it is written into.
 - **What a share checks before anything is kept,** each refusal naming what failed:
   - the bundle reads, and every path is inside its folder;
-  - its kind reads (「Kinds」): an app's `tool.toml` as a personal tool's (`docs/mcp-host.md`, 「Personal tools」),
+  - its shape and each item read (「Kinds」): an app's `tool.toml` as a personal tool's (`docs/mcp-host.md`, 「Personal tools」),
     every schema it names a JSON Schema; a skill's front matter; an MCP server's `mcp.toml`;
   - its memory pack reads, where it carries one (「Kinds」);
   - the version is not one of the app's already;
+  - a new plugin's key is not another record's (「The app on the delegation chain」);
   - the app is not another company's, which no verb could name.
-- **`preview` runs the same checks and keeps nothing,** answering the item as a share would record it. Whoever
+- **`preview` runs the same checks and keeps nothing,** answering the plugin as a share would record it. Whoever
   installs an item from outside the catalogue — from a repository a person names, say — shows what it is and what it
   contributes before anything is shared, so every refusal a share would make is said there first.
 - **Nothing is built or run at home.** The bundle is kept as it came: a receiver's PC builds an app or an MCP server,

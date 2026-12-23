@@ -29,6 +29,7 @@ fn an_accounts_tools_copies_and_marks_go_and_nothing_else_does() {
     review_required: false,
     language: None,
     repository_name: None,
+    listing: None,
   };
   catalogue::share(&kept, &service.chain(), &share, &mut Vec::new()).unwrap();
   catalogue::install(&kept, "17-weekly", "21", "v1", "self").unwrap();

@@ -3,13 +3,13 @@
 //! the copies, the review, the approval, the withdrawal, an owner's passing and a promotion kept; a received tool
 //! put with the app its pointer names and read as of that app; a skill and an MCP server shared as kinds of their own,
 //! a bundle naming no kind or several refused; several items in one bundle, a repository written for another tool, and
-//! a plugin's parts from version to version; the text by locale, a plain string in the maker's language, one locale
+//! a plugin's parts from version to version; its listing; the text by locale, a plain string in the maker's language, one locale
 //! set, marked and cleared; and the CLI's words.
 
 use std::collections::BTreeMap;
 use std::fs;
 
-use mcp_host::catalogue::{self, Bundle, Catalogue, Share, app_key, source_hash};
+use mcp_host::catalogue::{self, Bundle, Catalogue, Listing, ListingEdit, Share, app_key, source_hash};
 use mcp_host::chain::Chain;
 use mcp_host::install;
 use mcp_host::placed::Catalogue as Placed;
@@ -30,6 +30,7 @@ fn share_of<'a>(version: &'a str, bundle: Bundle) -> Share<'a> {
     review_required: false,
     language: None,
     repository_name: None,
+    listing: None,
   }
 }
 
@@ -55,6 +56,14 @@ fn mcp(server: &str, more: &str) -> Bundle {
         "[server]\nname = \"tracker\"\ntitle = \"Tracker\"\ndescription = \"Reads the tracker.\"\n{server}\n{more}"
       ),
     )]),
+  }
+}
+
+fn text<'a>(title: &'a str, description: &'a str) -> catalogue::LocaleText<'a> {
+  catalogue::LocaleText {
+    title,
+    description,
+    details: None,
   }
 }
 
@@ -663,17 +672,19 @@ fn text_stands_by_locale_a_plain_string_in_the_makers_language_and_one_locale_is
   assert_eq!(record.titles["ja"], "Shuuhou");
 
   let record =
-    catalogue::set_text(&kept, "17-weekly", "zh-CN", Some(("Zhoubao", "Zongjie yizhou.")), true).unwrap();
+    catalogue::set_text(&kept, "17-weekly", "zh-CN", Some(text("Zhoubao", "Zongjie yizhou.")), true)
+      .unwrap();
 
   assert!(record.machine.contains("zh-CN"));
 
   let record =
-    catalogue::set_text(&kept, "17-weekly", "zh-CN", Some(("Zhoubao", "Huizong benzhou.")), false).unwrap();
+    catalogue::set_text(&kept, "17-weekly", "zh-CN", Some(text("Zhoubao", "Huizong benzhou.")), false)
+      .unwrap();
 
   assert!(!record.machine.contains("zh-CN"));
   assert_eq!(record.descriptions["zh-CN"], "Huizong benzhou.");
-  assert!(catalogue::set_text(&kept, "17-weekly", "fr", Some(("x", "y")), false).is_err());
-  assert!(catalogue::set_text(&kept, "17-weekly", "ko", Some(("", "y")), false).is_err());
+  assert!(catalogue::set_text(&kept, "17-weekly", "fr", Some(text("x", "y")), false).is_err());
+  assert!(catalogue::set_text(&kept, "17-weekly", "ko", Some(text("", "y")), false).is_err());
 
   let record = catalogue::set_text(&kept, "17-weekly", "zh-CN", None, false).unwrap();
 
@@ -1097,5 +1108,98 @@ fn an_extension_manifest_out_of_shape_or_contributing_what_the_bundle_does_not_c
       &format!("{named}dependencies = [\"calendar\"]\n[contributes]\nskills = [\"SKILL.md\"]\n")
     )
     .contains("<publisher>.<name>")
+  );
+}
+
+// A skill described by a manifest giving what `lines` say.
+fn described(lines: &str) -> Bundle {
+  extended(
+    note("week-kit"),
+    &format!("name = \"week-kit\"\n{lines}\n[contributes]\nskills = [\"SKILL.md\"]\n"),
+  )
+}
+
+#[test]
+fn what_the_publisher_set_of_a_listing_stands_over_a_later_versions_manifest() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+  let first = described(
+    "display_name = \"Week\"\ncategory = \"utilities\"\ndeveloper = \"First\"\ndetails = \"Long.\"",
+  );
+  let record = shared(&kept, &service, &share_of("v1", first)).unwrap();
+
+  assert_eq!(record.listing.category.as_deref(), Some("utilities"));
+  assert_eq!(record.listing.details["en"], "Long.");
+
+  catalogue::set_text(&kept, "17-week-kit", "ko", Some(text("Machine week", "Translated.")), true).unwrap();
+
+  let edit = ListingEdit::read(r#"{"title": "Mine", "category": "productivity"}"#).unwrap();
+  let record = catalogue::set_listing(&kept, "17-week-kit", &edit).unwrap();
+
+  assert_eq!((record.title.as_str(), record.versions.len()), ("Mine", 1));
+  assert!(
+    record.machine.is_empty() && !record.titles.contains_key("ko"),
+    "the old text's translation goes"
+  );
+
+  let second = described("display_name = \"Other\"\ncategory = \"development\"\ndeveloper = \"Second\"");
+  let record = shared(&kept, &service, &share_of("v2", second)).unwrap();
+
+  assert_eq!(record.title, "Mine");
+  assert_eq!(record.listing.category.as_deref(), Some("productivity"));
+  assert_eq!(
+    record.listing.developer.as_deref(),
+    Some("Second"),
+    "what the publisher never set follows"
+  );
+  assert_eq!(service.kept().last().unwrap().2["titles"], json!({ "en": "Mine" }));
+
+  let mut third = share_of("v3", described(""));
+
+  third.listing = Some(ListingEdit::read(r#"{"developer": "Me", "details": null}"#).unwrap());
+
+  let record = shared(&kept, &service, &third).unwrap();
+
+  assert_eq!(record.listing.developer.as_deref(), Some("Me"));
+  assert!(record.listing.details.is_empty());
+}
+
+#[test]
+fn a_listing_out_of_shape_is_refused_and_changes_nothing() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+
+  shared(&kept, &service, &share_of("v1", note("week-kit"))).unwrap();
+
+  let file = dir.path().join("listing.json");
+  let set = |listing: Value| {
+    fs::write(&file, listing.to_string()).unwrap();
+
+    let file = file.to_str().unwrap();
+    let words = ["catalogue", "listing", "--company", "3", "17-week-kit", "--listing", file];
+
+    pocket_command(dir.path()).args(words).output().unwrap()
+  };
+  let large = "x".repeat(64 * 1024 + 1);
+
+  for (listing, why) in [
+    (json!({ "links": { "website": "http://example.com" } }), "https"),
+    (json!({ "icon": { "svg": large } }), "more than"),
+    (json!({ "category": "widgets" }), "no category"),
+  ] {
+    let done = set(listing);
+    let said = String::from_utf8_lossy(&done.stderr).into_owned();
+
+    assert!(done.status.code() == Some(1) && said.contains(why), "{said}");
+  }
+
+  assert_eq!(kept.get("17-week-kit").unwrap().listing, Listing::default());
+  assert_eq!(set(json!({ "category": "utilities" })).status.code(), Some(0));
+  assert!(
+    shared(&kept, &service, &share_of("v2", described("category = \"widgets\"")))
+      .unwrap_err()
+      .contains("no category")
   );
 }

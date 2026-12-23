@@ -221,3 +221,34 @@ fn standalone_mode_declares_and_withdraws_a_built_in_asking_nothing_and_console_
   builtin::withdraw(dir.path(), &standalone, "note", &mut Vec::new()).unwrap();
   assert!(builtin::list(dir.path()).is_empty());
 }
+
+#[test]
+fn a_built_in_keeps_the_moment_it_was_first_registered_and_lists_what_its_manifest_says_of_it() {
+  let dir = tempfile::tempdir().unwrap();
+  let standalone = Chain {
+    mode: PlatformMode::Standalone,
+    ..Chain::default()
+  };
+  let said = "category = \"files-documents\"\ndeveloper = \"Us\"\ndetails = \"Long.\"\nlinks = { website = \"https://example.com\" }\n\n[contributes]";
+  let manifest = wrote(dir.path(), &NOTE.replace("\n[contributes]", said), None);
+  let declare = || builtin::declare(dir.path(), &standalone, &manifest, "note", &mut Vec::new()).unwrap();
+
+  declare();
+
+  // A record kept before registrations were counted was registered when it was last declared.
+  let file = dir.path().join("tool-host/built-in/note.json");
+  let mut old: serde_json::Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+
+  old.as_object_mut().unwrap().remove("registeredAt");
+  old["declaredAt"] = serde_json::json!(1000);
+  fs::write(&file, old.to_string()).unwrap();
+  assert_eq!(builtin::list(dir.path())[0].registered_at, 1000);
+
+  let built = declare();
+
+  assert_eq!(built.registered_at, 1000);
+  assert!(built.declared_at > 1000);
+  assert_eq!(built.category.as_deref(), Some("files-documents"));
+  assert_eq!(built.details["en"], "Long.");
+  assert_eq!(built.links.website.as_deref(), Some("https://example.com"));
+}

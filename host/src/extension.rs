@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use bmo_tool::manifest::{MANIFEST, Text};
 use serde::{Deserialize, Serialize};
 
-use crate::catalogue::{Bundle, MCP, MEMORY_PACK, PERSONA, PROMPT, SKILL};
+use crate::catalogue::listing::{category_fault, icon_fault, links_fault};
+use crate::catalogue::{Bundle, Links, Listing, ListingIcon, MCP, MEMORY_PACK, PERSONA, PROMPT, SKILL};
 
 /// The manifest's file at a bundle's root.
 pub const EXTENSION: &str = "bmo-extension.toml";
@@ -185,6 +186,14 @@ struct File {
   #[serde(default)]
   categories: Vec<String>,
   #[serde(default)]
+  category: Option<String>,
+  #[serde(default)]
+  details: Option<Text>,
+  #[serde(default)]
+  links: Links,
+  #[serde(default)]
+  developer: Option<String>,
+  #[serde(default)]
   repository: Option<String>,
   #[serde(default)]
   engines: BTreeMap<String, String>,
@@ -220,6 +229,14 @@ pub struct Extension {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub categories: Vec<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub category: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub details: Option<Text>,
+  #[serde(default)]
+  pub links: Links,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub developer: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
   pub repository: Option<String>,
   #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
   pub engines: BTreeMap<String, String>,
@@ -230,6 +247,38 @@ pub struct Extension {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub pack: Vec<String>,
   pub contributes: Contributes,
+}
+
+impl Extension {
+  /// The listing the manifest gives, plain texts read in `language`; none where it says nothing of one.
+  pub(crate) fn listing(&self, language: &str) -> Option<Listing> {
+    let listing = Listing {
+      category: self.category.clone(),
+      details: self.details.as_ref().map(|text| text.by_locale(language)).unwrap_or_default(),
+      icon: self.drawn(),
+      links: self.links.clone(),
+      developer: self.developer.clone(),
+    };
+
+    (listing != Listing::default()).then_some(listing)
+  }
+
+  fn drawn(&self) -> Option<ListingIcon> {
+    let named = || self.icon_name.clone().map(ListingIcon::Name);
+
+    self.icon_svg.clone().map(ListingIcon::Svg).or_else(named)
+  }
+}
+
+/// What a manifest may say of its listing beside its icon file, held to a listing's rules.
+pub(crate) fn listing_faults(
+  category: Option<&str>,
+  details: Option<&Text>,
+  links: &Links,
+) -> Result<(), String> {
+  category.map_or(Ok(()), category_fault)?;
+  details.map_or(Ok(()), Text::faults)?;
+  links_fault(links)
 }
 
 /// Whether a name an icon is drawn by is one a screen can be asked for: 1 to `ICON_NAME_MOST` lower-case
@@ -320,6 +369,9 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     return Err(format!("its {EXTENSION} names the pack member {member:?}; it is <publisher>.<name>"));
   }
 
+  listing_faults(file.category.as_deref(), file.details.as_ref(), &file.links)
+    .map_err(|why| format!("its {EXTENSION}: {why}"))?;
+
   let icon_svg =
     match file.icon.as_deref() {
       None => None,
@@ -330,6 +382,10 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
         format!("its {EXTENSION} names the icon {icon:?}, which the bundle does not hold")
       })?),
     };
+
+  if let Some(svg) = &icon_svg {
+    icon_fault(&ListingIcon::Svg(svg.clone())).map_err(|why| format!("its {EXTENSION}: {why}"))?;
+  }
 
   if file.contributes.folders().is_empty() {
     contributions_faults(bundle, kind, &file.contributes)?;
@@ -347,6 +403,10 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     icon_svg,
     icon_name: file.icon_name,
     categories: file.categories,
+    category: file.category,
+    details: file.details,
+    links: file.links,
+    developer: file.developer,
     repository: file.repository,
     engines: file.engines,
     dependencies: file.dependencies,

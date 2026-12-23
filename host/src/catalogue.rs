@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::{fs, io};
 
-use bmo_tool::manifest::{APP_KEY_MOST, AppPart, LOCALES, MANIFEST};
+use bmo_tool::manifest::{APP_KEY_MOST, AppPart, LOCALES, MANIFEST, Text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -20,12 +20,12 @@ use crate::registry::{owner_name, version_name};
 
 mod bundle;
 mod foreign;
+pub(crate) mod listing;
 
 pub(crate) use bundle::front_matter_description;
-pub use bundle::{
-  LeftOut, Links, Listing, ListingIcon, McpFile, PackedMemory, Part, PartTool, ServerPart, read_memory_pack,
-};
+pub use bundle::{LeftOut, McpFile, PackedMemory, Part, PartTool, ServerPart, read_memory_pack};
 use bundle::{Plugin, language_faults, read_plugin};
+pub use listing::{LISTING_CATEGORIES, Links, Listing, ListingEdit, ListingIcon};
 
 /// The folder under the host's own the companies' catalogues stand in, one each.
 const CATALOGUE: &str = "catalogue";
@@ -173,6 +173,11 @@ pub struct Record {
   /// The locales whose text a translation wrote.
   #[serde(default)]
   pub machine: BTreeSet<String>,
+  #[serde(default)]
+  pub listing: Listing,
+  /// The items of the name, description and listing the publisher set, which no version's manifest writes over.
+  #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+  pub listed: BTreeSet<String>,
   pub maker: String,
   pub owner: String,
   pub unit: String,
@@ -503,6 +508,8 @@ pub struct Share<'a> {
   pub language: Option<&'a str>,
   /// The name of the repository the bundle came from, which names a plugin that names none itself.
   pub repository_name: Option<&'a str>,
+  /// What the publisher sets of the listing with this version.
+  pub listing: Option<ListingEdit>,
 }
 
 /// A version of a maker's plugin shared into the catalogue: the bundle checked, its two settings declared on the
@@ -539,15 +546,6 @@ pub fn share(
     .in_locale(&language)
     .unwrap_or_else(|| read.description.one())
     .to_owned();
-  let app = AppPart {
-    key: key.clone(),
-    name: read.title.clone(),
-    description: if read.description.is_empty() { read.title.clone() } else { read.description.clone() },
-    language: Some(language.clone()),
-    icon: None,
-    offered: false,
-    on: false,
-  };
 
   let _locked = catalogue.lock().map_err(|why| format!("the catalogue could not be locked: {why}"))?;
   let kept = catalogue.get(&id);
@@ -572,12 +570,6 @@ pub fn share(
     }
   }
 
-  said.extend(
-    chain
-      .declare(&app)
-      .map_err(|why| format!("the settings of the app {key} could not be declared: {why}"))?,
-  );
-
   let now = now_ms();
   let mut record = kept.unwrap_or_else(|| Record {
     id: id.clone(),
@@ -590,6 +582,8 @@ pub fn share(
     titles: BTreeMap::new(),
     descriptions: BTreeMap::new(),
     machine: BTreeSet::new(),
+    listing: Listing::default(),
+    listed: BTreeSet::new(),
     maker: asked.maker.to_owned(),
     owner: asked.maker.to_owned(),
     unit: asked.unit.to_owned(),
@@ -607,28 +601,54 @@ pub fn share(
     version.filled = false;
   }
 
+  let kept_text = listing::holds_text(&record);
+
+  listing::fill(&mut record, titles, descriptions, read.listing);
+  record.kind = read.kind.to_owned();
+
+  if !kept_text {
+    record.language = Some(language);
+    record.title = title;
+    record.description = description;
+  }
+
+  record.settle_text();
+
+  if let Some(edit) = &asked.listing {
+    edit.apply(&mut record);
+  }
+
+  // The settings are named as the record now is.
+  let text = |by_locale: &BTreeMap<String, String>, one: &str| {
+    if by_locale.is_empty() { Text::from(one) } else { Text::Locales(by_locale.clone()) }
+  };
+  let shown = text(&record.titles, &record.title);
+  let app = AppPart {
+    key: key.clone(),
+    name: shown.clone(),
+    description: if record.descriptions.is_empty() {
+      shown
+    } else {
+      text(&record.descriptions, &record.description)
+    },
+    language: record.language.clone(),
+    icon: None,
+    offered: false,
+    on: false,
+  };
+
+  said.extend(
+    chain
+      .declare(&app)
+      .map_err(|why| format!("the settings of the app {key} could not be declared: {why}"))?,
+  );
+
   let hash = source_hash(&asked.bundle.files);
   let bundle = serde_json::to_string(&asked.bundle).map_err(|why| why.to_string())?;
 
   files::write_whole(&catalogue.source_file(&id, asked.version), bundle.as_bytes())
     .map_err(|why| format!("the source of {id} could not be kept: {why}"))?;
 
-  // The new version's text by locale stands over what was held, and a locale it does not hold stays.
-  for (locale, text) in titles {
-    record.machine.remove(&locale);
-    record.titles.insert(locale, text);
-  }
-
-  for (locale, text) in descriptions {
-    record.machine.remove(&locale);
-    record.descriptions.insert(locale, text);
-  }
-
-  record.kind = read.kind.to_owned();
-  record.language = Some(language);
-  record.title = title;
-  record.description = description;
-  record.settle_text();
   record.unit = asked.unit.to_owned();
   record.targets = asked.targets.clone();
   record.withdrawn = None;
@@ -697,13 +717,22 @@ pub fn preview(data_root: &Path, bundle: &Bundle, repository_name: Option<&str>)
   }))
 }
 
+/// One locale's texts of a plugin.
+#[derive(Clone, Copy, Debug)]
+pub struct LocaleText<'a> {
+  pub title: &'a str,
+  pub description: &'a str,
+  /// The long description, left as it is where none is given.
+  pub details: Option<&'a str>,
+}
+
 /// One locale's text of an item set, `machine` where a translation wrote it, or cleared where `text` is none; the
 /// last locale an item holds is never cleared (docs/catalogue.md, 「Text in several languages」).
 pub fn set_text(
   catalogue: &Catalogue,
   id: &str,
   locale: &str,
-  text: Option<(&str, &str)>,
+  text: Option<LocaleText>,
   machine: bool,
 ) -> Result<Record, String> {
   if !LOCALES.contains(&locale) {
@@ -712,18 +741,31 @@ pub fn set_text(
 
   catalogue.change(id, |record| {
     match text {
-      Some((title, description)) => {
-        if title.trim().is_empty() || description.trim().is_empty() {
-          return Err("a locale's text holds a title and a description".to_owned());
+      Some(LocaleText {
+        title,
+        description,
+        details,
+      }) => {
+        if [Some(title), Some(description), details]
+          .into_iter()
+          .flatten()
+          .any(|one| one.trim().is_empty())
+        {
+          return Err("a locale's text holds a title and a description, and no empty one".to_owned());
         }
 
         record.titles.insert(locale.to_owned(), title.to_owned());
         record.descriptions.insert(locale.to_owned(), description.to_owned());
 
+        if let Some(details) = details {
+          record.listing.details.insert(locale.to_owned(), details.to_owned());
+        }
+
         if machine {
           record.machine.insert(locale.to_owned());
         } else {
           record.machine.remove(locale);
+          listing::mark_texts(record, details.is_some());
         }
       }
       None => {
@@ -735,11 +777,20 @@ pub fn set_text(
 
         record.titles.remove(locale);
         record.descriptions.remove(locale);
+        record.listing.details.remove(locale);
         record.machine.remove(locale);
       }
     }
 
     record.settle_text();
+    Ok(())
+  })
+}
+
+/// The publisher's words for a plugin's listing set, with no new version.
+pub fn set_listing(catalogue: &Catalogue, id: &str, edit: &ListingEdit) -> Result<Record, String> {
+  catalogue.change(id, |record| {
+    edit.apply(record);
     Ok(())
   })
 }
