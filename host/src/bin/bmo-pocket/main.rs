@@ -39,7 +39,7 @@ enum Verb {
   Nouns,
   #[command(flatten)]
   Rooted(Rooted),
-  /// Says whether a stop of the running host would wait on any call: ends 0 where it would not, and 1 naming how many.
+  /// Says whether any call is in hand, the serving host's or a stopped one's: ends 0 where none is, else 1 naming them.
   Quiet,
   /// Serves the harness plugin's MCP server on standard input and output, under one tool session.
   Mcp {
@@ -135,7 +135,7 @@ enum Rooted {
     #[command(subcommand)]
     verb: ExtensionVerb,
   },
-  /// Cancels one call the running host holds in hand, named by the id `quiet` shows.
+  /// Cancels one call in hand, the serving host's or a stopped one's, named by the id `quiet` shows.
   Cancel {
     id: String,
     /// Why, in a short line its caller is told.
@@ -290,7 +290,7 @@ fn cancel(data_root: &Path, issuer_token_file: Option<&Path>, id: &str, reason: 
   }
 }
 
-// Whether a stop of the running host would wait on any call, said on standard output and by the exit. A data root
+// Whether any call is in hand, said on standard output and by the exit. A data root
 // that cannot be named leaves no host to read, so it is answered as one that cannot be read.
 fn quiet(data_root: Result<PathBuf, String>, issuer_token_file: Option<&Path>) -> ExitCode {
   let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {

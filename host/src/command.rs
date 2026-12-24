@@ -109,7 +109,7 @@ pub async fn run(
   }
 }
 
-/// One call in hand of the running host cancelled, answered with the line that says which.
+/// One call in hand, the serving host's or a stopped one's, cancelled, answered with the line that says which.
 pub async fn cancel(
   data_root: &Path,
   issuer_token_file: Option<&Path>,
@@ -122,7 +122,7 @@ pub async fn cancel(
   Ok(format!("cancelled {} ({}, {})", call.entry, call.holder, call.id))
 }
 
-/// Whether a stop of the running host would wait on anything: true where it would not, with the line that says
+/// Whether any call is in hand, the serving host's or a stopped one's: true where none is, with the line that says
 /// so. A host that cannot be read holds nothing it could be told of, so it is answered true, saying why.
 pub async fn quiet(data_root: &Path, issuer_token_file: Option<&Path>) -> (bool, String) {
   let read = match issuer_token(data_root, issuer_token_file) {

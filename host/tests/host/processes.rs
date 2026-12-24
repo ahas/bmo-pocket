@@ -1228,3 +1228,22 @@ async fn the_serving_host_lists_a_stopping_hosts_calls_and_cancels_one_of_them()
   })
   .await;
 }
+
+// "takes away a socket that refuses the connection" (docs/mcp-host.md, 「The host's stop」): what a killed host left
+// is gone by the time the next one serves.
+#[test]
+fn the_socket_a_killed_host_left_is_taken_away_by_the_next_host() {
+  let scratch = Scratch::new();
+  let mut first = scratch.start();
+  let left = own_sockets(&first);
+
+  first.child.kill().unwrap();
+  first.child.wait().unwrap();
+  assert!(left.iter().all(|socket| socket.exists()));
+
+  let second = scratch.start();
+  let owned = own_sockets(&second);
+
+  assert_eq!(owned.len(), 1, "{owned:?}");
+  assert!(!left.contains(&owned[0]));
+}
