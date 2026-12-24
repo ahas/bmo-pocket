@@ -65,6 +65,7 @@ impl Scratch {
       pass_env: Vec::new(),
       drain: Drain::default(),
       account: Default::default(),
+      earlier: Default::default(),
     })
   }
 }
