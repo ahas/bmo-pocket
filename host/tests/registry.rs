@@ -1029,3 +1029,33 @@ fn the_platform_mode_decides_whether_the_delegation_chain_is_asked() {
     "no call is made without a token, so none carries an empty bearer"
   );
 }
+
+// "a version something holds stays" (docs/registry.md, 「Versions」): cleared at the start and as the last other host
+// goes, neither takes a version this host holds or another's calls may use.
+#[test]
+fn clearing_unnamed_versions_leaves_what_is_held_or_shared() {
+  let scratch = Scratch::new();
+  let registry = scratch.registry();
+
+  put(&registry, &put_of(scratch.echo("echo", "echo_back", "held").to_string_lossy())).unwrap();
+
+  let placed = Placed::new(None, scratch.sockets.path().to_owned()).registered(registry.clone());
+  placed.reread();
+
+  let held = placed.current();
+  let dir = registry.get("echo").unwrap().dir;
+
+  take(&registry, "echo", None).unwrap();
+  placed.reread();
+  placed.clear_unnamed();
+  assert!(dir.exists(), "a held version is taken away");
+
+  placed.others_stand(true);
+  drop(held);
+  placed.sweep();
+  placed.clear_unnamed();
+  assert!(dir.exists(), "a version is taken away beside another host");
+
+  placed.others_stand(false);
+  assert!(!dir.exists());
+}

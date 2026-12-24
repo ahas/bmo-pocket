@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
@@ -370,6 +371,10 @@ pub struct Placed {
   /// The registered versions as earlier readings held them, each while something still holds that reading's: every
   /// reading holds a version anew, so what started under an earlier one holds its folder through here.
   earlier: Mutex<Vec<Weak<PlacedTool>>>,
+  /// Set once this host is asked to stop, and while another host still stands on the same data root: either keeps
+  /// every version where it is, since the other's calls are not this one's to see.
+  stopping: AtomicBool,
+  others: AtomicBool,
   /// The event stream each reading tells what it placed and removed.
   pub events: Events,
   /// What the event stream was last told of each tool, by name; none before the first reading.
@@ -505,6 +510,8 @@ impl Placed {
       current: RwLock::new(Arc::new(Catalogue::default())),
       retired: Mutex::new(Vec::new()),
       earlier: Mutex::new(Vec::new()),
+      stopping: AtomicBool::new(false),
+      others: AtomicBool::new(false),
       events: Events::default(),
       told: Mutex::new(None),
       relay: default_relay(),
@@ -557,32 +564,32 @@ impl Placed {
 
     let kept = catalogue.dirs();
     let catalogue = Arc::new(catalogue);
-    let old = std::mem::replace(
-      &mut *self.current.write().unwrap_or_else(std::sync::PoisonError::into_inner),
-      catalogue.clone(),
-    );
-
-    self.tell(&catalogue);
-
-    let versions: Vec<&Arc<PlacedTool>> = old
-      .tools
-      .iter()
-      .chain(old.helpers.values())
-      .chain(old.personal.values().flatten())
-      .filter(|tool| self.is_version(&tool.dir))
-      .collect();
-
-    {
+    // The old reading's versions are held before it is out of place, so `clear_unnamed` always sees them in one.
+    let (old, versions) = {
       let mut earlier = self.earlier.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+      let old = std::mem::replace(
+        &mut *self.current.write().unwrap_or_else(std::sync::PoisonError::into_inner),
+        catalogue.clone(),
+      );
+      let versions: Vec<Arc<PlacedTool>> = old
+        .tools
+        .iter()
+        .chain(old.helpers.values())
+        .chain(old.personal.values().flatten())
+        .filter(|tool| self.is_version(&tool.dir))
+        .cloned()
+        .collect();
 
       earlier.retain(|tool| tool.strong_count() > 0);
-      earlier.extend(versions.iter().map(|tool| Arc::downgrade(tool)));
-    }
+      earlier.extend(versions.iter().map(Arc::downgrade));
+      (old, versions)
+    };
+
+    self.tell(&catalogue);
 
     let leaving: Vec<Arc<PlacedTool>> = versions
       .into_iter()
       .filter(|tool| !kept.contains(&tool.dir) && !self.named(&tool.dir))
-      .cloned()
       .collect();
 
     drop(old);
@@ -626,9 +633,39 @@ impl Placed {
       .is_some_and(|registry| registry.every_pointer().iter().any(|pointer| pointer.dir == dir))
   }
 
+  /// No version is taken away from now on: this host is stopping, and the next one's calls may use any of them.
+  pub fn keep_for_stop(&self) {
+    self.stopping.store(true, Ordering::SeqCst);
+  }
+
+  /// Whether another host stands on the same data root; as the last one goes, what it left behind is taken away.
+  pub fn others_stand(&self, stand: bool) {
+    if self.others.swap(stand, Ordering::SeqCst) && !stand {
+      self.clear_unnamed();
+      self.sweep();
+    }
+  }
+
+  fn keeps_all(&self) -> bool {
+    self.stopping.load(Ordering::SeqCst) || self.others.load(Ordering::SeqCst)
+  }
+
+  // Every folder a reading of this host holds: the catalogue's, and each earlier one's while something holds it.
+  fn held(&self) -> BTreeSet<PathBuf> {
+    let earlier = self.earlier.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut held = self.current().dirs();
+
+    held.extend(earlier.iter().filter_map(Weak::upgrade).map(|tool| tool.dir.clone()));
+    held
+  }
+
   /// Every retired version no pointer names and nothing holds any longer taken away: no call, server or helper
-  /// started from it runs.
+  /// started from it runs. None is while this host is stopping or another stands.
   pub fn sweep(&self) {
+    if self.keeps_all() {
+      return;
+    }
+
     let serving = self.current().dirs();
     let mut retired = self.retired.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
@@ -666,12 +703,18 @@ impl Placed {
       .any(|tool| tool.dir == retired.dir)
   }
 
-  /// Every registered version no pointer names taken away, under the registry's lock: at the host's start, when no
-  /// call can hold one.
+  /// Every registered version no pointer names and no reading of this host holds taken away, under the registry's
+  /// lock: at the host's start and as the last other host goes. None is while this host is stopping or another
+  /// stands.
   pub fn clear_unnamed(&self) {
     let Some(registry) = &self.registry else {
       return;
     };
+
+    if self.keeps_all() {
+      return;
+    }
+
     let owned: Vec<Registry> = registry.owners().into_iter().map(|(_, owned)| owned).collect();
 
     for registry in std::iter::once(registry).chain(&owned) {
@@ -681,9 +724,11 @@ impl Placed {
       let (pointers, _) = registry.entries();
       let named: BTreeSet<PathBuf> = pointers.into_iter().map(|pointer| pointer.dir).collect();
 
+      let held = self.held();
+
       for (_, tool) in folders(&registry.versions()) {
         for (version, dir) in folders(&tool) {
-          if version.starts_with('.') || named.contains(&dir) {
+          if version.starts_with('.') || named.contains(&dir) || held.contains(&dir) {
             continue;
           }
 

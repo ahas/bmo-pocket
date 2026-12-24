@@ -46,6 +46,9 @@
   「Shared helpers」).
 - **A version no pointer names when the host starts** is one no call can hold, and is taken away then, under the
   registry's lock, so a put placing a version that moment is never caught between its version and its pointer.
+- **No version is taken away while a stopped host stands** (`docs/mcp-host.md`, 「The host's stop」): neither a
+  stopping host nor the serving one beside it removes any, since a call of the other may run in it. As the last
+  stopped host goes, the serving one takes away what no pointer names and nothing of its own holds.
 
 ## Personal tools
 

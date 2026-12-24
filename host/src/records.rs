@@ -257,6 +257,29 @@ impl Records {
       .unwrap_or_default()
   }
 
+  /// Every record whose file is gone dropped, one another host of the same data root took back, with the sessions
+  /// they held, whose kept values the caller ends. A file that cannot be looked for takes nothing back.
+  pub fn taken_back(&self) -> Vec<Arc<Session>> {
+    let gone: Vec<String> = self
+      .held
+      .read()
+      .expect("the records' lock is never poisoned")
+      .keys()
+      .filter(|hash| matches!(self.file(hash).try_exists(), Ok(false)))
+      .cloned()
+      .collect();
+
+    gone
+      .into_iter()
+      .filter_map(|hash| {
+        let session = self.held.write().expect("the records' lock is never poisoned").remove(&hash);
+
+        self.forget(&hash);
+        session
+      })
+      .collect()
+  }
+
   fn forget(&self, hash: &str) {
     self.connected.write().expect("the records' lock is never poisoned").remove(hash);
   }

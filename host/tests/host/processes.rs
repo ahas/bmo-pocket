@@ -1,11 +1,11 @@
 //! The processes the host keeps and ends: shared helpers, a stop, a caller that goes, the control socket.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use bmo_pocket_client::transport::request;
+use bmo_pocket_client::transport::{Reply, request};
 use http::{Method, Request, StatusCode};
 use http_body_util::Full;
 use hyper::body::Bytes;
@@ -1246,4 +1246,113 @@ fn the_socket_a_killed_host_left_is_taken_away_by_the_next_host() {
 
   assert_eq!(owned.len(), 1, "{owned:?}");
   assert!(!left.contains(&owned[0]));
+}
+
+// A held call of the waiter under `token`, asked on the control socket.
+fn held_call(scratch: &Scratch, host: &Running, token: &str, call: &str) -> tokio::task::JoinHandle<Reply> {
+  let asked = json!({ "namespace": "garden", "name": "wait", "input": holding(scratch, call) });
+  let (socket, token) = (host.control.clone(), token.to_owned());
+
+  tokio::spawn(async move {
+    request(&socket, Method::POST, "/tool-calls", Some(&token), Some(&asked)).await.unwrap()
+  })
+}
+
+// The placed versions of the registry's waiter.
+fn waiter_versions(scratch: &Scratch) -> Vec<PathBuf> {
+  fs::read_dir(scratch.data.path().join("tool-host/tools/waiter"))
+    .into_iter()
+    .flatten()
+    .map(|entry| entry.unwrap().path())
+    .collect()
+}
+
+// "no version is taken away while a stopped host stands" (docs/registry.md, 「Versions」): the second host leaves the
+// version the first's call runs in, and takes it away once the first has ended.
+#[tokio::test]
+async fn a_version_a_stopping_hosts_call_uses_stays_until_that_host_ends() {
+  let scratch = Scratch::new();
+  let source = scratch.data.path().join("waiter-source");
+
+  fs::create_dir_all(&source).unwrap();
+  fs::write(source.join("tool.toml"), WAITER_MANIFEST).unwrap();
+  fs::write(source.join("any.json"), r#"{ "type": "object" }"#).unwrap();
+  fs::write(source.join("holder.py"), HOLDER_SCRIPT).unwrap();
+
+  let registry = |words: &[&str]| {
+    let done = Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
+      .arg("--data-root")
+      .arg(scratch.data.path())
+      .args(words)
+      .output()
+      .unwrap();
+
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+  };
+  let mut first = scratch.start();
+
+  registry(&["put", source.to_str().unwrap(), "--allow", "garden.read"]);
+
+  let token = issue(&first, &record(&["garden.read"], json!({ "namespaces": ["garden"] }))).await;
+  let (at, held) = (&first, token.as_str());
+
+  until("the waiter", move || async move { book(at, held).await.contains("garden/wait") }).await;
+
+  let call = held_call(&scratch, &first, &token, "used");
+
+  until_started(&scratch, "used").await;
+  ask_to_stop(&first);
+  until("the first host to stop listening", || stopped_listening(&first)).await;
+
+  let version = waiter_versions(&scratch);
+
+  assert_eq!(version.len(), 1, "{version:?}");
+  registry(&["take", "waiter"]);
+
+  let second = scratch.start();
+
+  assert!(version[0].exists(), "the second host took away a version in use");
+  release(&scratch, "used");
+
+  let answer = call.await.unwrap().json().unwrap();
+
+  assert_eq!(answer["result"]["content"][0]["text"], "used ended");
+  exited(&mut first).await;
+  until("the version to be taken away", || async { waiter_versions(&scratch).is_empty() }).await;
+  drop(second);
+}
+
+// "A stopping host hears a session taken back" (docs/mcp-host.md, 「The host's stop」): revoked on the second host,
+// the session's call in the first ends and the other session's call goes on.
+#[tokio::test]
+async fn a_session_revoked_on_the_serving_host_ends_its_call_in_the_stopping_one() {
+  let scratch = Scratch::new();
+  let (mut first, revoked) = holding_host(&scratch).await;
+  let other = issue(&first, &record(&["garden.read"], json!({ "namespaces": ["garden"] }))).await;
+  let cut = held_call(&scratch, &first, &revoked, "cut");
+
+  until_started(&scratch, "cut").await;
+
+  let kept = held_call(&scratch, &first, &other, "kept");
+
+  until_started(&scratch, "kept").await;
+  ask_to_stop(&first);
+  until("the first host to stop listening", || stopped_listening(&first)).await;
+
+  let second = scratch.start();
+  let path = format!("/tool-sessions/{revoked}");
+  let gone = control(&second, Method::DELETE, &path, Some(&second.issuer), None).await;
+
+  assert!(gone.status.is_success(), "{}", String::from_utf8_lossy(&gone.body));
+
+  let answer = cut.await.unwrap();
+
+  assert_eq!(answer.status, StatusCode::BAD_GATEWAY);
+  assert!(!kept.is_finished());
+  release(&scratch, "kept");
+
+  let answer = kept.await.unwrap().json().unwrap();
+
+  assert_eq!(answer["result"]["content"][0]["text"], "kept ended");
+  exited(&mut first).await;
 }

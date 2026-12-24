@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use bmo_pocket_client::CallInHand;
 use mcp_host::schedule::{self, Schedules};
 use serde_json::json;
 
@@ -15,18 +16,18 @@ async fn a_schedule_due_is_called_once_under_a_record_of_its_own() {
   let entries = fixture.host.every();
   let started = mcp_host::records::now_ms() as i64;
 
-  assert!(schedules.beat(&entries, started).is_empty());
+  assert!(schedules.beat(&entries, &[], started).is_empty());
 
   let read = entries.iter().find(|entry| entry.full_name() == "notes/read_note").unwrap();
   let next = schedules.of(read, started)[0].next_at.unwrap();
 
   assert!(next > started);
-  assert!(schedules.beat(&entries, next - 1).is_empty());
+  assert!(schedules.beat(&entries, &[], next - 1).is_empty());
 
-  let mut due = schedules.beat(&entries, next);
+  let mut due = schedules.beat(&entries, &[], next);
 
   assert_eq!(due.len(), 1);
-  assert!(schedules.beat(&entries, next).is_empty(), "a running schedule is called again");
+  assert!(schedules.beat(&entries, &[], next).is_empty(), "a running schedule is called again");
 
   let record = schedule::record(&due[0].entry, due[0].at);
 
@@ -78,4 +79,33 @@ async fn the_schedules_are_kept_no_longer_once_the_host_is_stopping() {
   .await;
 
   assert!(fixture.handed().is_empty());
+}
+
+// "a schedule a stopped host still runs is passed over" (docs/mcp-host.md, 「Schedules」): not called at its time,
+// and called at its next one once that call has ended.
+#[test]
+fn a_schedule_a_stopped_host_still_runs_is_called_at_its_next_time() {
+  let fixture = Fixture::new();
+  let schedules = Schedules::default();
+  let entries = fixture.host.every();
+  let started = mcp_host::records::now_ms() as i64;
+
+  schedules.beat(&entries, &[], started);
+
+  let read = entries.iter().find(|entry| entry.full_name() == "notes/read_note").unwrap();
+  let next = schedules.of(read, started)[0].next_at.unwrap();
+  let running = CallInHand {
+    id: "other-1".to_owned(),
+    entry: "notes/read_note".to_owned(),
+    holder: schedule::HOLDER.to_owned(),
+    started_at: 1,
+    stopping: true,
+  };
+
+  assert!(schedules.beat(&entries, &[running], next).is_empty());
+
+  let after = schedules.of(read, next)[0].next_at.unwrap();
+
+  assert!(after > next);
+  assert_eq!(schedules.beat(&entries, &[], after).len(), 1);
 }

@@ -107,6 +107,11 @@ impl Earlier {
     }
   }
 
+  /// Whether another host stands, whatever it names.
+  pub fn any(&self) -> bool {
+    !self.seen.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+  }
+
   /// Every call the other hosts last named.
   pub fn in_hand(&self) -> Vec<CallInHand> {
     let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
@@ -157,6 +162,7 @@ pub async fn keep(host: Arc<Host>, folder: PathBuf, issuer: String) {
     }
 
     host.earlier.read(&folder, host.drain.instance(), &issuer).await;
+    host.placed.others_stand(host.earlier.any());
   }
 }
 

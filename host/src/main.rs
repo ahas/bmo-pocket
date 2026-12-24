@@ -347,6 +347,9 @@ async fn end_what_is_kept(records: &Records, host: &Host) {
   ending.join_all().await;
 }
 
+// How often a stopping host looks for the records another host took back.
+const HEARD_EVERY: Duration = Duration::from_secs(1);
+
 // How often the host sweeps its records and versions, reads its schedules, how long changes under the tools must
 // have settled before it reads them again, and how an owed wake is tried.
 #[derive(Clone, Copy)]
@@ -397,6 +400,13 @@ async fn serve(
     gone.kept.close().await;
   }
 
+  // The hosts stopped before this one read before any version is looked at, so none their calls use is taken away.
+  let hosts = standing::folder_beside(control);
+  let instance = host.drain.instance();
+
+  host.earlier.read(&hosts, instance, &issuer).await;
+  host.placed.others_stand(host.earlier.any());
+
   // The placed tools are read before the first request and watched for as long as the host serves.
   if let Err(why) = host.placed.watch(beats.settle) {
     return refused(format!("the placed tools could not be watched: {why}"));
@@ -422,9 +432,7 @@ async fn serve(
     },
     None => None,
   };
-  // This host's own socket, and the hosts stopped before it read once, before the first request.
-  let hosts = standing::folder_beside(control);
-  let instance = host.drain.instance();
+  // This host's own socket.
   let own = match standing::bind(&hosts, instance) {
     Ok(listener) => listener,
     Err(why) => {
@@ -432,8 +440,6 @@ async fn serve(
     }
   };
   let own_socket = standing::socket_of(&hosts, instance);
-
-  host.earlier.read(&hosts, instance, &issuer).await;
 
   let asked_to_stop = stop_asked();
   let bound = tcp.local_addr().map_or(port, |address| address.port());
@@ -457,11 +463,29 @@ async fn serve(
       for gone in pruning.prune() {
         gone.kept.close().await;
       }
-      for gone in held_sessions::keep(&held, &pruning) {
-        gone.kept.close().await;
+      // A stopping host issues nothing: the one serving keeps the held sessions, and two would issue them by turns.
+      if !sweeping.drain.is_stopping() {
+        for gone in held_sessions::keep(&held, &pruning) {
+          gone.kept.close().await;
+        }
       }
       sweeping.placed.sweep();
       tokio::time::sleep(beats.sweep).await;
+    }
+  });
+
+  // A stopping host hears a session another host took back by its record's file.
+  let taking_back = records.clone();
+  let stopped = host.clone();
+
+  tokio::spawn(async move {
+    stopped.drain.stopping().await;
+
+    loop {
+      for gone in taking_back.taken_back() {
+        gone.kept.close().await;
+      }
+      tokio::time::sleep(HEARD_EVERY).await;
     }
   });
 
@@ -527,6 +551,8 @@ async fn serve(
 
   tokio::spawn(async move {
     asked_to_stop.await;
+    // Before a socket is given up, so no version the host started next uses is taken away from here.
+    stopping.placed.keep_for_stop();
     drop(standings);
     let _ = fs::remove_file(control);
     stopping.drain.stop();

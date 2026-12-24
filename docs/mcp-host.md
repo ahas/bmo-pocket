@@ -283,10 +283,10 @@ issues it and keeps it standing, and the process reads its token from the file t
 - **A declaration is one file in `tool-host/held/` under the data root,** `<name>.json`, holding the record as
   `POST /tool-sessions` takes it, without `ttlMs` (`docs/api.md`, 「A held session」). The name is the deployment's
   and the host reads nothing into it.
-- **The host keeps every declaration issued,** as it starts and on every beat of its sweep: where `<name>.token`
-  beside it names a standing session issued from that record, nothing changes; where it names none, or one issued
-  from another record, the host issues the declared record, standing until revoked, writes its token into
-  `<name>.token`, readable by the host's user alone, and revokes the session the file named before.
+- **The host keeps every declaration issued,** as it starts and on every beat of its sweep until it is asked to
+  stop: where `<name>.token` beside it names a standing session issued from that record, nothing changes; where it
+  names none, or one issued from another record, the host issues the declared record, standing until revoked, writes
+  its token into `<name>.token`, readable by the host's user alone, and revokes the session the file named before.
 - **The token therefore stays while the declaration does,** across restarts of the host and of the process
   holding it; a declaration changed, or a held session revoked by hand, is issued afresh within one beat, and a
   holder that reads the file at its call finds the new token there.
@@ -346,6 +346,9 @@ issues it and keeps it standing, and the process reads its token from the file t
 - **The serving host lists and cancels what the stopped ones still hold.** It reads every other socket of that
   folder before it serves and each second after, keeps the calls each names, and takes away a socket that refuses
   the connection. A cancel of a call it does not hold itself is handed to the host that does.
+- **Two hosts share one data root.** While a stopped host stands, no tool version is taken away
+  (`docs/registry.md`, 「Versions」). A stopping host keeps no held session issued, and each second closes every
+  session whose record's file is gone, one the serving host revoked, which ends that session's calls.
 - **Idle connections and the event streams end at once,** so they hold nothing back.
 - **After the last call the host ends what it keeps, then exits.** Each record's servers and shared helpers end as
   they do at a revocation, a helper asked by `SIGTERM` and waited on, and each external server's connection is
@@ -635,7 +638,8 @@ issues it and keeps it standing, and the process reads its token from the file t
 - **A schedule due is called once,** at the first beat at or past its time, and is then due at its pattern's next
   time after that beat. So a beat that comes late calls it once, never once per time it passed, and a time that
   passed while the host was not running or stopping is not made up.
-- **One call of a schedule runs at a time:** a time that comes while its last call still runs is passed over.
+- **One call of a schedule runs at a time:** a time that comes while its last call still runs is passed over,
+  one still running in a stopped host too.
 - **A scheduled call is dispatched as `POST /tool-calls` dispatches one,** through the schema, capability and grant
   checks, under a record of its own made for that call: `holderName` `schedule`, the entry's namespace, its
   capabilities and its grant, and the host's variables `--pass-env` names. What that record's tools kept ends as

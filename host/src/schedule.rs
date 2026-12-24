@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use bmo_pocket_client::CallInHand;
 use bmo_tool::{Granted, Session};
 use chrono::{Local, TimeZone};
 use serde_json::{Map, Value};
@@ -98,8 +99,8 @@ impl Schedules {
   /// One beat at `now`, in epoch milliseconds, over the catalogue's entries: a schedule newly seen, or whose pattern
   /// or arguments changed, is due at its pattern's first time after `now`; one whose entry is gone is dropped; and
   /// each due at or before `now` is due next at its first time after `now` and handed back, unless its last call
-  /// still runs.
-  pub fn beat(&self, entries: &[Entry], now: i64) -> Vec<Due> {
+  /// still runs, here or among the calls `elsewhere` in a stopped host.
+  pub fn beat(&self, entries: &[Entry], elsewhere: &[CallInHand], now: i64) -> Vec<Due> {
     let mut standing = self.standing();
     let mut seen = BTreeSet::new();
     let mut due = Vec::new();
@@ -142,7 +143,10 @@ impl Schedules {
 
         one.next_at = next_after(&pattern, now);
 
-        if one.running {
+        let runs_elsewhere =
+          elsewhere.iter().any(|call| call.holder == HOLDER && call.entry == entry.full_name());
+
+        if one.running || runs_elsewhere {
           continue;
         }
 
@@ -218,7 +222,7 @@ pub async fn call(host: Arc<Host>, schedules: Arc<Schedules>, due: Due) {
 /// a task of its own, which the stop waits on.
 pub async fn keep(host: Arc<Host>, schedules: Arc<Schedules>, every: Duration) {
   while !host.drain.is_stopping() {
-    for due in schedules.beat(&host.every(), now_ms() as i64) {
+    for due in schedules.beat(&host.every(), &host.earlier.in_hand(), now_ms() as i64) {
       let finishing = host.drain.finishing();
       let called = call(host.clone(), schedules.clone(), due);
 
