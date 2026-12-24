@@ -24,8 +24,8 @@ test = false
 async-trait.workspace = true
 axum.workspace = true
 base64.workspace = true
-# The roads the host's faces answer on: each TCP port's own socket beside it, beside the control socket it binds itself.
-bmo-app-transport = { workspace = true, features = ["serve"] }
+# The socket stood beside each TCP port's address, which the host's faces answer on too.
+bmo-app-transport.workspace = true
 # The control socket's wire types, which the host answers with and the OpenAPI document is generated from.
 bmo-pocket-client = { path = "../client" }
 # The account service's relations: the key a unit's call is checked by, and the relations the unit declares.

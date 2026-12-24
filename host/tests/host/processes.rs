@@ -13,6 +13,7 @@ use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 
+use super::calls::WAITER_MANIFEST;
 use super::{
   HOLDER_SCRIPT, Running, Scratch, alive, book, control, end_of, issue, issued_ask, on_tools_face, place,
   quiet, record, text, through, until,
@@ -645,15 +646,7 @@ async fn a_stop_takes_no_new_call_lets_each_one_in_hand_end_and_exits_after_the_
     async move { !alive(&cut_pid) }
   })
   .await;
-  until("the faces to stop listening", || async {
-    let tools = TcpStream::connect(("127.0.0.1", host.port)).await;
-    let socket = tokio::net::UnixStream::connect(&host.control).await;
-
-    let refused = |error: &std::io::Error| error.kind() == std::io::ErrorKind::ConnectionRefused;
-
-    tools.as_ref().err().is_some_and(refused) && socket.as_ref().err().is_some_and(refused)
-  })
-  .await;
+  until("the faces to stop listening", || stopped_listening(&host)).await;
 
   let (code, said) = quiet(&scratch, &host);
 
@@ -1051,4 +1044,187 @@ async fn a_call_answers_as_its_process_ends_though_a_descendant_holds_its_output
 
   assert_eq!(answered.json().unwrap()["result"]["content"][0]["text"], "answered");
   assert!(alive(&std::fs::read_to_string(&left.0).unwrap()), "the descendant was ended");
+}
+
+// Whether a host's port refuses and its control socket is gone.
+async fn stopped_listening(host: &Running) -> bool {
+  let tools = TcpStream::connect(("127.0.0.1", host.port)).await;
+
+  tools.is_err_and(|why| why.kind() == std::io::ErrorKind::ConnectionRefused) && !host.control.exists()
+}
+
+// The waiter placed, a host started on it and a session that holds its entry.
+async fn holding_host(scratch: &Scratch) -> (Running, String) {
+  place(
+    &scratch.tools(),
+    "waiter",
+    &[
+      ("tool.toml", WAITER_MANIFEST),
+      ("any.json", r#"{ "type": "object" }"#),
+      ("holder.py", HOLDER_SCRIPT),
+    ],
+  );
+
+  let host = scratch.start();
+  let token = issue(&host, &record(&["garden.read"], json!({ "namespaces": ["garden"] }))).await;
+
+  (host, token)
+}
+
+// What a held call is handed: where it says it started, what releases it and what it then says.
+fn holding(scratch: &Scratch, call: &str) -> Value {
+  let file = |end: &str| scratch.data.path().join(format!("{call}.{end}")).to_string_lossy().into_owned();
+
+  json!({ "started": file("started"), "released": file("released"), "say": format!("{call} ended") })
+}
+
+async fn until_started(scratch: &Scratch, call: &str) {
+  let started = scratch.data.path().join(format!("{call}.started"));
+
+  until("the call's start", || {
+    let written = fs::read_to_string(&started).is_ok_and(|pid| !pid.is_empty());
+
+    async move { written }
+  })
+  .await;
+}
+
+fn release(scratch: &Scratch, call: &str) {
+  fs::write(scratch.data.path().join(format!("{call}.released")), "").unwrap();
+}
+
+async fn exited(host: &mut Running) {
+  until("the stopped host's exit", || {
+    let exited = host.child.try_wait().unwrap().is_some();
+
+    async move { exited }
+  })
+  .await;
+}
+
+fn ask_to_stop(host: &Running) {
+  // SAFETY: a signal to the host this test started, which has not been waited for, so its pid is its own.
+  assert_eq!(unsafe { libc::kill(host.child.id() as i32, libc::SIGTERM) }, 0);
+}
+
+// The hosts' own sockets standing beside the control socket.
+fn own_sockets(host: &Running) -> Vec<std::path::PathBuf> {
+  fs::read_dir(host.control.parent().unwrap().join("hosts"))
+    .unwrap()
+    .map(|entry| entry.unwrap().path())
+    .collect()
+}
+
+// "Every listening socket is given up at once" (docs/mcp-host.md, 「The host's stop」): a second host takes the port
+// and the control path while the first still holds a call, and the first's exit takes none of them away.
+#[tokio::test]
+async fn a_host_started_beside_a_stopping_one_keeps_its_sockets_after_the_first_ends() {
+  let scratch = Scratch::new();
+  let (mut first, token) = holding_host(&scratch).await;
+  let on_face = tokio::spawn(on_tools_face(
+    first.port,
+    token.clone(),
+    "/mcp/garden",
+    json!({
+      "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+      "params": { "name": "wait", "arguments": holding(&scratch, "held") },
+    }),
+  ));
+
+  until_started(&scratch, "held").await;
+  ask_to_stop(&first);
+  until("the first host to stop listening", || stopped_listening(&first)).await;
+
+  let second = scratch.start_on(first.port, &[]);
+
+  assert_eq!(second.port, first.port);
+  release(&scratch, "held");
+
+  let (_, answer) = on_face.await.unwrap();
+
+  assert_eq!(text(&answer), "held ended");
+  exited(&mut first).await;
+
+  let beside = second.control.with_file_name(format!("{}.sock", second.port));
+
+  until("the first host's call to leave the list", || async {
+    issued_ask(&second, Method::GET, "/health").await["callsInHand"] == 0
+  })
+  .await;
+  assert!(TcpStream::connect(("127.0.0.1", second.port)).await.is_ok());
+  assert!(
+    tokio::net::UnixStream::connect(&beside).await.is_ok(),
+    "the port's socket was taken away"
+  );
+
+  let owned = own_sockets(&second);
+
+  assert_eq!(owned.len(), 1, "{owned:?}");
+  assert!(tokio::net::UnixStream::connect(&owned[0]).await.is_ok());
+}
+
+// "The serving host lists and cancels what the stopped ones still hold" (docs/mcp-host.md, 「The host's stop」): the
+// second host names the first's calls as stopping, and a cancel asked of it ends that call alone.
+#[tokio::test]
+async fn the_serving_host_lists_a_stopping_hosts_calls_and_cancels_one_of_them() {
+  let scratch = Scratch::new();
+  let (mut first, token) = holding_host(&scratch).await;
+  let held = |call: &str| {
+    let asked = json!({ "namespace": "garden", "name": "wait", "input": holding(&scratch, call) });
+    let (socket, token) = (first.control.clone(), token.clone());
+
+    tokio::spawn(async move {
+      request(&socket, Method::POST, "/tool-calls", Some(&token), Some(&asked)).await.unwrap()
+    })
+  };
+  let cut = held("cut");
+
+  until_started(&scratch, "cut").await;
+
+  let kept = held("kept");
+
+  until_started(&scratch, "kept").await;
+  ask_to_stop(&first);
+  until("the first host to stop listening", || stopped_listening(&first)).await;
+
+  let second = scratch.start();
+  let health = issued_ask(&second, Method::GET, "/health").await;
+
+  assert_eq!(health["callsInHand"], 2, "{health}");
+  assert!(
+    health["inHand"].as_array().unwrap().iter().all(|call| call["stopping"] == true),
+    "{health}"
+  );
+
+  let id = health["inHand"][0]["id"].as_str().unwrap().to_owned();
+  let (instance, _) = id.rsplit_once('-').unwrap();
+  let its_socket = second.control.with_file_name("hosts").join(format!("{instance}.sock"));
+  let refused = request(&its_socket, Method::GET, "/calls", Some(&token), None).await.unwrap();
+
+  assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "a session's token reads no host's own socket");
+
+  let path = format!("/calls/{id}/cancel");
+  let ended = control(&second, Method::POST, &path, Some(&second.issuer), None).await;
+
+  assert_eq!(ended.status, StatusCode::OK, "{}", String::from_utf8_lossy(&ended.body));
+
+  let answer = cut.await.unwrap();
+
+  assert_eq!(answer.status, StatusCode::BAD_GATEWAY);
+  assert!(!kept.is_finished());
+
+  let again = control(&second, Method::POST, &path, Some(&second.issuer), None).await;
+
+  assert_eq!(again.status, StatusCode::NOT_FOUND);
+
+  release(&scratch, "kept");
+
+  let answer = kept.await.unwrap().json().unwrap();
+
+  assert_eq!(answer["result"]["content"][0]["text"], "kept ended");
+  exited(&mut first).await;
+  until("the first host's calls to leave the list", || async {
+    issued_ask(&second, Method::GET, "/health").await["callsInHand"] == 0
+  })
+  .await;
 }

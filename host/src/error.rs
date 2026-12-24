@@ -45,6 +45,9 @@ pub enum HostError {
   /// No call of that id: no asynchronous call asked under the token's session or kept, and none in hand.
   #[error("call {0} not found")]
   UnknownCall(String),
+  /// The stopping host holding a call did not do what it was asked of it; the sentence says why.
+  #[error("{0}")]
+  HostUnreached(String),
   /// The token names no tool session.
   #[error("no tool session stands under that token")]
   UnknownSession,
@@ -122,7 +125,7 @@ impl HostError {
       Self::MalformedRecord(_) | Self::MalformedRequest(_) => ErrorCode::BadRequest,
       Self::ArgumentsMisfit(_) => ErrorCode::ArgumentsMisfit,
       Self::ToolFailed(_) => ErrorCode::ToolFailed,
-      Self::Unwritable(_) | Self::Unremoved(_) => ErrorCode::Failed,
+      Self::Unwritable(_) | Self::Unremoved(_) | Self::HostUnreached(_) => ErrorCode::Failed,
       Self::UnknownRoute(_) | Self::MethodNotAllowed => ErrorCode::NoRoute,
       Self::Gone { .. } => ErrorCode::Gone,
     }

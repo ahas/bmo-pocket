@@ -402,7 +402,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       parameters: vec![path_parameter("id", "The call's id, as `GET /health` names it.")],
       request: Some(schema::<CancelRequest>(generator)),
       answer: (200, Answer::Json(schema::<CallInHand>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, NotFound],
+      codes: &[Unauthorized, BadRequest, Forbidden, NotFound, Failed],
     },
     Route {
       method: "get",

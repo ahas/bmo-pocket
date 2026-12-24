@@ -328,8 +328,9 @@ issues it and keeps it standing, and the process reads its token from the file t
 ## The host's stop
 
 - **Asked to stop, by `SIGTERM` or `SIGINT`, the host takes no new call and ends none it holds.** Every listening
-  socket closes at once, so a new request on any face is refused at its connection, and no schedule is called from
-  then on. Every call already taken runs to its end, or until its caller is gone (below), however long that takes,
+  socket is given up at once, the control socket's file and each port's socket removed before they close, so a new
+  request on any face is refused at its connection and a host started next takes the same port and paths; no
+  schedule is called from then on. Every call already taken runs to its end, or until its caller is gone (below), however long that takes,
   with no clock on the wait:
   - a request in flight on the tools face or the control socket, answered before its connection closes;
   - a placed tool's process, a server tool's call and a stdio or streamable HTTP external server's call, its server
@@ -339,6 +340,12 @@ issues it and keeps it standing, and the process reads its token from the file t
     wake still owed then is not waited on, since the host started next asks it again (`docs/api.md`,
     「Asynchronous calls」);
   - a scheduled call.
+- **A stopping host stays reachable on a socket of its own.** Every host stands `hosts/<instance>.sock` beside the
+  control socket, mode 0600, until it has nothing in hand. It takes the issuer token alone, on `GET /calls`,
+  `POST /calls/{id}/cancel` and `POST /uses/{id}/cancel`.
+- **The serving host lists and cancels what the stopped ones still hold.** It reads every other socket of that
+  folder before it serves and each second after, keeps the calls each names, and takes away a socket that refuses
+  the connection. A cancel of a call it does not hold itself is handed to the host that does.
 - **Idle connections and the event streams end at once,** so they hold nothing back.
 - **After the last call the host ends what it keeps, then exits.** Each record's servers and shared helpers end as
   they do at a revocation, a helper asked by `SIGTERM` and waited on, and each external server's connection is
@@ -369,11 +376,12 @@ issues it and keeps it standing, and the process reads its token from the file t
   control request whose record went mid-call is answered `tool-failed` saying so, and on a connection that closed
   nobody is answered. A placed tool's server or an external server asked the call is let go of it and goes on,
   ending with its record as it always does; what the call started outside its group goes on as well.
-- **`callsInHand` on `GET /health` says what a stop would wait on:** the tool processes and external servers the
-  host is asking now, each call, claim and resource read one, a call through a call-back socket counted beside the
-  call that made it, and a call of an `ends_at_stop` entry left out. `inHand` names each of them, oldest first: the
-  id, `<host instance>-<number>`, the entry it asks, or the tool for a resource listing or read, the holder of the
-  record it runs under, and when it started.
+- **`callsInHand` on `GET /health` says what is in hand:** the tool processes and external servers the serving host
+  is asking now, which its stop would wait on, and those the hosts stopped before it are still ending; each call,
+  claim and resource read one, a call through a call-back socket counted beside the call that made it, and a call of
+  an `ends_at_stop` entry left out. `inHand` names each of them, oldest first: the id, `<host instance>-<number>`,
+  the entry it asks, or the tool for a resource listing or read, the holder of the record it runs under, when it
+  started, and `stopping`, whether its host was asked to stop.
 - **The issuer cancels one call in hand by its id,** `POST /calls/{id}/cancel` on the control socket or
   `bmo-pocket cancel`: the call ends as one whose caller went does, its caller is answered that it was cancelled by
   the issuer, with the reason where one is given, and an asynchronous call is kept `cancelled`. Every other call

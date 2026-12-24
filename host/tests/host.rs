@@ -82,9 +82,14 @@ impl Scratch {
   }
 
   fn start_with(&self, more: &[&str]) -> Running {
+    self.start_on(0, more)
+  }
+
+  // A host on this port, its port's socket in the scratch folder beside the control socket.
+  fn start_on(&self, port: u16, more: &[&str]) -> Running {
     let control = self.sockets.path().join("control.sock");
     let mut child = Command::new(env!("CARGO_BIN_EXE_mcp-host"))
-      .args(["serve", "--port", "0"])
+      .args(["serve", "--port", &port.to_string()])
       .args(more)
       .arg("--data-root")
       .arg(self.data.path())
@@ -93,6 +98,8 @@ impl Scratch {
       .arg("--tools")
       .arg(self.tools())
       .args(["--settle-ms", "50"])
+      .env("BMO_SOCKET_DIR", self.sockets.path())
+      .env_remove("BMO_TRANSPORT")
       .env_remove("RECEIVER_ADDRESS")
       .env_remove("RECEIVER_TOKEN")
       .stdout(Stdio::piped())

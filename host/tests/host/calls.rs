@@ -25,7 +25,7 @@ async fn read_on_tools_face(port: u16, token: &str, path: &str) -> (StatusCode, 
 }
 
 // A tool that waits until it is released, then says so, and holds nothing else.
-const WAITER_MANIFEST: &str = r#"
+pub(super) const WAITER_MANIFEST: &str = r#"
 [tool]
 name = "waiter"
 protocol = 1

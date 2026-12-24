@@ -28,6 +28,7 @@ use crate::placed::{Placed, PlacedTool};
 use crate::records::Reach;
 use crate::records::sha256_hex;
 use crate::running::{CALLER_GONE, Unanswered, ask, claim_answer, claimed, failed};
+use crate::standing::Earlier;
 
 /// What every namespace's handler stands on.
 pub struct Host {
@@ -39,6 +40,8 @@ pub struct Host {
   pub drain: Drain,
   /// How the host judges a session's person and the units that call it: by the account service in console mode.
   pub account: Account,
+  /// The hosts that stopped before this one, still ending their calls.
+  pub earlier: Earlier,
 }
 
 /// One namespace as the protocol serves it, made for each request on its path.

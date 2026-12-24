@@ -378,7 +378,7 @@ export interface components {
             /** @description Its full name, `<namespace>/<name>`. */
             tool: string;
         };
-        /** @description One call a stop of the host would wait on: what it asks, whose record it runs under, and when it started. */
+        /** @description One call in hand: what it asks, whose record it runs under, and when it started. */
         CallInHand: {
             /** @description The entry's full name, or the tool's own name for a resource listing or read. */
             entry: string;
@@ -391,6 +391,8 @@ export interface components {
              * @description When it started, in epoch milliseconds.
              */
             startedAt: number;
+            /** @description Whether the host holding it was asked to stop and is only ending what it holds. */
+            stopping: boolean;
         };
         /** @description What `POST /uses/{id}/cancel` and `POST /calls/{id}/cancel` are asked: why the call is let go, in a short line, where the issuer says. */
         CancelRequest: {
@@ -453,7 +455,7 @@ export interface components {
         };
         /**
          * @description What `GET /health` answers: whether the host is ready, why not where it is not, its version, and how many calls
-         *     a stop of the host would wait on and which.
+         *     stand in hand and which: those a stop of the host would wait on, and those the hosts stopped before it still end.
          */
         Health: {
             /** Format: uint64 */
@@ -980,6 +982,18 @@ export interface operations {
                     "application/json": components["schemas"]["WireError"] & {
                         /** @enum {unknown} */
                         code?: "not-found";
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
                     };
                 };
             };

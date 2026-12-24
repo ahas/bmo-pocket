@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// What `GET /health` answers: whether the host is ready, why not where it is not, its version, and how many calls
-/// a stop of the host would wait on and which.
+/// stand in hand and which: those a stop of the host would wait on, and those the hosts stopped before it still end.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Health {
@@ -22,7 +22,7 @@ pub struct Health {
   pub in_hand: Vec<CallInHand>,
 }
 
-/// One call a stop of the host would wait on: what it asks, whose record it runs under, and when it started.
+/// One call in hand: what it asks, whose record it runs under, and when it started.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallInHand {
@@ -34,6 +34,8 @@ pub struct CallInHand {
   pub holder: String,
   /// When it started, in epoch milliseconds.
   pub started_at: u64,
+  /// Whether the host holding it was asked to stop and is only ending what it holds.
+  pub stopping: bool,
 }
 
 /// Where a page of a collection keyed by name begins and how much of it is answered: the last name a page

@@ -24,7 +24,7 @@
         "type": "object"
       },
       "CallInHand": {
-        "description": "One call a stop of the host would wait on: what it asks, whose record it runs under, and when it started.",
+        "description": "One call in hand: what it asks, whose record it runs under, and when it started.",
         "properties": {
           "entry": {
             "description": "The entry's full name, or the tool's own name for a resource listing or read.",
@@ -43,13 +43,18 @@
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
+          },
+          "stopping": {
+            "description": "Whether the host holding it was asked to stop and is only ending what it holds.",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "entry",
           "holder",
-          "startedAt"
+          "startedAt",
+          "stopping"
         ],
         "type": "object"
       },
@@ -275,7 +280,7 @@
         "type": "object"
       },
       "Health": {
-        "description": "What `GET /health` answers: whether the host is ready, why not where it is not, its version, and how many calls\na stop of the host would wait on and which.",
+        "description": "What `GET /health` answers: whether the host is ready, why not where it is not, its version, and how many calls\nstand in hand and which: those a stop of the host would wait on, and those the hosts stopped before it still end.",
         "properties": {
           "callsInHand": {
             "format": "uint64",
@@ -1730,6 +1735,29 @@
               }
             },
             "description": "Refused or failed: not-found."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "failed"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: failed."
           }
         },
         "summary": "Cancel one call in hand: it is ended where it stands and its caller answered that it was cancelled; the answer is the call as it was named in hand.",
@@ -1740,7 +1768,8 @@
           "unauthorized",
           "bad-request",
           "forbidden",
-          "not-found"
+          "not-found",
+          "failed"
         ],
         "x-token": "issuer"
       }

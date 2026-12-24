@@ -444,6 +444,7 @@ async fn a_registry_tool_displaced_by_a_name_collision_is_served_again_once_the_
     placed: Arc::new(placed),
     pass_env: Vec::new(),
     drain: mcp_host::drain::Drain::default(),
+    earlier: mcp_host::standing::Earlier::default(),
     account: Default::default(),
   });
   let session = scratch.session(&[]);

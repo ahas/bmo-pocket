@@ -132,6 +132,7 @@ impl Fixture {
       placed: Arc::new(placed),
       pass_env: Vec::new(),
       drain: mcp_host::drain::Drain::default(),
+      earlier: mcp_host::standing::Earlier::default(),
       account,
     });
 

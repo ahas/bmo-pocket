@@ -2,8 +2,10 @@
 //! holds that it waits on, one call of which may be let go.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use axum::serve::Listener;
 use tokio::sync::{oneshot, watch};
 
 use crate::records::now_ms;
@@ -86,6 +88,26 @@ impl Drop for Call {
   }
 }
 
+/// A listener counted as listening until it is dropped.
+pub struct Listening<L> {
+  // Before the hold, so the socket is closed by the time the count says so.
+  listener: L,
+  _held: Held,
+}
+
+impl<L: Listener> Listener for Listening<L> {
+  type Io = L::Io;
+  type Addr = L::Addr;
+
+  async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+    self.listener.accept().await
+  }
+
+  fn local_addr(&self) -> io::Result<Self::Addr> {
+    self.listener.local_addr()
+  }
+}
+
 /// Whether the host was asked to stop, the calls it is asking now, and the work beyond those it finishes first.
 pub struct Drain {
   // A random name of this host's run, so no call of another run answers to an id of this one.
@@ -94,6 +116,7 @@ pub struct Drain {
   calls: Count,
   book: Book,
   finishing: Count,
+  listening: Count,
 }
 
 impl Default for Drain {
@@ -104,11 +127,30 @@ impl Default for Drain {
       calls: Count::default(),
       book: Book::default(),
       finishing: Count::default(),
+      listening: Count::default(),
     }
   }
 }
 
 impl Drain {
+  /// The name of this host's run, which its calls' ids and its own socket carry.
+  pub fn instance(&self) -> &str {
+    &self.instance
+  }
+
+  /// A listener of the host's, counted while it listens.
+  pub fn counted<L>(&self, listener: L) -> Listening<L> {
+    Listening {
+      listener,
+      _held: self.listening.hold(),
+    }
+  }
+
+  /// Ends once every counted listener is closed.
+  pub async fn closed(&self) {
+    self.listening.emptied().await;
+  }
+
   /// The stop asked for: from here no new call is taken.
   pub fn stop(&self) {
     self.stopping.send_replace(true);

@@ -162,7 +162,8 @@ fn cancel_asked(body: &[u8]) -> Result<CancelRequest, HostError> {
   serde_json::from_slice(body).map_err(|why| HostError::MalformedRequest(why.to_string()))
 }
 
-// One call in hand cancelled by the issuer (docs/mcp-host.md, 「The host's stop」), answered as it was named.
+// One call in hand cancelled by the issuer (docs/mcp-host.md, 「The host's stop」), this host's own or else that of
+// the stopping host holding it, answered as it was named.
 async fn cancel_call(
   State(control): State<Control>,
   Extension(caller): Extension<Caller>,
@@ -172,18 +173,88 @@ async fn cancel_call(
   caller.issuer()?;
 
   let asked = cancel_asked(&body)?;
-  let call = control.host.drain.cancel(&id, asked.reason.as_deref());
+  let reason = asked.reason.as_deref();
+  let call = match cancel_here(&control.host, &id, reason) {
+    Some(call) => Some(call),
+    None => control.host.earlier.cancel(&id, reason).await.map_err(HostError::HostUnreached)?,
+  };
 
-  call.map(|call| Json(named(call))).ok_or(HostError::UnknownCall(id))
+  call.map(Json).ok_or(HostError::UnknownCall(id))
 }
 
-fn named(call: InHand) -> CallInHand {
+fn named(call: InHand, stopping: bool) -> CallInHand {
   CallInHand {
     id: call.id,
     entry: call.entry,
     holder: call.holder,
     started_at: call.started_at,
+    stopping,
   }
+}
+
+fn held_here(host: &Host) -> Vec<CallInHand> {
+  let stopping = host.drain.is_stopping();
+
+  host.drain.in_hand().into_iter().map(|call| named(call, stopping)).collect()
+}
+
+fn cancel_here(host: &Host, id: &str, reason: Option<&str>) -> Option<CallInHand> {
+  host.drain.cancel(id, reason).map(|call| named(call, host.drain.is_stopping()))
+}
+
+// The calls this host alone holds, as another host of its folder reads them.
+async fn own_calls(State(control): State<Control>) -> Json<Vec<CallInHand>> {
+  Json(held_here(&control.host))
+}
+
+// One call this host holds cancelled, asked of its own socket: never handed on to another host.
+async fn cancel_own(
+  State(control): State<Control>,
+  Path(id): Path<String>,
+  body: Bytes,
+) -> Result<Json<CallInHand>, HostError> {
+  let asked = cancel_asked(&body)?;
+  let call = cancel_here(&control.host, &id, asked.reason.as_deref());
+
+  call.map(Json).ok_or(HostError::UnknownCall(id))
+}
+
+// A host's own socket takes the issuer token alone: what another host of its folder asks with.
+async fn authorise_issuer(State(issuer): State<Arc<str>>, mut request: Request, next: Next) -> Response {
+  match bearer(&request) {
+    None => HostError::NoToken.into_response(),
+    Some(token) if token != &*issuer => HostError::UnknownToken.into_response(),
+    Some(_) => {
+      request.extensions_mut().insert(Caller::Issuer);
+      next.run(request).await
+    }
+  }
+}
+
+/// A host's own socket beside the control socket (docs/mcp-host.md, 「The host's stop」): the calls it holds listed,
+/// and one of them or one asynchronous call cancelled.
+pub fn own(
+  records: Arc<Records>,
+  host: Arc<Host>,
+  schedules: Arc<Schedules>,
+  calls: Arc<AsyncCalls>,
+  issuer: String,
+) -> Router {
+  let state = Control {
+    records,
+    host,
+    schedules,
+    calls,
+  };
+
+  Router::new()
+    .route("/calls", get(own_calls))
+    .route("/calls/{id}/cancel", post(cancel_own))
+    .route("/uses/{id}/cancel", post(cancel_use))
+    .fallback(unknown_route)
+    .method_not_allowed_fallback(method_not_allowed)
+    .layer(middleware::from_fn_with_state(Arc::<str>::from(issuer), authorise_issuer))
+    .with_state(state)
 }
 
 /// Who a control request was made by, as its token says: the issuer, a unit calling under its key, or a tool
@@ -392,7 +463,10 @@ impl Control {
 }
 
 async fn health(State(state): State<Control>) -> Json<Health> {
-  let in_hand: Vec<CallInHand> = state.host.drain.in_hand().into_iter().map(named).collect();
+  let mut in_hand = held_here(&state.host);
+
+  in_hand.extend(state.host.earlier.in_hand());
+  in_hand.sort_by_key(|call| call.started_at);
 
   Json(Health {
     ready: true,

@@ -9,7 +9,9 @@
 //!   it. It is how a person or a test asks the tools without a session, and it reaches exactly what the
 //!   host serves.
 
+use std::fmt::Debug;
 use std::fs;
+use std::future::IntoFuture;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -17,6 +19,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Router;
+use axum::serve::Listener;
 use bmo_tool::SessionRequest;
 use clap::{Args, Parser, Subcommand};
 use mcp_host::account::Account;
@@ -32,10 +36,12 @@ use mcp_host::registry::Registry;
 use mcp_host::running::sockets_beside;
 use mcp_host::schedule::{self, Schedules};
 use mcp_host::server::{self, Screen};
+use mcp_host::standing::{self, Earlier};
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::net::{TcpListener, UnixListener};
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::task::JoinSet;
 
 #[derive(Parser)]
 #[command(
@@ -185,6 +191,7 @@ impl Reach {
       pass_env: self.pass_env,
       drain: Drain::default(),
       account,
+      earlier: Earlier::default(),
     }
   }
 }
@@ -326,7 +333,7 @@ fn stop_asked() -> impl Future<Output = ()> {
 // What the host keeps ended at its stop, once nothing is left that uses it: each record's servers and shared helpers,
 // each waited on as a revocation waits, and each external server's connection.
 async fn end_what_is_kept(records: &Records, host: &Host) {
-  let mut ending = tokio::task::JoinSet::new();
+  let mut ending = JoinSet::new();
   let lapsed = records.prune();
 
   for session in records.standing().into_iter().map(|(_, session)| session).chain(lapsed) {
@@ -348,6 +355,22 @@ struct Beats {
   schedule: Duration,
   settle: Duration,
   wake: WakeTries,
+}
+
+// One listening socket answering its router until the host stops, then only the requests it holds.
+fn road<L>(roads: &mut JoinSet<io::Result<()>>, host: &Arc<Host>, listener: L, router: Router)
+where
+  L: Listener,
+  L::Addr: Debug,
+{
+  let listening = host.drain.counted(listener);
+  let host = host.clone();
+
+  roads.spawn(
+    axum::serve(listening, router)
+      .with_graceful_shutdown(async move { host.drain.stopping().await })
+      .into_future(),
+  );
 }
 
 // The host served: the tools face on the loopback port, the control socket at its path behind the issuer
@@ -399,6 +422,19 @@ async fn serve(
     },
     None => None,
   };
+  // This host's own socket, and the hosts stopped before it read once, before the first request.
+  let hosts = standing::folder_beside(control);
+  let instance = host.drain.instance();
+  let own = match standing::bind(&hosts, instance) {
+    Ok(listener) => listener,
+    Err(why) => {
+      return refused(format!("the host's own socket in {} could not be bound: {why}", hosts.display()));
+    }
+  };
+  let own_socket = standing::socket_of(&hosts, instance);
+
+  host.earlier.read(&hosts, instance, &issuer).await;
+
   let asked_to_stop = stop_asked();
   let bound = tcp.local_addr().map_or(port, |address| address.port());
   let screen_at = console
@@ -440,51 +476,81 @@ async fn serve(
 
   tokio::spawn(schedule::keep(host.clone(), schedules.clone(), beats.schedule));
 
+  tokio::spawn(standing::keep(host.clone(), hosts, issuer.clone()));
+
+  // Both roads answer each face: the address bound, and the machine's socket beside its port.
+  let mut standings = Vec::new();
+  let mut roads = JoinSet::new();
+  let sessions = server::tools(records.clone(), host.clone(), calls.clone());
+
+  for (listener, standing) in bmo_app_transport::beside(&tcp).into_iter().map(|bound| bound.into_parts()) {
+    standings.push(standing);
+    road(&mut roads, &host, listener, sessions.clone());
+  }
+
+  road(&mut roads, &host, tcp, sessions);
+
+  if let Some((listener, screen)) = console {
+    let face = server::console(records.clone(), host.clone(), schedules.clone(), calls.clone(), screen);
+
+    for (beside, standing) in
+      bmo_app_transport::beside(&listener).into_iter().map(|bound| bound.into_parts())
+    {
+      standings.push(standing);
+      road(&mut roads, &host, beside, face.clone());
+    }
+
+    road(&mut roads, &host, listener, face);
+  }
+
+  let issuers =
+    server::control(records.clone(), host.clone(), schedules.clone(), calls.clone(), issuer.clone());
+
+  road(&mut roads, &host, unix, issuers);
+
+  // Its own socket answers past the stop, until nothing is in hand.
+  let (leave, left) = tokio::sync::oneshot::channel::<()>();
+  let answering = server::own(records.clone(), host.clone(), schedules.clone(), calls.clone(), issuer);
+  let owned = tokio::spawn(
+    axum::serve(own, answering)
+      .with_graceful_shutdown(async move {
+        let _ = left.await;
+      })
+      .into_future(),
+  );
+
   // The stop told everywhere it is waited for, and every event stream ended, so the control socket's serving lets
-  // go of it.
+  // go of it. Every path goes before its listener closes, so a host started next never has its own socket taken
+  // from under it.
   let stopping = host.clone();
+  let control = control.to_path_buf();
 
   tokio::spawn(async move {
     asked_to_stop.await;
+    drop(standings);
+    let _ = fs::remove_file(control);
     stopping.drain.stop();
     stopping.placed.events.stop();
+    stopping.drain.closed().await;
+    eprintln!("mcp-host: stopping; every listening socket is given up");
   });
 
-  // Each face stops listening at the stop and ends once it has answered the requests it holds.
-  let stop = || {
-    let host = host.clone();
+  let mut served = Ok(());
 
-    async move { host.drain.stopping().await }
-  };
-  // Both roads answer this face: the address bound, and the machine's socket beside its port.
-  let sessions =
-    bmo_app_transport::serving(tcp, server::tools(records.clone(), host.clone(), calls.clone()))
-      .with_graceful_shutdown(stop());
-  let screens = async {
-    match console {
-      Some((listener, screen)) => {
-        let face = server::console(records.clone(), host.clone(), schedules.clone(), calls.clone(), screen);
-
-        // Both roads answer this face too: the console's address, and its socket beside the port.
-        bmo_app_transport::serving(listener, face).with_graceful_shutdown(stop()).await
-      }
-      None => Ok(()),
-    }
-  };
-  let issuers = axum::serve(
-    unix,
-    server::control(records.clone(), host.clone(), schedules.clone(), calls.clone(), issuer),
-  )
-  .with_graceful_shutdown(stop());
-  let (served, controlled, shown) = tokio::join!(sessions, issuers, screens);
+  while let Some(ended) = roads.join_next().await {
+    served = served.and(ended.map_err(io::Error::other).flatten());
+  }
 
   // What the faces do not hold is waited on too, however long it takes: an asynchronous call, a scheduled one.
   host.drain.emptied().await;
   end_what_is_kept(&records, &host).await;
 
-  let _ = fs::remove_file(control);
+  // Left to answer what it was asked, a cancel of the last call among it.
+  let _ = fs::remove_file(own_socket);
+  let _ = leave.send(());
+  let owned = owned.await.map_err(io::Error::other).flatten();
 
-  match served.and(controlled).and(shown) {
+  match served.and(owned) {
     Ok(()) => ExitCode::SUCCESS,
     Err(why) => refused(why),
   }
