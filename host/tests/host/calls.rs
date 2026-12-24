@@ -507,7 +507,7 @@ async fn a_wake_never_answered_or_cut_once_read_is_asked_again_until_it_is_answe
   assert_eq!(end_of(&scratch, &id).unwrap()["wake"], json!({ "id": read.len() }));
 }
 
-// "A stop leaves an owed wake on disk for the host started next" (docs/api.md, 「Asynchronous calls」): a host asked by
+// "Each call kept has one owner" (docs/api.md, 「Asynchronous calls」): a host asked by
 // `SIGTERM` to stop while a wake is owed exits without waiting on it, and the host started after it queues the wake.
 #[tokio::test]
 async fn a_host_stopped_with_a_wake_owed_exits_and_the_host_started_next_queues_it() {
@@ -849,8 +849,8 @@ async fn one_call_in_hand_is_cancelled_by_its_id_and_the_others_answer() {
   assert_eq!(answer["result"]["content"][0]["text"], "bystander ended");
 }
 
-// "a stopping host tries an owed wake no more once it has failed" and "A cancel of a call a stopped host owns is
-// asked of that host" (docs/api.md, 「Asynchronous calls」): beside a first host still holding a call, one that ended
+// "Each call kept has one owner" and "A cancel of a call a stopped host owns is asked of that host" (docs/api.md,
+// 「Asynchronous calls」): beside a first host still holding a call, one that ended
 // in it with the receiver down is told once by the second and never lost, and a cancel asked of the second ends the
 // one still running in the first.
 #[tokio::test]

@@ -2350,6 +2350,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
+                    };
+                };
+            };
         };
     };
 }

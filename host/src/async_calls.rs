@@ -516,15 +516,14 @@ impl AsyncCalls {
 
     let place = self.place(id);
     let request: Kept = read(&place.join(REQUEST))?;
+    // A call runs here or is one followed, owned by a stopped host or let go by it just now. Asked before the end
+    // is read, so a call found doing neither has its end on disk already where it has one.
+    let runs = self.theirs().contains(id)
+      || self.running.lock().expect("the running calls are held").contains_key(id);
     let end: Option<End> = read(&place.join(END));
-    // With no end, a call runs here or is one followed: owned by a stopped host, or let go by it just now.
-    let runs = || {
-      self.theirs().contains(id)
-        || self.running.lock().expect("the running calls are held").contains_key(id)
-    };
     let state = match &end {
       Some(end) => end.state.clone(),
-      None if runs() => "running".to_owned(),
+      None if runs => "running".to_owned(),
       None => "lost".to_owned(),
     };
     let mut answer = serde_json::to_value(Kept {

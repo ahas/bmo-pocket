@@ -4282,6 +4282,29 @@
               }
             },
             "description": "Refused or failed: not-found."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "failed"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: failed."
           }
         },
         "summary": "Cancel one asynchronous call still running: it is ended where it stands and kept cancelled, its wake owed as any end's is; a call that already ended is answered as it stands.",
@@ -4292,7 +4315,8 @@
           "unauthorized",
           "bad-request",
           "forbidden",
-          "not-found"
+          "not-found",
+          "failed"
         ],
         "x-token": "issuer"
       }

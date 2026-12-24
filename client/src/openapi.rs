@@ -389,7 +389,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       parameters: vec![path_parameter("id", "The call's id.")],
       request: Some(schema::<CancelRequest>(generator)),
       answer: (200, Answer::Json(schema::<KeptCall>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, NotFound],
+      codes: &[Unauthorized, BadRequest, Forbidden, NotFound, Failed],
     },
     Route {
       method: "post",
