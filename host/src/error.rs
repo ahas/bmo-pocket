@@ -42,7 +42,7 @@ pub enum HostError {
   /// The owner's runner could not be reached, did not answer a screen's file, or answered other bytes.
   #[error("{0}")]
   RunnerUnreached(String),
-  /// No asynchronous call of that id was asked under the token's session.
+  /// No call of that id: no asynchronous call asked under the token's session or kept, and none in hand.
   #[error("call {0} not found")]
   UnknownCall(String),
   /// The token names no tool session.

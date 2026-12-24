@@ -382,7 +382,7 @@ issues it and keeps it standing, and the process reads its token from the file t
   one second more, the call answered from what was read, and the descendant left running.
 - **A deployment waits for no call in hand before its flip.** `bmo-pocket quiet` (`docs/api.md`, 「The CLI」) answers
   0 only where `callsInHand` is 0, and otherwise names on its one line each call it waits on, its entry, its
-  record's holder and how long it has run, so a deployment's journal says what holds the flip. A long call holds
+  record's holder, how long it has run and its id, so a deployment's journal says what holds the flip. A long call holds
   the flip and never every session's tools: the restart that
   follows stands a few seconds. A session's turn, a job and a harness between two calls hold nothing, since no
   protocol session stands to lose. A call that starts between that answer and the stop is drained like any other,
