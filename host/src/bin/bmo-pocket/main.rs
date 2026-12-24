@@ -135,6 +135,13 @@ enum Rooted {
     #[command(subcommand)]
     verb: ExtensionVerb,
   },
+  /// Cancels one call the running host holds in hand, named by the id `quiet` shows.
+  Cancel {
+    id: String,
+    /// Why, in a short line its caller is told.
+    #[arg(long)]
+    reason: Option<String>,
+  },
   /// Every registered tool.
   List {
     /// The pointers as they stand, as JSON.
@@ -270,6 +277,19 @@ fn tool(noun: command::Noun, data_root: &Path, issuer_token_file: Option<&Path>)
   }
 }
 
+// One call in hand cancelled on the running host.
+fn cancel(data_root: &Path, issuer_token_file: Option<&Path>, id: &str, reason: Option<&str>) -> ExitCode {
+  let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+    Ok(runtime) => runtime,
+    Err(why) => return finish(Err(why.to_string()), &[]),
+  };
+
+  match runtime.block_on(command::cancel(data_root, issuer_token_file, id, reason)) {
+    Ok(said) => finish(Ok(()), &[said]),
+    Err(why) => finish(Err(why), &[]),
+  }
+}
+
 // Whether a stop of the running host would wait on any call, said on standard output and by the exit. A data root
 // that cannot be named leaves no host to read, so it is answered as one that cannot be read.
 fn quiet(data_root: Result<PathBuf, String>, issuer_token_file: Option<&Path>) -> ExitCode {
@@ -346,6 +366,7 @@ fn rooted(verb: Rooted, data_root: &Path, issuer_token_file: Option<&Path>) -> E
   match verb {
     Rooted::Catalogue { verb } => catalogue_verb(data_root, verb),
     Rooted::Tool { noun } => tool(noun, data_root, issuer_token_file),
+    Rooted::Cancel { id, reason } => cancel(data_root, issuer_token_file, &id, reason.as_deref()),
     Rooted::Put {
       tool,
       mcp,

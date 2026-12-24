@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/calls/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel one call in hand: it is ended where it stands and its caller answered that it was cancelled; the answer is the call as it was named in hand. */
+        post: operations["cancelCallInHand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/claims": {
         parameters: {
             query?: never;
@@ -367,13 +384,15 @@ export interface components {
             entry: string;
             /** @description The `holderName` of the record the call runs under. */
             holder: string;
+            /** @description What `POST /calls/{id}/cancel` names the call by. */
+            id: string;
             /**
              * Format: uint64
              * @description When it started, in epoch milliseconds.
              */
             startedAt: number;
         };
-        /** @description What `POST /uses/{id}/cancel` is asked: why the call is let go, in a short line, where the issuer says. */
+        /** @description What `POST /uses/{id}/cancel` and `POST /calls/{id}/cancel` are asked: why the call is let go, in a short line, where the issuer says. */
         CancelRequest: {
             reason?: string | null;
         };
@@ -891,6 +910,81 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    cancelCallInHand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The call's id, as `GET /health` names it. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelRequest"];
+            };
+        };
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallInHand"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "bad-request";
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "not-found";
+                    };
+                };
+            };
+        };
+    };
     createClaim: {
         parameters: {
             query?: never;

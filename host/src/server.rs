@@ -29,6 +29,7 @@ use serde_json::Value;
 
 use crate::account::{Admission, HOST, SLOT_RECORDS, TOOLBOOK as TOOLBOOK_SHARED, subject_of};
 use crate::async_calls::{self, AsyncCalls};
+use crate::drain::InHand;
 use crate::error::HostError;
 use crate::handler::{Claimant, Entry, Host, Refusal};
 use crate::records::{Reach, Records};
@@ -146,14 +147,43 @@ async fn cancel_use(
 ) -> Result<Json<Value>, HostError> {
   caller.issuer()?;
 
-  let asked: CancelRequest = if body.is_empty() {
-    CancelRequest::default()
-  } else {
-    serde_json::from_slice(&body).map_err(|why| HostError::MalformedRequest(why.to_string()))?
-  };
+  let asked = cancel_asked(&body)?;
   let call = control.calls.cancel(&id, asked.reason.as_deref()).await;
 
   call.map(Json).ok_or(HostError::UnknownCall(id))
+}
+
+// What a cancel is asked, its body left out where no reason is given.
+fn cancel_asked(body: &[u8]) -> Result<CancelRequest, HostError> {
+  if body.is_empty() {
+    return Ok(CancelRequest::default());
+  }
+
+  serde_json::from_slice(body).map_err(|why| HostError::MalformedRequest(why.to_string()))
+}
+
+// One call in hand cancelled by the issuer (docs/mcp-host.md, 「The host's stop」), answered as it was named.
+async fn cancel_call(
+  State(control): State<Control>,
+  Extension(caller): Extension<Caller>,
+  Path(id): Path<String>,
+  body: Bytes,
+) -> Result<Json<CallInHand>, HostError> {
+  caller.issuer()?;
+
+  let asked = cancel_asked(&body)?;
+  let call = control.host.drain.cancel(&id, asked.reason.as_deref());
+
+  call.map(|call| Json(named(call))).ok_or(HostError::UnknownCall(id))
+}
+
+fn named(call: InHand) -> CallInHand {
+  CallInHand {
+    id: call.id,
+    entry: call.entry,
+    holder: call.holder,
+    started_at: call.started_at,
+  }
 }
 
 /// Who a control request was made by, as its token says: the issuer, a unit calling under its key, or a tool
@@ -362,17 +392,7 @@ impl Control {
 }
 
 async fn health(State(state): State<Control>) -> Json<Health> {
-  let in_hand: Vec<CallInHand> = state
-    .host
-    .drain
-    .in_hand()
-    .into_iter()
-    .map(|call| CallInHand {
-      entry: call.entry,
-      holder: call.holder,
-      started_at: call.started_at,
-    })
-    .collect();
+  let in_hand: Vec<CallInHand> = state.host.drain.in_hand().into_iter().map(named).collect();
 
   Json(Health {
     ready: true,
@@ -872,7 +892,7 @@ async fn method_not_allowed() -> HostError {
 /// The control socket, each route behind the issuer token, a tool session's or a unit's key: health; the
 /// discipline; the event stream; the namespaces, one of them, a namespace's tools and one tool; a call and
 /// a claim under a tool session; the tool sessions standing, one read, one issued and one revoked; the
-/// external servers; and the schedules. Any other path or method is refused in the common error shape.
+/// external servers; the schedules; and a call kept or in hand cancelled. Any other path or method is refused in the common error shape.
 pub fn control(
   records: Arc<Records>,
   host: Arc<Host>,
@@ -909,6 +929,7 @@ pub fn control(
     .route("/schedules", get(schedule_page))
     .route("/uses", get(use_page))
     .route("/uses/{id}/cancel", post(cancel_use))
+    .route("/calls/{id}/cancel", post(cancel_call))
     .fallback(unknown_route)
     .method_not_allowed_fallback(method_not_allowed)
     .layer(middleware::from_fn_with_state(gate, authorise_control))

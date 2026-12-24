@@ -109,6 +109,19 @@ pub async fn run(
   }
 }
 
+/// One call in hand of the running host cancelled, answered with the line that says which.
+pub async fn cancel(
+  data_root: &Path,
+  issuer_token_file: Option<&Path>,
+  id: &str,
+  reason: Option<&str>,
+) -> Result<String, String> {
+  let client = Pocket::standing(issuer_token(data_root, issuer_token_file)?)?;
+  let call = client.cancel_call(id, reason).await.map_err(|why| why.to_string())?;
+
+  Ok(format!("cancelled {} ({}, {})", call.entry, call.holder, call.id))
+}
+
 /// Whether a stop of the running host would wait on anything: true where it would not, with the line that says
 /// so. A host that cannot be read holds nothing it could be told of, so it is answered true, saying why.
 pub async fn quiet(data_root: &Path, issuer_token_file: Option<&Path>) -> (bool, String) {
@@ -132,7 +145,13 @@ pub async fn quiet(data_root: &Path, issuer_token_file: Option<&Path>) -> (bool,
         .in_hand
         .iter()
         .map(|call| {
-          format!("{} ({}, {})", call.entry, call.holder, age(now.saturating_sub(call.started_at)))
+          format!(
+            "{} ({}, {}, {})",
+            call.entry,
+            call.holder,
+            age(now.saturating_sub(call.started_at)),
+            call.id
+          )
         })
         .collect();
 

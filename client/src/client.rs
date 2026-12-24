@@ -14,9 +14,9 @@ use url::Url;
 use crate::error::WireError;
 use crate::transport::{Reply, request, request_with};
 use crate::wire::{
-  Claim, ClaimRequest, EventPage, EventQuery, Health, NameQuery, Namespace, NamespacePage, SchedulePage,
-  ServerPage, SessionPage, SessionQuery, StandingSession, TimeQuery, Tool, ToolCall, ToolCallRequest,
-  ToolPage, ToolSession,
+  CallInHand, CancelRequest, Claim, ClaimRequest, EventPage, EventQuery, Health, NameQuery, Namespace,
+  NamespacePage, SchedulePage, ServerPage, SessionPage, SessionQuery, StandingSession, TimeQuery, Tool,
+  ToolCall, ToolCallRequest, ToolPage, ToolSession,
 };
 
 /// Why a call answered no body of its route.
@@ -153,6 +153,17 @@ impl Pocket {
   /// `GET /health`: whether the host is ready, and its version.
   pub async fn health(&self) -> Result<Health, Failure> {
     body(self.ask(Method::GET, "/health", None).await?, StatusCode::OK)
+  }
+
+  /// `POST /calls/{id}/cancel`: one call in hand ended, its caller answered that it was cancelled, with the
+  /// issuer's token.
+  pub async fn cancel_call(&self, id: &str, reason: Option<&str>) -> Result<CallInHand, Failure> {
+    let asked = json(&CancelRequest {
+      reason: reason.map(str::to_owned),
+    })?;
+    let path = route(&["calls", id, "cancel"], &[]);
+
+    body(self.ask(Method::POST, &path, Some(&asked)).await?, StatusCode::OK)
   }
 
   /// `GET /discipline`: the paragraph on finding and using tools that a session's system prompt carries.

@@ -372,8 +372,14 @@ issues it and keeps it standing, and the process reads its token from the file t
 - **`callsInHand` on `GET /health` says what a stop would wait on:** the tool processes and external servers the
   host is asking now, each call, claim and resource read one, a call through a call-back socket counted beside the
   call that made it, and a call of an `ends_at_stop` entry left out. `inHand` names each of them, oldest first: the
-  entry it asks, or the tool for a resource listing or read, the holder of the record it runs under, and when it
-  started.
+  id, `<host instance>-<number>`, the entry it asks, or the tool for a resource listing or read, the holder of the
+  record it runs under, and when it started.
+- **The issuer cancels one call in hand by its id,** `POST /calls/{id}/cancel` on the control socket or
+  `bmo-pocket cancel`: the call ends as one whose caller went does, its caller is answered that it was cancelled by
+  the issuer, with the reason where one is given, and an asynchronous call is kept `cancelled`. Every other call
+  goes on.
+- **A call answers as its process ends.** What the process started may hold its output open; the output is read for
+  one second more, the call answered from what was read, and the descendant left running.
 - **A deployment waits for no call in hand before its flip.** `bmo-pocket quiet` (`docs/api.md`, 「The CLI」) answers
   0 only where `callsInHand` is 0, and otherwise names on its one line each call it waits on, its entry, its
   record's holder and how long it has run, so a deployment's journal says what holds the flip. A long call holds

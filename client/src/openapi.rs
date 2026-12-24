@@ -13,9 +13,9 @@ use serde_json::{Map, Value, json};
 use crate::error::{ErrorCode, WireError};
 use crate::harness::{ENTRY, MCP_COMMAND, PLUGIN, harness_tools};
 use crate::wire::{
-  CancelRequest, Claim, ClaimRequest, Event, EventPage, Health, KeptCall, Line, Namespace, NamespacePage,
-  SchedulePage, ScreenCallRequest, ScreenPage, ServerPage, SessionPage, StandingSession, Tool, ToolCall,
-  ToolCallBody, ToolPage, ToolSession, UsePage,
+  CallInHand, CancelRequest, Claim, ClaimRequest, Event, EventPage, Health, KeptCall, Line, Namespace,
+  NamespacePage, SchedulePage, ScreenCallRequest, ScreenPage, ServerPage, SessionPage, StandingSession,
+  Tool, ToolCall, ToolCallBody, ToolPage, ToolSession, UsePage,
 };
 
 /// Where the schemas the routes refer to stand in the document.
@@ -389,6 +389,19 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       parameters: vec![path_parameter("id", "The call's id.")],
       request: Some(schema::<CancelRequest>(generator)),
       answer: (200, Answer::Json(schema::<KeptCall>(generator))),
+      codes: &[Unauthorized, BadRequest, Forbidden, NotFound],
+    },
+    Route {
+      method: "post",
+      path: "/calls/{id}/cancel",
+      operation: "cancelCallInHand",
+      tag: "health",
+      summary: "Cancel one call in hand: it is ended where it stands and its caller answered that it was cancelled; \
+        the answer is the call as it was named in hand.",
+      token: Token::Issuer,
+      parameters: vec![path_parameter("id", "The call's id, as `GET /health` names it.")],
+      request: Some(schema::<CancelRequest>(generator)),
+      answer: (200, Answer::Json(schema::<CallInHand>(generator))),
       codes: &[Unauthorized, BadRequest, Forbidden, NotFound],
     },
     Route {

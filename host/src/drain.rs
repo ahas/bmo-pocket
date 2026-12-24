@@ -1,10 +1,12 @@
 //! The host's stop (docs/mcp-host.md, 「The host's stop」): whether it has been asked for, and what the host still
-//! holds that it waits on.
+//! holds that it waits on, one call of which may be let go.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
+
+use crate::records::now_ms;
 
 /// One thing the stop waits on, let go as it is dropped.
 pub struct Held(watch::Sender<usize>);
@@ -34,6 +36,8 @@ impl Count {
 /// One call in hand as the host names it: what it asks, whose record it runs under, and when it started.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InHand {
+  /// `<host instance>-<number>`: the name the call is cancelled by.
+  pub id: String,
   /// The entry's full name, or the tool's own name for a resource listing or read.
   pub entry: String,
   /// The holder of the record the call runs under.
@@ -43,13 +47,37 @@ pub struct InHand {
 }
 
 // The calls in hand by the order they were taken in, each under a number of its own.
-type Book = Arc<Mutex<(u64, BTreeMap<u64, InHand>)>>;
+type Book = Arc<Mutex<(u64, BTreeMap<u64, Named>)>>;
+
+// A call as the book keeps it: its name, and what tells it why it is let go.
+struct Named {
+  call: InHand,
+  canceller: oneshot::Sender<String>,
+}
+
+/// The sentence a call the issuer let go is said with, the reason after it where one was given.
+pub(crate) fn cancelled_by_issuer(what: &str, reason: Option<&str>) -> String {
+  match reason.map(str::trim).filter(|reason| !reason.is_empty()) {
+    Some(reason) => format!("{what} was cancelled by the issuer: {reason}"),
+    None => format!("{what} was cancelled by the issuer"),
+  }
+}
 
 /// One call in hand, counted and named until it is dropped.
 pub struct Call {
   _held: Held,
   number: u64,
   book: Book,
+  cancelled: oneshot::Receiver<String>,
+}
+
+impl Call {
+  /// Ends once the call is cancelled, with the sentence saying so.
+  pub async fn cancelled(&mut self) -> String {
+    (&mut self.cancelled)
+      .await
+      .expect("the book keeps a call's canceller until it is used or the call is over")
+  }
 }
 
 impl Drop for Call {
@@ -59,12 +87,25 @@ impl Drop for Call {
 }
 
 /// Whether the host was asked to stop, the calls it is asking now, and the work beyond those it finishes first.
-#[derive(Default)]
 pub struct Drain {
+  // A random name of this host's run, so no call of another run answers to an id of this one.
+  instance: String,
   stopping: watch::Sender<bool>,
   calls: Count,
   book: Book,
   finishing: Count,
+}
+
+impl Default for Drain {
+  fn default() -> Self {
+    Self {
+      instance: format!("{:08x}", rand::random::<u32>()),
+      stopping: watch::Sender::default(),
+      calls: Count::default(),
+      book: Book::default(),
+      finishing: Count::default(),
+    }
+  }
 }
 
 impl Drain {
@@ -83,16 +124,23 @@ impl Drain {
     let _ = self.stopping.subscribe().wait_for(|stopping| *stopping).await;
   }
 
-  /// One call of a tool in hand, which `in_hand` names.
-  pub fn call(&self, named: InHand) -> Call {
+  /// One call of a tool in hand from now, which `in_hand` names.
+  pub fn call(&self, entry: String, holder: String) -> Call {
+    let (canceller, cancelled) = oneshot::channel();
     let number = {
       let mut book = self.book.lock().unwrap_or_else(PoisonError::into_inner);
 
       book.0 += 1;
 
       let number = book.0;
+      let call = InHand {
+        id: format!("{}-{number}", self.instance),
+        entry,
+        holder,
+        started_at: now_ms(),
+      };
 
-      book.1.insert(number, named);
+      book.1.insert(number, Named { call, canceller });
       number
     };
 
@@ -100,7 +148,19 @@ impl Drain {
       _held: self.calls.hold(),
       number,
       book: self.book.clone(),
+      cancelled,
     }
+  }
+
+  /// The call in hand of this id let go, its asking told why, and no longer named; none where no call of that id
+  /// is in hand.
+  pub fn cancel(&self, id: &str, reason: Option<&str>) -> Option<InHand> {
+    let mut book = self.book.lock().unwrap_or_else(PoisonError::into_inner);
+    let number = book.1.iter().find(|(_, named)| named.call.id == id).map(|(number, _)| *number)?;
+    let named = book.1.remove(&number)?;
+
+    named.canceller.send(cancelled_by_issuer(&named.call.entry, reason)).ok()?;
+    Some(named.call)
   }
 
   /// Work the host keeps on with around a call — an asynchronous call's record, a scheduled call's ending — which
@@ -111,7 +171,14 @@ impl Drain {
 
   /// Each call of a tool in hand now, in the order they were taken in.
   pub fn in_hand(&self) -> Vec<InHand> {
-    self.book.lock().unwrap_or_else(PoisonError::into_inner).1.values().cloned().collect()
+    self
+      .book
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .1
+      .values()
+      .map(|named| named.call.clone())
+      .collect()
   }
 
   /// Ends once nothing is held. Work kept on with holds the calls it makes, so it is waited on first.

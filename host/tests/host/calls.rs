@@ -1,9 +1,11 @@
 //! Asynchronous calls and their wakes (docs/api.md, 「Asynchronous calls」).
 
 use std::fs;
+use std::process::Command;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use bmo_pocket_client::transport::request;
 use http::{Method, Request, StatusCode};
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
@@ -13,8 +15,8 @@ use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 
 use super::{
-  HOLDER_SCRIPT, Running, Scratch, alive, control, end_of, issue, on_tools_face, place, record, tools_face,
-  until,
+  HOLDER_SCRIPT, Running, Scratch, alive, control, end_of, issue, issued_ask, on_tools_face, place, record,
+  tools_face, until,
 };
 
 // A read on the tools face, likewise.
@@ -746,4 +748,94 @@ async fn a_stop_refuses_a_call_that_may_not_be_taken_up_and_a_lapsed_record_canc
 
   assert_eq!(cancelled["state"], "cancelled");
   assert_eq!(cancelled["summary"], "garden/wait was cancelled: its caller is gone");
+}
+
+// "The issuer cancels one call in hand by its id" (docs/mcp-host.md, 「The host's stop」): a call a request waits on,
+// by the route, and an asynchronous one, by `bmo-pocket cancel`, each fail their caller alone; the call beside them
+// answers as it is released.
+#[tokio::test]
+async fn one_call_in_hand_is_cancelled_by_its_id_and_the_others_answer() {
+  let scratch = Scratch::new();
+  let (host, token) = waiting_host(&scratch).await;
+  let root = scratch.data.path().to_path_buf();
+  let file = |call: &str, end: &str| root.join(format!("{call}.{end}"));
+  let controlled = |call: &str| {
+    let input = json!({
+      "started": file(call, "started").to_string_lossy(),
+      "released": file(call, "released").to_string_lossy(),
+      "say": format!("{call} ended"),
+    });
+    let asked = json!({ "namespace": "garden", "name": "wait", "input": input });
+    let (socket, token) = (host.control.clone(), token.clone());
+
+    tokio::spawn(async move {
+      request(&socket, Method::POST, "/tool-calls", Some(&token), Some(&asked)).await.unwrap()
+    })
+  };
+
+  // Started one at a time, so the order `inHand` names them in says which is which.
+  let cut = controlled("cut");
+  written(&file("cut", "started")).await;
+  let bystander = controlled("bystander");
+  written(&file("bystander", "started")).await;
+  let kept = wait_call(&scratch, &host, &token, "kept", false).await;
+  let kept_pid = written(&file("kept", "started")).await;
+
+  let health = issued_ask(&host, Method::GET, "/health").await;
+  let id = |at: usize| health["inHand"][at]["id"].as_str().unwrap().to_owned();
+  let path = format!("/calls/{}/cancel", id(0));
+  let refused = control(&host, Method::POST, &path, Some(&token), None).await;
+
+  assert_eq!(refused.status, StatusCode::FORBIDDEN, "a session's token cancels nothing");
+
+  let asked = json!({ "reason": "it answers no more" });
+  let ended = control(&host, Method::POST, &path, Some(&host.issuer), Some(&asked)).await;
+
+  assert_eq!(ended.status, StatusCode::OK);
+  assert_eq!(ended.json().unwrap()["id"], id(0).as_str());
+
+  let answer = cut.await.unwrap();
+  let said = String::from_utf8_lossy(&answer.body).into_owned();
+
+  assert_eq!(answer.status, StatusCode::BAD_GATEWAY, "{said}");
+  assert!(said.contains("garden/wait was cancelled by the issuer: it answers no more"), "{said}");
+
+  let again = control(&host, Method::POST, &path, Some(&host.issuer), None).await;
+
+  assert_eq!(again.status, StatusCode::NOT_FOUND);
+
+  let by_command = Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
+    .arg("--data-root")
+    .arg(scratch.data.path())
+    .args(["cancel", &id(2)])
+    .env("BMO_MCP_HOST_SOCKET", &host.control)
+    .output()
+    .unwrap();
+
+  assert!(by_command.status.success(), "{}", String::from_utf8_lossy(&by_command.stderr));
+
+  until("the cancelled calls' processes to end", || {
+    let pids = [fs::read_to_string(file("cut", "started")).unwrap(), kept_pid.clone()];
+
+    async move { !pids.iter().any(|pid| alive(pid)) }
+  })
+  .await;
+
+  until("the kept call's end", || {
+    let ended = end_of(&scratch, &kept).is_some();
+
+    async move { ended }
+  })
+  .await;
+
+  let end = end_of(&scratch, &kept).unwrap();
+
+  assert_eq!(end["state"], "cancelled", "{end}");
+  assert_eq!(end["summary"], "garden/wait was cancelled by the issuer", "{end}");
+
+  fs::write(file("bystander", "released"), "").unwrap();
+
+  let answer = bystander.await.unwrap().json().unwrap();
+
+  assert_eq!(answer["result"]["content"][0]["text"], "bystander ended");
 }

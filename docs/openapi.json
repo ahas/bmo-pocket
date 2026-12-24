@@ -34,6 +34,10 @@
             "description": "The `holderName` of the record the call runs under.",
             "type": "string"
           },
+          "id": {
+            "description": "What `POST /calls/{id}/cancel` names the call by.",
+            "type": "string"
+          },
           "startedAt": {
             "description": "When it started, in epoch milliseconds.",
             "format": "uint64",
@@ -42,6 +46,7 @@
           }
         },
         "required": [
+          "id",
           "entry",
           "holder",
           "startedAt"
@@ -50,7 +55,7 @@
       },
       "CancelRequest": {
         "additionalProperties": false,
-        "description": "What `POST /uses/{id}/cancel` is asked: why the call is let go, in a short line, where the issuer says.",
+        "description": "What `POST /uses/{id}/cancel` and `POST /calls/{id}/cancel` are asked: why the call is let go, in a short line, where the issuer says.",
         "properties": {
           "reason": {
             "type": [
@@ -1599,6 +1604,147 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/calls/{id}/cancel": {
+      "post": {
+        "operationId": "cancelCallInHand",
+        "parameters": [
+          {
+            "description": "The call's id, as `GET /health` names it.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallInHand"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "bad-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "forbidden"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          }
+        },
+        "summary": "Cancel one call in hand: it is ended where it stands and its caller answered that it was cancelled; the answer is the call as it was named in hand.",
+        "tags": [
+          "health"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found"
+        ],
+        "x-token": "issuer"
+      }
+    },
     "/claims": {
       "post": {
         "operationId": "createClaim",

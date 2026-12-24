@@ -27,7 +27,7 @@ use crate::drain::Drain;
 use crate::placed::{Placed, PlacedTool};
 use crate::records::Reach;
 use crate::records::sha256_hex;
-use crate::running::{CALLER_GONE, ask, claim_answer, claimed, failed};
+use crate::running::{CALLER_GONE, Unanswered, ask, claim_answer, claimed, failed};
 
 /// What every namespace's handler stands on.
 pub struct Host {
@@ -245,7 +245,8 @@ impl Entry {
 
 /// Why the host did not hand a call's answer on: the arguments do not fit, the session's grants do not hold the
 /// entry's grant, the tool's service holds no row for a capability the call needs or the account service did not
-/// answer, the tool failed before answering a tool result, or the call was cancelled as its record went. A
+/// answer, the tool failed before answering a tool result, or the call was cancelled, by the issuer or as its record
+/// went. A
 /// session's model reads each as a failed tool result; the control socket answers each by its status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
@@ -685,6 +686,7 @@ impl Host {
 
     match ask(self, &entry.tool, session, asked).await {
       Ok(value) => checked_result(value).map_err(Refusal::Failed),
+      Err(Unanswered::Cancelled(why)) => Err(Refusal::Cancelled(why)),
       Err(_) if caller::is_gone(session) => {
         Err(Refusal::Cancelled(format!("{} was cancelled: its caller is gone", entry.full_name())))
       }

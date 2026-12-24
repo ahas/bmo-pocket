@@ -15,7 +15,7 @@ use hyper::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::drain::Held;
+use crate::drain::{Held, cancelled_by_issuer};
 use crate::error::HostError;
 use crate::files;
 use crate::handler::{Host, Refusal};
@@ -379,10 +379,7 @@ impl AsyncCalls {
       .and_then(Option::take);
 
     if let Some(canceller) = canceller {
-      let why = match reason.map(str::trim).filter(|reason| !reason.is_empty()) {
-        Some(reason) => format!("{} was cancelled by the issuer: {reason}", request.tool),
-        None => format!("{} was cancelled by the issuer", request.tool),
-      };
+      let why = cancelled_by_issuer(&request.tool, reason);
       let (told, kept) = tokio::sync::oneshot::channel();
 
       if canceller.send(Cancel { why, told }).is_ok() {

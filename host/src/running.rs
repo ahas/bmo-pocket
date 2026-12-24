@@ -8,8 +8,9 @@ use std::collections::btree_map::Entry;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::process::Stdio;
+use std::process::{ExitStatus, Stdio};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bmo_tool::manifest::Mode;
 use bmo_tool::protocol::{Asked, CallBack, Handed, START_VARIABLE};
@@ -19,20 +20,22 @@ use rmcp::service::{Peer, RunningService};
 use rmcp::transport::TokioChildProcess;
 use rmcp::{RoleClient, ServiceExt};
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::process::{Child, Command};
+use tokio::process::{Child, ChildStderr, ChildStdout, Command};
 use tokio::sync::{Mutex, watch};
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::caller::record_gone;
-use crate::drain::{Count, Held, InHand};
+use crate::drain::{Call, Count, Held};
 use crate::handler::{Host, unknown};
 use crate::placed::{Placed, PlacedTool};
-use crate::records::now_ms;
 
 // How many lines of what a failed call wrote on standard error its answer carries.
 const SAID_LINES: usize = 5;
+
+// How long a call's output is still read once its process has ended, where what it started keeps it open.
+const OUTPUT_GRACE: Duration = Duration::from_secs(1);
 
 /// A tool result in the protocol's shape, saying the call failed and why.
 pub fn failed(why: impl std::fmt::Display) -> Value {
@@ -204,38 +207,56 @@ fn answer_call_back<'a>(
 /// What a call whose caller is gone fails with (docs/mcp-host.md, 「The host's stop」).
 pub const CALLER_GONE: &str = "it was cancelled: its caller is gone";
 
+/// Why one thing asked of a placed entry came to no answer.
+#[derive(Debug, thiserror::Error)]
+pub enum Unanswered {
+  /// The issuer let the call go.
+  #[error("{0}")]
+  Cancelled(String),
+  /// Anything else, as the sentence says.
+  #[error("{0}")]
+  Failed(String),
+}
+
 /// One placed entry asked one thing under a record, answered as the tool answered or with why it did not: a
 /// call through a process of its own or the record's server, each with what it needs started first. It ends with
-/// its record, and a call of an entry that does not hold the host's stop ends at the stop.
+/// its record or as the issuer cancels it, and a call of an entry that does not hold the host's stop ends at the
+/// stop.
 pub async fn ask(
   host: &Arc<Host>,
   tool: &Arc<PlacedTool>,
   session: &Session,
   asked: Asked,
-) -> Result<Value, String> {
-  let held = (!ends_at_stop(tool, &asked)).then(|| host.drain.call(in_hand(tool, session, &asked)));
-  // Dropping the asking ends its process group, so neither ending leaves a process of the call behind.
+) -> Result<Value, Unanswered> {
+  let holds = !ends_at_stop(tool, &asked);
+  let mut held =
+    holds.then(|| host.drain.call(asked_name(tool, &asked).to_owned(), session.holder_name.clone()));
+  // Dropping the asking ends its process group, so no ending leaves a process of the call behind.
   let answered = tokio::select! {
-    answer = asking(host, tool, session, asked) => answer,
-    () = record_gone(session) => Err(CALLER_GONE.to_owned()),
-    () = host.drain.stopping(), if held.is_none() => Err("the host stopped while it ran".to_owned()),
+    biased;
+    why = cancelled(held.as_mut()) => Err(Unanswered::Cancelled(why)),
+    answer = asking(host, tool, session, asked) => answer.map_err(Unanswered::Failed),
+    () = record_gone(session) => Err(Unanswered::Failed(CALLER_GONE.to_owned())),
+    () = host.drain.stopping(), if !holds => Err(Unanswered::Failed("the host stopped while it ran".to_owned())),
   };
 
   drop(held);
   answered
 }
 
-// A call in hand as the host names it: the entry it asks, or the tool for a resource listing or read.
-fn in_hand(tool: &PlacedTool, session: &Session, asked: &Asked) -> InHand {
-  let entry = match asked {
-    Asked::Call { entry, .. } | Asked::Claim { entry, .. } => entry.clone(),
-    _ => tool.manifest.tool.name.clone(),
-  };
+// Ends as the call in hand is cancelled; never for a call the host does not hold.
+async fn cancelled(held: Option<&mut Call>) -> String {
+  match held {
+    Some(call) => call.cancelled().await,
+    None => std::future::pending().await,
+  }
+}
 
-  InHand {
-    entry,
-    holder: session.holder_name.clone(),
-    started_at: now_ms(),
+// What a call in hand is named as: the entry it asks, or the tool for a resource listing or read.
+fn asked_name<'a>(tool: &'a PlacedTool, asked: &'a Asked) -> &'a str {
+  match asked {
+    Asked::Call { entry, .. } | Asked::Claim { entry, .. } => entry,
+    _ => &tool.manifest.tool.name,
   }
 }
 
@@ -425,11 +446,12 @@ async fn run_once(mut command: Command, tool: &PlacedTool, handed: &Handed) -> R
     });
   }
 
-  let done = match child.wait_with_output().await {
-    Ok(done) => done,
-    Err(why) => return Err(format!("its process could not be read: {why}")),
+  let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+    return Err("its output could not be read".to_owned());
   };
-  group.0 = None;
+  let done = finished(&mut child, &mut group, stdout, stderr)
+    .await
+    .map_err(|why| format!("its process could not be read: {why}"))?;
   let stderr = String::from_utf8_lossy(&done.stderr);
 
   for line in stderr.lines() {
@@ -460,6 +482,77 @@ async fn run_once(mut command: Command, tool: &PlacedTool, handed: &Handed) -> R
   }
 
   serde_json::from_slice(&done.stdout).map_err(|why| format!("its answer does not read: {why}"))
+}
+
+// What a process ended as and what it wrote until then.
+struct Finished {
+  status: ExitStatus,
+  stdout: Vec<u8>,
+  stderr: Vec<u8>,
+}
+
+// One process waited to its end, its output read beside the wait so a full pipe never stops it. The end is the
+// process's own: an output something it started still holds open is read for `OUTPUT_GRACE` more, then drained
+// unread, so that descendant goes on without meeting a closed pipe.
+async fn finished(
+  child: &mut Child,
+  group: &mut Group,
+  mut stdout: ChildStdout,
+  mut stderr: ChildStderr,
+) -> std::io::Result<Finished> {
+  let (mut said, mut complained) = (Vec::new(), Vec::new());
+  let mut left_open = false;
+  let status = {
+    let reading =
+      async { tokio::try_join!(gather(&mut stdout, &mut said), gather(&mut stderr, &mut complained)) };
+    let mut reading = std::pin::pin!(reading);
+
+    tokio::select! {
+      read = &mut reading => {
+        read?;
+
+        let status = child.wait().await?;
+
+        group.0 = None;
+        status
+      }
+      status = child.wait() => {
+        let status = status?;
+
+        // Let go before the reading goes on, so a caller going now leaves what the process started alone.
+        group.0 = None;
+
+        match tokio::time::timeout(OUTPUT_GRACE, reading).await {
+          Ok(read) => {
+            read?;
+          }
+          Err(_) => left_open = true,
+        }
+
+        status
+      }
+    }
+  };
+
+  if left_open {
+    tokio::spawn(async move {
+      let (mut out, mut err) = (tokio::io::sink(), tokio::io::sink());
+      let _ = tokio::join!(tokio::io::copy(&mut stdout, &mut out), tokio::io::copy(&mut stderr, &mut err));
+    });
+  }
+
+  Ok(Finished {
+    status,
+    stdout: said,
+    stderr: complained,
+  })
+}
+
+// Reads a pipe into `into` until every writer of it has closed it.
+async fn gather(pipe: &mut (impl AsyncRead + Unpin), into: &mut Vec<u8>) -> std::io::Result<()> {
+  while pipe.read_buf(into).await? > 0 {}
+
+  Ok(())
 }
 
 // A record's server of one placed tool, holding the version it started from and handed these helpers' sockets

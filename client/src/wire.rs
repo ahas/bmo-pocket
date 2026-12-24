@@ -26,6 +26,8 @@ pub struct Health {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CallInHand {
+  /// What `POST /calls/{id}/cancel` names the call by.
+  pub id: String,
   /// The entry's full name, or the tool's own name for a resource listing or read.
   pub entry: String,
   /// The `holderName` of the record the call runs under.
@@ -471,7 +473,7 @@ pub struct UseQuery {
   pub agent: Option<String>,
 }
 
-/// What `POST /uses/{id}/cancel` is asked: why the call is let go, in a short line, where the issuer says.
+/// What `POST /uses/{id}/cancel` and `POST /calls/{id}/cancel` are asked: why the call is let go, in a short line, where the issuer says.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CancelRequest {

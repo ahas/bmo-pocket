@@ -984,3 +984,71 @@ fn a_socket_a_host_that_ended_left_behind_is_taken_by_the_next_host() {
 
   assert!(std::os::unix::net::UnixStream::connect(&running.control).is_ok());
 }
+
+// A tool that leaves a process of a session of its own holding its output, and answers.
+const DETACHER_SCRIPT: &str = r#"
+import json, subprocess, sys
+
+given = json.load(sys.stdin)["arguments"]
+left = subprocess.Popen(["sleep", "600"], start_new_session=True)
+open(given["left"], "w").write(str(left.pid))
+print(json.dumps({"content": [{"type": "text", "text": "answered"}], "isError": False}))
+"#;
+
+const DETACHER_MANIFEST: &str = r#"
+[tool]
+name = "detacher"
+protocol = 1
+run = ["python3", "detacher.py"]
+
+[[entry]]
+namespace = "garden"
+name = "detach"
+description = "Leaves a process behind."
+input = "any.json"
+capabilities = ["garden.read"]
+"#;
+
+// The process a test's tool left behind, ended with the test.
+struct Left(std::path::PathBuf);
+
+impl Drop for Left {
+  fn drop(&mut self) {
+    if let Some(pid) = std::fs::read_to_string(&self.0).ok().and_then(|pid| pid.parse().ok()) {
+      // SAFETY: the pid of the sleep this test's tool started, which outlives the test unless ended here.
+      unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+  }
+}
+
+// "A call answers as its process ends" (docs/mcp-host.md, 「The host's stop」): a descendant in a session of its own
+// that holds the output open neither holds the answer back nor is ended.
+#[tokio::test]
+async fn a_call_answers_as_its_process_ends_though_a_descendant_holds_its_output() {
+  let scratch = Scratch::new();
+
+  place(
+    &scratch.tools(),
+    "detacher",
+    &[
+      ("tool.toml", DETACHER_MANIFEST),
+      ("any.json", r#"{ "type": "object" }"#),
+      ("detacher.py", DETACHER_SCRIPT),
+    ],
+  );
+
+  let host = scratch.start();
+  let token = issue(&host, &record(&["garden.read"], json!({ "namespaces": ["garden"] }))).await;
+  let left = Left(scratch.data.path().join("left.pid"));
+  let asked =
+    json!({ "namespace": "garden", "name": "detach", "input": { "left": left.0.to_string_lossy() } });
+  let answered = tokio::time::timeout(
+    Duration::from_secs(10),
+    control(&host, Method::POST, "/tool-calls", Some(&token), Some(&asked)),
+  )
+  .await
+  .expect("the call did not answer while its descendant held its output");
+
+  assert_eq!(answered.json().unwrap()["result"]["content"][0]["text"], "answered");
+  assert!(alive(&std::fs::read_to_string(&left.0).unwrap()), "the descendant was ended");
+}

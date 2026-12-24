@@ -337,7 +337,7 @@ among them, does so on the control socket as the holder of a held session (「A 
 
 | Route | Token | Answer |
 |---|---|---|
-| `GET /health` | either | 200 `{ready, reason, version, callsInHand, inHand}`: `ready` true and `reason` null once the catalogue is read, `version` the set's (「Version」), `callsInHand` how many calls a stop of the host would wait on, and `inHand` each of them, oldest first, as `{entry, holder, startedAt}`: the entry's full name, or the tool's name for a resource listing or read, the `holderName` of the record it runs under, and when it started, in epoch milliseconds (`docs/mcp-host.md`, 「The host's stop」) |
+| `GET /health` | either | 200 `{ready, reason, version, callsInHand, inHand}`: `ready` true and `reason` null once the catalogue is read, `version` the set's (「Version」), `callsInHand` how many calls a stop of the host would wait on, and `inHand` each of them, oldest first, as `{id, entry, holder, startedAt}`: the name it is cancelled by, the entry's full name, or the tool's name for a resource listing or read, the `holderName` of the record it runs under, and when it started, in epoch milliseconds (`docs/mcp-host.md`, 「The host's stop」) |
 
 ### Discipline
 
@@ -635,6 +635,7 @@ A session the host issues and keeps standing itself, for a process that calls en
 |---|---|---|---|
 | `GET /uses` | the issuer's | query `state`, one state (`running`, `done`, `refused`, `failed`, `cancelled` or `lost`); `agent`, the agent a call's wake is for | 200 `{items}`, every call the host keeps, oldest first, each as `GET /use/{id}` answers it, narrowed by what the query names; 400 `bad-request`; 403 `forbidden` |
 | `POST /uses/{id}/cancel` | the issuer's | body `{reason?}` | 200 the call as `GET /use/{id}` answers it, `cancelled` where it was running and as it stands where it had ended; 404 `not-found`; 403 `forbidden` |
+| `POST /calls/{id}/cancel` | the issuer's | body `{reason?}` | 200 the call ended, as `inHand` named it; 404 `not-found` where no call of that id is in hand; 403 `forbidden` |
 
 ### External servers
 
@@ -1065,10 +1066,13 @@ name is refused, naming it.
 - **`bmo-pocket quiet` says whether a stop of the host would wait on anything,** for a deployment's wait before its
   flip (`docs/mcp-host.md`, 「The host's stop」). It reads `GET /health` with the issuer token and writes one line on
   standard output: it ends 0 where `callsInHand` is 0, and 1 otherwise, naming how many stand in hand and each of
-  them, oldest first, by its entry, its record's holder and how long it has run, as `3 tool calls in hand:
-  bmo/wait (a-worker, 3d 4h), …`. A host it
+  them, oldest first, by its entry, its record's holder, how long it has run and
+  its id, as `3 tool calls in hand: bmo/wait (a-worker, 3d 4h, 0c4f9a1e-7), …`. A host it
   cannot read holds nothing it could be told of, so it ends 0 there as well, saying why; a data root or a control
   socket that cannot be named is one it cannot read.
+- **`bmo-pocket cancel <id> [--reason <why>]` cancels one call in hand** through `POST /calls/{id}/cancel` with the
+  issuer token, the id as `quiet` shows it. It writes the call it ended on standard output and ends 0, or why it
+  ended none on standard error and ends 1.
 - **The `tool` nouns read the running host on the control socket** (「The control socket」), at the path
   `BMO_MCP_HOST_SOCKET` names or the default, with the issuer token kept in the file `--issuer-token-file` names,
   else `tool-host/issuer-token` under the data root. Where that file does not stand, the host has not started, and
