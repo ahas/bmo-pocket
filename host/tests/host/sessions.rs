@@ -5,6 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 use http::{Method, StatusCode};
+use mcp_host::records::sha256_hex;
 use serde_json::{Value, json};
 
 use super::{
@@ -300,15 +301,6 @@ async fn records_and_the_issuer_token_survive_a_restart_and_the_same_tokens_work
   assert_eq!(issued_ask(&host, Method::GET, "/health").await["ready"], true);
 }
 
-// A record's id, read off the file it is kept in: the one that appeared since `before`.
-fn appeared(scratch: &Scratch, before: &[String]) -> String {
-  fs::read_dir(scratch.data.path().join("tool-host/sessions"))
-    .unwrap()
-    .map(|entry| entry.unwrap().file_name().to_string_lossy().trim_end_matches(".json").to_owned())
-    .find(|id| !before.contains(id))
-    .unwrap()
-}
-
 // A session whose `expiresAt` has passed with nothing calling it: the beat drops its record, and what the record kept
 // ends with it, while a session standing until revoked stands.
 #[tokio::test]
@@ -317,10 +309,9 @@ async fn a_lapsed_session_is_dropped_on_the_next_beat_though_nothing_calls_it() 
   let host = scratch.start_with(&["--sweep-every-ms", "100"]);
   let sessions = scratch.data.path().join("tool-host/sessions");
 
-  issue(&host, &record(&["web.read"], json!({}))).await;
-  let standing_id = appeared(&scratch, &[]);
-  issue(&host, &record(&["web.read"], json!({ "ttlMs": 1 }))).await;
-  let lapsed_id = appeared(&scratch, std::slice::from_ref(&standing_id));
+  // Each record's file is named by its token, so neither is looked for after the beat may have taken it.
+  let standing_id = sha256_hex(issue(&host, &record(&["web.read"], json!({}))).await.as_bytes());
+  let lapsed_id = sha256_hex(issue(&host, &record(&["web.read"], json!({ "ttlMs": 1 }))).await.as_bytes());
   let bound = std::time::Instant::now() + Duration::from_secs(30);
 
   while sessions.join(format!("{lapsed_id}.json")).exists() {
