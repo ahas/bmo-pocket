@@ -18,6 +18,7 @@ use tokio::net::TcpStream;
 
 mod apps;
 mod calls;
+mod handover;
 mod placed;
 mod processes;
 mod sessions;
@@ -87,9 +88,14 @@ impl Scratch {
 
   // A host on this port, its port's socket in the scratch folder beside the control socket.
   fn start_on(&self, port: u16, more: &[&str]) -> Running {
+    self.launch("serve", port, more)
+  }
+
+  // The same under this verb, `serve` itself or the launcher that runs it.
+  fn launch(&self, verb: &str, port: u16, more: &[&str]) -> Running {
     let control = self.sockets.path().join("control.sock");
     let mut child = Command::new(env!("CARGO_BIN_EXE_mcp-host"))
-      .args(["serve", "--port", &port.to_string()])
+      .args([verb, "--port", &port.to_string()])
       .args(more)
       .arg("--data-root")
       .arg(self.data.path())

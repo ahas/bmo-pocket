@@ -117,6 +117,7 @@ pub struct Drain {
   book: Book,
   finishing: Count,
   listening: Count,
+  resumable: Count,
 }
 
 impl Default for Drain {
@@ -128,6 +129,7 @@ impl Default for Drain {
       book: Book::default(),
       finishing: Count::default(),
       listening: Count::default(),
+      resumable: Count::default(),
     }
   }
 }
@@ -149,6 +151,16 @@ impl Drain {
   /// Ends once every counted listener is closed.
   pub async fn closed(&self) {
     self.listening.emptied().await;
+  }
+
+  /// A call the next host takes up again, held until its run here has ended or been let go.
+  pub fn resumable(&self) -> Held {
+    self.resumable.hold()
+  }
+
+  /// Ends once no call the next host takes up again is still this one's to run.
+  pub async fn handed_over(&self) {
+    self.resumable.emptied().await;
   }
 
   /// The stop asked for: from here no new call is taken.

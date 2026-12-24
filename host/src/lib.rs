@@ -18,6 +18,7 @@ pub mod files;
 pub mod handler;
 pub mod held_sessions;
 pub mod install;
+pub mod launcher;
 mod outbound;
 pub mod owed;
 pub mod placed;

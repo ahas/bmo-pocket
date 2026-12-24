@@ -13,13 +13,13 @@ EnvironmentFile=-%h/.local/share/bmo/data/env/pocket.env
 Environment=PATH=%h/.local/bin:%h/.bun/bin:%h/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # The placed tools are named through the deploy tree's link, which the host follows onto each release it is
 # flipped to; the binary's own path is the real one of the release it started in.
-ExecStart=%h/.local/share/bmo-pocket/deploy/bin/mcp-host serve --data-root %h/.local/share/bmo/data --tools %h/.local/share/bmo-pocket/deploy/tools
+ExecStart=%h/.local/share/bmo-pocket/deploy/bin/mcp-host stand --data-root %h/.local/share/bmo/data --tools %h/.local/share/bmo-pocket/deploy/tools
 Restart=always
 RestartSec=2
-# A stop reaches the host alone and waits for it to end: on SIGTERM it takes no new call, lets every call in hand
-# run to its end and exits, so neither a signal nor a span of systemd's ends a call (docs/mcp-host.md, 「The host's
-# stop」). What is left in the unit once it has exited is killed.
-KillMode=mixed
+# The main process is the launcher, which runs `serve`. A stop reaches it alone: it shuts its end to the host, which
+# gives up its sockets, and it exits, so the host started next serves at once while the stopped one, left running,
+# ends every call in hand (docs/mcp-host.md, 「The host's stop」).
+KillMode=process
 TimeoutStopSec=infinity
 
 [Install]

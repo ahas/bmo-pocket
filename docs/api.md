@@ -288,9 +288,6 @@ flowchart TD
   the testbed's `docs/deploy.md`, 「The console probe」), reaching it at the loopback port the host's environment
   file under the data root names, with the console token and with the issuer token the face refuses, so a release
   whose face breaks the contract does not stay live.
-- **A deployment waits for no call in hand before its flip** (`testbed.toml`, `quiet`): `bmo-pocket quiet`, run from
-  the release, answers 0 where a stop of the host would wait on nothing, and the testbed waits on it before it
-  flips (`docs/mcp-host.md`, 「The host's stop」; the testbed's `docs/deploy.md`).
 - **What the screen shows:** the namespaces and their tools, each tool with its description, manual, input and
   output schemas, capabilities, grant, hints and how the toolbook reaches it; the schedules and where each
   stands; the tool sessions standing; and the external servers, each with where it is reached and whether its
@@ -1069,8 +1066,8 @@ name is refused, naming it.
   standard output and why it refused on standard error, and ends 0 where it did what was asked, 1 where it refused,
   and 2 where its words do not read. The `tool` nouns end the same way: 0 where the host answered, 1 where it
   refused or the tool answered that it failed, and 2 where their words do not read.
-- **`bmo-pocket quiet` says whether any call is in hand,** the serving host's or a stopped one's, for a wait before a
-  flip (`docs/mcp-host.md`, 「The host's stop」). It reads `GET /health` with the issuer token and writes one line on
+- **`bmo-pocket quiet` says whether any call is in hand,** the serving host's or a stopped one's
+  (`docs/mcp-host.md`, 「The host's stop」). It reads `GET /health` with the issuer token and writes one line on
   standard output: it ends 0 where `callsInHand` is 0, and 1 otherwise, naming how many stand in hand and each of
   them, oldest first, by its entry, its record's holder, how long it has run and
   its id, as `3 tool calls in hand: bmo/wait (a-worker, 3d 4h, 0c4f9a1e-7), …`. A host it

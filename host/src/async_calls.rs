@@ -344,6 +344,7 @@ impl AsyncCalls {
   ) {
     let calls = Arc::clone(self);
     let finishing = host.drain.finishing();
+    let resumable = taken_up_again.then(|| host.drain.resumable());
 
     tokio::spawn(async move {
       let started = Instant::now();
@@ -360,6 +361,7 @@ impl AsyncCalls {
       });
       let Some((ran, told)) = came else {
         calls.let_go(request);
+        drop(resumable);
         return;
       };
 
@@ -379,6 +381,8 @@ impl AsyncCalls {
         }
       };
       let end = calls.keep_end(id, ended);
+
+      drop(resumable);
 
       calls.running.lock().expect("the running calls are held").remove(id);
 

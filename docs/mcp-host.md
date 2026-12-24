@@ -353,9 +353,14 @@ issues it and keeps it standing, and the process reads its token from the file t
 - **After the last call the host ends what it keeps, then exits.** Each record's servers and shared helpers end as
   they do at a revocation, a helper asked by `SIGTERM` and waited on, and each external server's connection is
   ended. The records stay on disk, so the host started next serves the same tokens.
-- **The unit's stop reaches the host alone:** `KillMode=mixed` sends `SIGTERM` to the main process and no other, and
-  no stop timeout stands, so a call's process never hears of the stop. Whatever is left in the unit's control group
-  once the host has exited is killed.
+- **The unit's main process is a launcher,** `mcp-host stand <serve's words>`, which runs `serve --under-launcher`
+  as its child with one end of a socket pair as its standard input. Asked to stop, the launcher shuts its end, as its
+  death would, and the host stops. The host closes its own end once every listening socket is given up and no call
+  taken up again is still its own to run, so the launcher ends with success and the next host starts while this one
+  still ends what it holds. A host that closes its end unasked has died, and the launcher ends with failure.
+- **The unit's stop reaches the launcher alone:** `KillMode=process` sends `SIGTERM` to the main process and no
+  other and leaves the rest of the control group running, and no stop timeout stands, so neither the stopped host nor
+  a call's process is ended by systemd.
 - **A call that waits on what stops the host declares it.** Such a call would wait on its own host's stop, which
   would wait on it in turn. An entry's `ends_at_stop` (`docs/api.md`, 「The manifest」) says its calls do not hold
   the stop: at the first moment of the stop the call's process group is ended and the call answers as failed,
@@ -391,14 +396,8 @@ issues it and keeps it standing, and the process reads its token from the file t
   goes on.
 - **A call answers as its process ends.** What the process started may hold its output open; the output is read for
   one second more, the call answered from what was read, and the descendant left running.
-- **A deployment waits for no call in hand before its flip.** `bmo-pocket quiet` (`docs/api.md`, 「The CLI」) answers
-  0 only where `callsInHand` is 0, and otherwise names on its one line each call it waits on, its entry, its
-  record's holder, how long it has run and its id, so a deployment's journal says what holds the flip. A long call holds
-  the flip and never every session's tools: the restart that
-  follows stands a few seconds. A session's turn, a job and a harness between two calls hold nothing, since no
-  protocol session stands to lose. A call that starts between that answer and the stop is drained like any other,
-  and a deployment asked to go on regardless cuts nothing either: it leaves new calls refused until the longest
-  call in hand has ended. A host that does not answer holds nothing, so `quiet` answers 0 for it and says why.
+- **A deployment waits for no call in hand.** The restart stands a few seconds however long a call still runs; a
+  session's turn, a job and a harness between two calls hold nothing, since no protocol session stands to lose.
 - **A harness that calls during the restart** has its connection refused and retries as its MCP client already does
   for a server not answering. A call in hand reaches other tools through its call-back socket; the control socket
   refuses it as it refuses anyone until the next host is up.

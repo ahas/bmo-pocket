@@ -76,10 +76,6 @@ data="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}"
 ask() { [ -s "$1" ] && curl -sf -H "Authorization: Bearer $(cat "$1")" --unix-socket "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/bmo/mcp-host.sock" http://localhost/health; }
 ask "$data/env/identity/testbed.token" || ask "$data/tool-host/issuer-token"
 '''
-# Answers 0 where the running host holds no call a stop would wait on, so the restart stands a few seconds; a job
-# between two calls holds nothing. Run from the release and waited on before the flip (docs/mcp-host.md, 「The host's
-# stop」; the testbed's docs/deploy.md).
-quiet = "bin/bmo-pocket quiet"
 
 # The platform mode every unit reads once as it starts (bmo-web's docs/accounts.md, 「The platform mode」), written
 # before the flip as the value the install input `platform.mode` declares by default, `console`, where the data root

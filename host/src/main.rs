@@ -3,17 +3,21 @@
 //! - `serve`: the host itself — every namespace on the loopback port, behind each session's bearer
 //!   token, the control socket tool sessions are issued and revoked on, and, where a port is named for it,
 //!   the console face a console reads the host's screen on.
+//! - `stand <serve's words>`: a launcher running `serve` as its child, which ends once a stopped host has handed
+//!   over, while that host still ends what it holds.
 //! - `call <namespace> <tool>`: one call of one placed tool as a session would make it, the
 //!   session record as an issuer asks for it and the arguments read from standard input as
 //!   `{"session": …, "arguments": …}` and the answer written to standard output as the protocol writes
 //!   it. It is how a person or a test asks the tools without a session, and it reaches exactly what the
 //!   host serves.
 
+use std::ffi::OsString;
 use std::fmt::Debug;
 use std::fs;
 use std::future::IntoFuture;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::net::UnixStream as Socket;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -29,6 +33,7 @@ use mcp_host::console::{self, bundle_beside_binary};
 use mcp_host::drain::Drain;
 use mcp_host::handler::Host;
 use mcp_host::held_sessions;
+use mcp_host::launcher;
 use mcp_host::placed::Placed;
 use mcp_host::places;
 use mcp_host::records::{Records, kept_token, now_ms};
@@ -101,6 +106,14 @@ enum Verb {
     wake_try_ms: u64,
     #[command(flatten)]
     console: ConsoleFace,
+    /// Started by `stand`, whose socket is this one's standard input.
+    #[arg(long, hide = true)]
+    under_launcher: bool,
+  },
+  /// Runs `serve` with these words as its child, and ends as a stopped one has handed over.
+  Stand {
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    serve: Vec<OsString>,
   },
   /// Calls one tool as a session would: `{"session": …, "arguments": …}` on standard input.
   Call {
@@ -211,7 +224,13 @@ fn main() -> ExitCode {
       wake_retry_ms,
       wake_try_ms,
       console,
+      under_launcher,
     } => {
+      // Taken before anything is started, so no child of the host's holds the launcher's socket.
+      let launcher = match under_launcher.then(launcher::handed).transpose() {
+        Ok(launcher) => launcher,
+        Err(why) => return refused(format!("the launcher's socket could not be taken: {why}")),
+      };
       let data_root = match places::data_root(data_root) {
         Ok(data_root) => data_root,
         Err(why) => return refused(why),
@@ -250,10 +269,17 @@ fn main() -> ExitCode {
             },
           },
           host,
+          launcher,
         )),
         Err(why) => refused(why),
       }
     }
+    Verb::Stand { serve } => match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+      Ok(runtime) => runtime
+        .block_on(launcher::stand(serve))
+        .unwrap_or_else(|why| refused(format!("the host could not be stood by: {why}"))),
+      Err(why) => refused(why),
+    },
     Verb::Call {
       namespace,
       tool,
@@ -376,6 +402,21 @@ where
   );
 }
 
+// Ends once a stop is asked, by a signal or by the launcher shutting its end.
+async fn asked_by(signalled: impl Future<Output = ()>, launcher: Option<&mut tokio::net::UnixStream>) {
+  let shut = async {
+    match launcher {
+      Some(launcher) => launcher::closed(launcher).await,
+      None => std::future::pending().await,
+    }
+  };
+
+  tokio::select! {
+    () = signalled => {}
+    () = shut => {}
+  }
+}
+
 // The host served: the tools face on the loopback port, the control socket at its path behind the issuer
 // token, the tool sessions' tokens and the units' keys, and the console face on its own loopback port where
 // it is opened.
@@ -385,6 +426,7 @@ async fn serve(
   (control, issuer): (&Path, String),
   beats: Beats,
   host: Arc<Host>,
+  launcher: Option<Socket>,
 ) -> ExitCode {
   let home = data_root.join("tool-host");
   let records = match Records::load(&home.join("sessions")) {
@@ -442,6 +484,10 @@ async fn serve(
   let own_socket = standing::socket_of(&hosts, instance);
 
   let asked_to_stop = stop_asked();
+  let mut launcher = match launcher.map(launcher::taken).transpose() {
+    Ok(launcher) => launcher,
+    Err(why) => return refused(format!("the launcher's socket could not be read: {why}")),
+  };
   let bound = tcp.local_addr().map_or(port, |address| address.port());
   let screen_at = console
     .as_ref()
@@ -550,7 +596,7 @@ async fn serve(
   let control = control.to_path_buf();
 
   tokio::spawn(async move {
-    asked_to_stop.await;
+    asked_by(asked_to_stop, launcher.as_mut()).await;
     // Before a socket is given up, so no version the host started next uses is taken away from here.
     stopping.placed.keep_for_stop();
     drop(standings);
@@ -559,6 +605,9 @@ async fn serve(
     stopping.placed.events.stop();
     stopping.drain.closed().await;
     eprintln!("mcp-host: stopping; every listening socket is given up");
+    // Its end closed, the launcher ends and the next host starts.
+    stopping.drain.handed_over().await;
+    drop(launcher);
   });
 
   let mut served = Ok(());
