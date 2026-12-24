@@ -173,7 +173,10 @@ pub async fn answer_call(tools: &[&dyn Served], handed: Handed) -> Result<Answer
     shared,
     ..
   } = handed;
-  let Asked::Call { entry, arguments, .. } = asked else {
+  let Asked::Call {
+    entry, arguments, ..
+  } = asked
+  else {
     return Ok(Answer::failure("this executable answers calls alone"));
   };
   let Some(tool) = tools.iter().find(|tool| format!("{}/{}", tool.namespace(), tool.name()) == entry)

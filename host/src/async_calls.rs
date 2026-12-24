@@ -209,8 +209,10 @@ impl AsyncCalls {
 
   // One call the previous host left with no end.
   fn left_running(self: &Arc<Self>, host: &Arc<Host>, records: &Records, request: Kept) {
-    let taken_up =
-      host.every().iter().any(|entry| entry.full_name() == request.tool && entry.taken_up_again());
+    let taken_up = host
+      .every()
+      .iter()
+      .any(|entry| entry.full_name() == request.tool && entry.taken_up_again());
     let ended = if !taken_up {
       lost(&request.tool)
     } else if let Some(session) = records.by_id(&request.session) {
@@ -533,7 +535,12 @@ fn well_formed(character: char) -> bool {
 
 // A call an earlier host left running, asked again under its record with the moment it was first asked, once the
 // account service has answered for the session and the tool; the wait between tries doubles to a minute.
-async fn taken_up_under(host: Arc<Host>, session: Arc<Session>, request: Kept, first_wait: Duration) -> Ran {
+async fn taken_up_under(
+  host: Arc<Host>,
+  session: Arc<Session>,
+  request: Kept,
+  first_wait: Duration,
+) -> Ran {
   let mut wait = first_wait;
   // What the session reaches is found only once its person is judged.
   let entry = loop {

@@ -611,7 +611,11 @@ async fn resumable_host(scratch: &Scratch, receiver: &Receiver) -> (Running, Str
   place(
     &scratch.tools(),
     "waiter",
-    &[("tool.toml", RESUMED_MANIFEST), ("any.json", r#"{ "type": "object" }"#), ("waiter.py", RESUMED_SCRIPT)],
+    &[
+      ("tool.toml", RESUMED_MANIFEST),
+      ("any.json", r#"{ "type": "object" }"#),
+      ("waiter.py", RESUMED_SCRIPT),
+    ],
   );
 
   let host = scratch.start();
