@@ -87,7 +87,7 @@ sets neither.
 | `fills` | The slots it fills, where another service is to reach it by the slot and not by its name |
 | `grant` | The resource a session's grants must hold for a call of it to run, for an entry that acts on something some sessions may touch and others not |
 | `system` | For the system alone: shown to no session, reached by another tool or the system itself |
-| `ends_at_stop` | Where a call may wait on what stops the host, so the host's stop does not wait on it |
+| `ends_at_stop` | Where a call may wait on what stops the host, so the host's stop does not wait on it. With `idempotent` too, the next host runs an asynchronous call the stop ended again, handing it `first_asked_at` |
 
 An entry may also declare a bundle's narrower form, a listing line, facts, the addresses it claims and the times
 the host calls it by itself; `docs/api.md` states each table, and `docs/mcp-host.md` what the host does with it.

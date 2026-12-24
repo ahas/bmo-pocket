@@ -701,6 +701,13 @@ async fn wait_for(mut done: impl FnMut() -> bool) {
 // once it does.
 #[tokio::test]
 async fn a_call_taken_up_again_waits_for_the_account_service_to_answer() {
+  // With no account the capability alone is asked; with one, its person's standing first.
+  for account in [None, Some("7")] {
+    taken_up_while_the_account_service_is_down(account).await;
+  }
+}
+
+async fn taken_up_while_the_account_service_is_down(account: Option<&str>) {
   let stand = Stand::start().await;
   let manifest = MANIFEST_TEXT.replacen(
     "hints = { read_only = true }",
@@ -712,7 +719,7 @@ async fn a_call_taken_up_again_waits_for_the_account_service_to_answer() {
   let records = Records::load(dir.path()).unwrap();
   let mut session = fixture.session(&["notes.read"], &[]);
 
-  session.owner_account = Some("7".to_owned());
+  session.owner_account = account.map(str::to_owned);
 
   let token = records.issue(session).unwrap();
   let (record, _) = records.get(&token).unwrap();

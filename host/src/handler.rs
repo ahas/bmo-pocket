@@ -78,11 +78,13 @@ impl Entry {
   }
 
   /// Whether a call of it the host's stop ends may be run again by the host started next: it declares both that it
-  /// does not hold the stop and that a second identical call does what the first did, and no server keeps it.
+  /// does not hold the stop and that a second identical call does what the first did, no server keeps it, and it is
+  /// no account's personal tool, which the next host cannot find before its session.
   pub fn taken_up_again(&self) -> bool {
     self.declared().ends_at_stop
       && self.hints().idempotent == Some(true)
       && self.tool.manifest.tool.mode != Mode::Server
+      && self.tool.owner.is_none()
   }
 
   /// Its name with its namespace before it, as the toolbook names a tool: `<namespace>/<name>`.

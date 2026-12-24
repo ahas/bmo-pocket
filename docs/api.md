@@ -155,7 +155,7 @@ service's delegation chain (「The CLI」, 「An app on the delegation chain」)
   `--wake-retry-ms` names, to a minute. Once queued the end's `wake` reads `{id}`, the instruction's id. A wake
   whose queuing answer was lost is asked again, so the receiver may queue it twice; it is never left untold.
 - **A call that may be taken up again** is one of an entry declaring both `ends_at_stop` and `idempotent`, of a
-  tool that is no server. The host's stop ends its process and keeps no end; the host started next runs it again
+  tool that is no server and no account's personal tool. The host's stop ends its process and keeps no end; the host started next runs it again
   under the same id, record, memory, room and agent, handing the tool `first_asked_at`, once the account service
   has answered for it. It is `running` meanwhile and can be cancelled.
 - **At its start the host settles every record it keeps** before it serves. A call with no end stood running when
