@@ -172,5 +172,10 @@ async fn a_launcher_hands_over_while_its_host_ends_the_calls_it_holds() {
   fs::write(ran.file("last", "released"), "").unwrap();
   assert_eq!(said(&last.await.unwrap()), "last ended");
   until("the second host's end", || async { ended(second_host) }).await;
-  stood_down(&mut third).await;
+
+  // A host that dies with no stop asked of it takes its launcher down in failure, so the unit starts another.
+  // SAFETY: a signal to the host the third launcher of this test runs, which still serves.
+  assert_eq!(unsafe { libc::kill(ran.hosts[2] as i32, libc::SIGKILL) }, 0);
+  exited(&mut third).await;
+  assert!(third.child.try_wait().unwrap().is_some_and(|status| !status.success()));
 }
