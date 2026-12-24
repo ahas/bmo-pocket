@@ -792,8 +792,9 @@ answers as the tool did.
 ### A shared helper's socket
 
 - **The helper's own protocol,** between it and the tools that name it: the host only starts it, hands its socket to
-  each call of the record naming it, and ends it with the record — `SIGTERM`, waited on until the helper has
-  ended, then whatever it left standing in its process group.
+  each call of the record naming it, and ends it with the record, or once a newer version has taken its place and
+  its last call has answered — `SIGTERM`, waited on until the helper has ended, then whatever it left standing in
+  its process group.
 
 ## The manifest
 

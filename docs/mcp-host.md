@@ -457,7 +457,8 @@ issues it and keeps it standing, and the process reads its token from the file t
   and handed, in its `BMO_TOOL_START` variable, the same object less the call — the protocol version, the record,
   its call-back socket and its helpers' sockets. Each call is a `tools/call` of the entry's name; the server ends
   with the record. Its start and each call wait for the server's answer; a call that fails ends the server, and the
-  record's next call starts it again.
+  record's next call starts it again. A call that finds the tool placed anew, or a helper of its replaced, starts a
+  server in its place, and the one before ends once its last call has answered.
 - **A clean environment,** each layer laid over the one before it: the host's `PATH`, `HOME` and `XDG_RUNTIME_DIR`
   and each variable `--pass-env` names from the host's own environment; the record's `variables`; the object its
   `variablesFile` holds, where the file stands and reads as an object of strings, a file that does not being said
@@ -493,9 +494,12 @@ issues it and keeps it standing, and the process reads its token from the file t
 - **Ended with the record:** asked to end by `SIGTERM` and waited on until it has closed what it holds and ended,
   then whatever it left standing in its process group ended and its socket taken away. It ends so at the record's
   revocation, its lapse, or the host's stop once its last call has ended (「The host's stop」), and a helper ends
-  with the host by the parent-death signal where the host itself is gone.
-- **A helper placed anew serves the records started after it;** a record's helper already running goes on as it
-  is.
+  with the host by the parent-death signal where the host itself is gone. One a newer took the place of ends the
+  same way, once the last call handed its socket has answered.
+- **A helper placed anew answers from the next call,** of the records already running too: that call starts the
+  newer one and is handed its socket once it listens, while the calls in flight keep the one they were handed.
+  Where the newer one does not start, the call fails saying why, and the next call tries again. What the replaced
+  helper held in memory is not carried over.
 
 ### External servers
 
@@ -652,8 +656,8 @@ issues it and keeps it standing, and the process reads its token from the file t
   first call of a tool naming it and held beside the record in the host's process (「Shared helpers」); nothing
   kept is ever written down.
 - **A placed tool's server and a shared helper are kept the same way,** one of each per record.
-- **What a record keeps is ended with the record** — a server, a shared helper and whatever each holds — at the
-  first of:
+- **What a record keeps is ended with the record** — a server, a shared helper and whatever each holds — where no
+  newer one took its place before (「Shared helpers」, 「A call」), at the first of:
   - the record being revoked;
   - the record's `expiresAt` passing, which the host's sweep looks for, dropping the record;
   - the host's stop, once its last call has ended (「The host's stop」), and the parent-death signal where the host

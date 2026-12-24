@@ -15,16 +15,17 @@ impl Drop for Held {
   }
 }
 
-#[derive(Default)]
-struct Count(watch::Sender<usize>);
+/// How many hold something now; a clone counts the same holds.
+#[derive(Clone, Default)]
+pub(crate) struct Count(watch::Sender<usize>);
 
 impl Count {
-  fn hold(&self) -> Held {
+  pub(crate) fn hold(&self) -> Held {
     self.0.send_modify(|count| *count += 1);
     Held(self.0.clone())
   }
 
-  async fn emptied(&self) {
+  pub(crate) async fn emptied(&self) {
     // The sender stands in `self`, so the wait ends only at the count it asks for.
     let _ = self.0.subscribe().wait_for(|count| *count == 0).await;
   }

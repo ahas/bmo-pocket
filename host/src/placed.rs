@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
 use bmo_pocket_client::{Booked, EventKind as Change, ReachedBy, ToolChange};
@@ -367,6 +367,9 @@ pub struct Placed {
   current: RwLock<Arc<Catalogue>>,
   /// The registered versions that have left the catalogue, each taken away once nothing else holds it.
   retired: Mutex<Vec<Arc<PlacedTool>>>,
+  /// The registered versions as earlier readings held them, each while something still holds that reading's: every
+  /// reading holds a version anew, so what started under an earlier one holds its folder through here.
+  earlier: Mutex<Vec<Weak<PlacedTool>>>,
   /// The event stream each reading tells what it placed and removed.
   pub events: Events,
   /// What the event stream was last told of each tool, by name; none before the first reading.
@@ -501,6 +504,7 @@ impl Placed {
       externals: Externals::default(),
       current: RwLock::new(Arc::new(Catalogue::default())),
       retired: Mutex::new(Vec::new()),
+      earlier: Mutex::new(Vec::new()),
       events: Events::default(),
       told: Mutex::new(None),
       relay: default_relay(),
@@ -560,12 +564,24 @@ impl Placed {
 
     self.tell(&catalogue);
 
-    let leaving: Vec<Arc<PlacedTool>> = old
+    let versions: Vec<&Arc<PlacedTool>> = old
       .tools
       .iter()
       .chain(old.helpers.values())
       .chain(old.personal.values().flatten())
-      .filter(|tool| !kept.contains(&tool.dir) && self.is_version(&tool.dir) && !self.named(&tool.dir))
+      .filter(|tool| self.is_version(&tool.dir))
+      .collect();
+
+    {
+      let mut earlier = self.earlier.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+      earlier.retain(|tool| tool.strong_count() > 0);
+      earlier.extend(versions.iter().map(|tool| Arc::downgrade(tool)));
+    }
+
+    let leaving: Vec<Arc<PlacedTool>> = versions
+      .into_iter()
+      .filter(|tool| !kept.contains(&tool.dir) && !self.named(&tool.dir))
       .cloned()
       .collect();
 
@@ -623,7 +639,7 @@ impl Placed {
         return false;
       }
 
-      if Arc::strong_count(tool) > 1 {
+      if Arc::strong_count(tool) > 1 || self.held_from_earlier(tool) {
         return true;
       }
 
@@ -636,6 +652,18 @@ impl Placed {
 
       false
     });
+  }
+
+  // Whether another reading's hold on the same version is still held.
+  fn held_from_earlier(&self, retired: &Arc<PlacedTool>) -> bool {
+    self
+      .earlier
+      .lock()
+      .unwrap_or_else(std::sync::PoisonError::into_inner)
+      .iter()
+      .filter(|tool| !std::ptr::eq(tool.as_ptr(), Arc::as_ptr(retired)))
+      .filter_map(Weak::upgrade)
+      .any(|tool| tool.dir == retired.dir)
   }
 
   /// Every registered version no pointer names taken away, under the registry's lock: at the host's start, when no

@@ -1,8 +1,10 @@
 //! How a placed tool is run (docs/mcp-host.md, 「A call」 and 「Shared helpers」): a process per call handed its
 //! call on standard input, or one MCP server per record; each in a clean environment, with a call-back socket of
-//! its own into the host and the sockets of the shared helpers it names, which a record keeps until it goes.
+//! its own into the host and the sockets of the shared helpers it names. A record keeps its servers and helpers
+//! until it goes or a newer one takes their place at one of its calls.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -20,13 +22,13 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::process::{Child, Command};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::caller::record_gone;
-use crate::drain::InHand;
+use crate::drain::{Count, Held, InHand};
 use crate::handler::{Host, unknown};
-use crate::placed::PlacedTool;
+use crate::placed::{Placed, PlacedTool};
 use crate::records::now_ms;
 
 // How many lines of what a failed call wrote on standard error its answer carries.
@@ -275,9 +277,9 @@ async fn asking(
   }
 
   let keeping = session.kept.get_or_keep(Placements::default);
-  // A claim reads the address alone, so no helper is started for it.
-  let shared = match asked {
-    Asked::Claim { .. } => BTreeMap::new(),
+  // A claim reads the address alone, so no helper is started for it. The helpers are held until the call is over.
+  let (shared, _helpers) = match asked {
+    Asked::Claim { .. } => (BTreeMap::new(), Vec::new()),
     _ => keeping.helpers(host, tool, session).await?,
   };
 
@@ -460,12 +462,15 @@ async fn run_once(mut command: Command, tool: &PlacedTool, handed: &Handed) -> R
   serde_json::from_slice(&done.stdout).map_err(|why| format!("its answer does not read: {why}"))
 }
 
-// A record's server of one placed tool, holding the version it started from for as long as it runs.
+// A record's server of one placed tool, holding the version it started from and handed these helpers' sockets
+// for as long as it runs.
 struct Server {
   peer: Peer<RoleClient>,
   running: std::sync::Mutex<Option<RunningService<RoleClient, ()>>>,
   _callback: CallBackSocket,
-  _tool: Arc<PlacedTool>,
+  tool: Arc<PlacedTool>,
+  shared: BTreeMap<String, PathBuf>,
+  calls: Count,
 }
 
 impl Server {
@@ -482,7 +487,8 @@ impl Server {
 struct Helper {
   child: Child,
   socket: PathBuf,
-  _tool: Arc<PlacedTool>,
+  tool: Arc<PlacedTool>,
+  calls: Count,
 }
 
 impl Helper {
@@ -505,16 +511,21 @@ impl Helper {
   }
 }
 
-/// What a record keeps of its placed tools: each server tool's server and each shared helper, ended with it.
+/// What a record keeps of its placed tools: each server tool's server and each shared helper, ended with it, and
+/// each one a newer took the place of, ended once the calls holding it are over.
 #[derive(Default)]
 pub struct Placements {
   servers: Mutex<BTreeMap<String, Arc<Server>>>,
   helpers: Mutex<BTreeMap<String, Helper>>,
+  retiring: std::sync::Mutex<JoinSet<()>>,
+  closing: watch::Sender<bool>,
 }
 
 impl Kept for Placements {
   fn close(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
     Box::pin(async move {
+      self.closing.send_replace(true);
+
       for (_, server) in std::mem::take(&mut *self.servers.lock().await) {
         server.end().await;
       }
@@ -522,6 +533,11 @@ impl Kept for Placements {
       for (_, helper) in std::mem::take(&mut *self.helpers.lock().await) {
         helper.end().await;
       }
+
+      let mut retiring =
+        std::mem::take(&mut *self.retiring.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+
+      while retiring.join_next().await.is_some() {}
     })
   }
 }
@@ -548,50 +564,87 @@ async fn listening(child: &mut Child) -> Result<(), String> {
 }
 
 impl Placements {
-  /// The socket of each shared helper the tool names, each started for this record where it is not yet.
+  // Ends what a newer one took the place of, once no call holds it or the record goes, then takes away the
+  // version it started from where that was retired.
+  fn retire(&self, placed: &Arc<Placed>, calls: Count, end: impl Future<Output = ()> + Send + 'static) {
+    let placed = placed.clone();
+    let mut closing = self.closing.subscribe();
+    let mut retiring = self.retiring.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    while retiring.try_join_next().is_some() {}
+
+    retiring.spawn(async move {
+      tokio::select! {
+        () = calls.emptied() => {}
+        _ = closing.wait_for(|closing| *closing) => {}
+      }
+
+      end.await;
+      placed.sweep();
+    });
+  }
+
+  /// The socket of each shared helper the tool names, with the call's hold on each: each started for this record
+  /// where none runs, or where the one running is of another version than is placed now.
   async fn helpers(
     &self,
     host: &Arc<Host>,
     tool: &PlacedTool,
     session: &Session,
-  ) -> Result<BTreeMap<String, PathBuf>, String> {
+  ) -> Result<(BTreeMap<String, PathBuf>, Vec<Held>), String> {
     let mut sockets = BTreeMap::new();
+    let mut held = Vec::new();
 
     if tool.manifest.tool.shared.is_empty() {
-      return Ok(sockets);
+      return Ok((sockets, held));
     }
 
     let mut helpers = self.helpers.lock().await;
 
     for name in &tool.manifest.tool.shared {
-      if let Some(running) = helpers.get_mut(name) {
-        if running.child.try_wait().is_ok_and(|ended| ended.is_none()) {
-          sockets.insert(name.clone(), running.socket.clone());
-          continue;
-        }
+      let ended = helpers
+        .get_mut(name)
+        .is_some_and(|running| !running.child.try_wait().is_ok_and(|ended| ended.is_none()));
 
-        if let Some(gone) = helpers.remove(name) {
-          gone.end().await;
-        }
+      if ended && let Some(gone) = helpers.remove(name) {
+        gone.end().await;
       }
 
       let catalogue = host.placed.current();
-      let Some(helper) = catalogue.helpers.get(name) else {
-        return Err(format!("no shared helper `{name}` is placed"));
-      };
-      let started = start_helper(host, helper, session)
-        .await
-        .map_err(|why| format!("the shared helper `{name}`: {why}"))?;
+      let running = match (helpers.entry(name.clone()), catalogue.helpers.get(name)) {
+        (Entry::Occupied(running), placed)
+          if placed.is_none_or(|placed| placed.dir == running.get().tool.dir) =>
+        {
+          running.into_mut()
+        }
+        (_, None) => return Err(format!("no shared helper `{name}` is placed")),
+        (entry, Some(placed)) => {
+          // The one running stays in its place until the newer one listens.
+          let started = start_helper(host, placed, session)
+            .await
+            .map_err(|why| format!("the shared helper `{name}`: {why}"))?;
 
-      sockets.insert(name.clone(), started.socket.clone());
-      helpers.insert(name.clone(), started);
+          match entry {
+            Entry::Vacant(empty) => empty.insert(started),
+            Entry::Occupied(mut running) => {
+              let old = running.insert(started);
+
+              self.retire(&host.placed, old.calls.clone(), old.end());
+              running.into_mut()
+            }
+          }
+        }
+      };
+
+      sockets.insert(name.clone(), running.socket.clone());
+      held.push(running.calls.hold());
     }
 
-    Ok(sockets)
+    Ok((sockets, held))
   }
 
-  /// One call of a server tool, on the record's server of it, started first where none stands; a call that
-  /// fails ends the server, and the next call starts it again.
+  /// One call of a server tool, on the record's server of it, started first where none stands of the tool's
+  /// version with these helpers' sockets; a call that fails ends the server, and the next call starts it again.
   #[allow(clippy::too_many_arguments)]
   async fn served(
     &self,
@@ -602,18 +655,34 @@ impl Placements {
     name: String,
     arguments: Value,
   ) -> Result<Value, String> {
-    let server = {
+    // The hold is named first, so it is let go after this call's own share of the server.
+    let (_held, server) = {
       let mut servers = self.servers.lock().await;
-
-      match servers.get(&tool.folder) {
-        Some(server) => server.clone(),
-        None => {
+      let server = match servers.entry(tool.folder.clone()) {
+        Entry::Occupied(standing)
+          if standing.get().tool.dir == tool.dir && standing.get().shared == shared =>
+        {
+          standing.get().clone()
+        }
+        entry => {
           let started = Arc::new(start_server(host, tool, session, shared).await?);
 
-          servers.insert(tool.folder.clone(), started.clone());
+          match entry {
+            Entry::Vacant(empty) => {
+              empty.insert(started.clone());
+            }
+            Entry::Occupied(mut standing) => {
+              let old = standing.insert(started.clone());
+
+              self.retire(&host.placed, old.calls.clone(), async move { old.end().await });
+            }
+          }
+
           started
         }
-      }
+      };
+
+      (server.calls.hold(), server)
     };
     let mut asked = CallToolRequestParams::new(name);
 
@@ -626,7 +695,12 @@ impl Placements {
       Err(why) => format!("its server failed the call: {why}"),
     };
 
-    if let Some(gone) = self.servers.lock().await.remove(&tool.folder) {
+    let mut servers = self.servers.lock().await;
+
+    // A server a newer one took the place of is ended by its retiring.
+    if servers.get(&tool.folder).is_some_and(|standing| Arc::ptr_eq(standing, &server))
+      && let Some(gone) = servers.remove(&tool.folder)
+    {
       gone.end().await;
     }
 
@@ -663,7 +737,8 @@ async fn start_helper(
   let mut started = Helper {
     child,
     socket,
-    _tool: helper.clone(),
+    tool: helper.clone(),
+    calls: Count::default(),
   };
 
   if let Err(why) = listening(&mut started.child).await {
@@ -685,7 +760,7 @@ async fn start_server(
   let mut handed = Handed::new(Asked::Start, session.clone());
 
   handed.callback = Some(callback.path.clone());
-  handed.shared = shared;
+  handed.shared = shared.clone();
 
   let start = serde_json::to_string(&handed).map_err(|why| why.to_string())?;
   let mut command = command(host, tool, session);
@@ -702,7 +777,9 @@ async fn start_server(
     peer: running.peer().clone(),
     running: std::sync::Mutex::new(Some(running)),
     _callback: callback,
-    _tool: tool.clone(),
+    tool: tool.clone(),
+    shared,
+    calls: Count::default(),
   })
 }
 

@@ -158,6 +158,161 @@ async fn a_shared_helper_serves_one_records_calls_and_ends_with_it_and_a_server_
   assert_eq!(text(&through(&host, &two, "call", "garden/tally", json!({})).await), "2");
 }
 
+const EDITION_MANIFEST: &str = "[tool]\nname = \"edition\"\nprotocol = 1\nrun = [\"python3\", \"edition.py\"]\n\n[helper]\ndescription = \"Says which version of itself answers.\"\n";
+
+// A helper noting its process and folder by version, answering each asking with the version read off that folder.
+const EDITION_SCRIPT: &str = r#"
+import json, os, socket, sys
+
+handed = json.load(sys.stdin)
+version = lambda: open("version.txt").read()
+noted = os.path.join(handed["session"]["variables"]["PIDS"], "edition-" + version())
+open(noted + ".pid", "w").write(str(os.getpid()))
+open(noted + ".dir", "w").write(os.getcwd())
+listener = socket.socket(socket.AF_UNIX)
+listener.bind(handed["socket"])
+listener.listen()
+print("listening", flush=True)
+
+while True:
+    asked, _ = listener.accept()
+    asked.sendall(f"{version()}\n".encode())
+    asked.close()
+"#;
+
+const ASKER_MANIFEST: &str = "[tool]\nname = \"asker\"\nprotocol = 1\nrun = [\"python3\", \"asker.py\"]\ntimeout = 10\nshared = [\"edition\"]\n\n[[entry]]\nnamespace = \"garden\"\nname = \"ask\"\ndescription = \"Asks the helper its version.\"\ninput = \"any.json\"\ncapabilities = [\"garden.read\"]\nhints = { read_only = true }\n";
+
+// Handed two files, it says it runs through the first and asks the helper only once the second stands.
+const ASKER_SCRIPT: &str = r#"
+import json, os, socket, sys, time
+
+handed = json.load(sys.stdin)
+arguments = handed["arguments"]
+
+if "started" in arguments:
+    open(arguments["started"], "w").close()
+    while not os.path.exists(arguments["released"]):
+        time.sleep(0.01)
+
+with socket.socket(socket.AF_UNIX) as line:
+    line.connect(handed["shared"]["edition"])
+    version = line.makefile().readline().strip()
+
+print(json.dumps({"content": [{"type": "text", "text": version}]}))
+"#;
+
+const TELLER_MANIFEST: &str = "[tool]\nname = \"teller\"\nprotocol = 1\nrun = [\"python3\", \"teller.py\"]\nmode = \"server\"\ntimeout = 10\nshared = [\"edition\"]\n\n[[entry]]\nnamespace = \"garden\"\nname = \"tell\"\ndescription = \"Asks the helper its version from a server.\"\ninput = \"any.json\"\ncapabilities = [\"garden.read\"]\nhints = { read_only = true }\n";
+
+// A server asking the helper at the socket it was started with.
+const TELLER_SCRIPT: &str = r#"
+import json, os, socket, sys
+
+start = json.loads(os.environ["BMO_TOOL_START"])
+
+for line in sys.stdin:
+    message = json.loads(line)
+
+    if "id" not in message or "method" not in message:
+        continue
+
+    if message["method"] == "initialize":
+        result = {"protocolVersion": message["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "teller", "version": "1"}}
+    elif message["method"] == "tools/call":
+        with socket.socket(socket.AF_UNIX) as asking:
+            asking.connect(start["shared"]["edition"])
+            result = {"content": [{"type": "text", "text": asking.makefile().readline().strip()}]}
+    else:
+        result = {}
+
+    print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+"#;
+
+// "A helper placed anew answers from the next call" (docs/mcp-host.md, 「Shared helpers」), in a session already
+// open: the call in flight keeps the old process and its folder, and both go once it has answered.
+#[tokio::test]
+async fn a_helper_placed_anew_answers_a_running_sessions_next_call_and_the_old_one_ends_after_its_last() {
+  let scratch = Scratch::new();
+  let root = scratch.data.path().to_path_buf();
+  let source = root.join("edition-source");
+  let any = r#"{ "type": "object" }"#;
+  let put = |version: &str| {
+    fs::write(source.join("version.txt"), version).unwrap();
+
+    let registered = Command::new(env!("CARGO_BIN_EXE_bmo-pocket"))
+      .arg("--data-root")
+      .arg(&root)
+      .arg("put")
+      .arg(&source)
+      .output()
+      .unwrap();
+
+    assert!(registered.status.success(), "{}", String::from_utf8_lossy(&registered.stderr));
+  };
+
+  fs::create_dir_all(&source).unwrap();
+  fs::write(source.join("tool.toml"), EDITION_MANIFEST).unwrap();
+  fs::write(source.join("edition.py"), EDITION_SCRIPT).unwrap();
+
+  let host = scratch.start();
+
+  put("v1");
+  place(
+    &scratch.tools(),
+    "asker",
+    &[("tool.toml", ASKER_MANIFEST), ("any.json", any), ("asker.py", ASKER_SCRIPT)],
+  );
+  place(
+    &scratch.tools(),
+    "teller",
+    &[("tool.toml", TELLER_MANIFEST), ("any.json", any), ("teller.py", TELLER_SCRIPT)],
+  );
+
+  let token = issue(
+    &host,
+    &record(&["garden.read"], json!({ "variables": { "PIDS": root.to_string_lossy() } })),
+  )
+  .await;
+  let (at, held) = (&host, token.as_str());
+  let ask =
+    move |entry: &'static str| async move { text(&through(at, held, "call", entry, json!({})).await) };
+  let noted = |file: &str| fs::read_to_string(root.join(file)).unwrap();
+
+  until("the placed tools", move || async move { book(at, held).await.contains("garden/tell") }).await;
+
+  assert_eq!(ask("garden/ask").await, "v1");
+  assert_eq!(ask("garden/tell").await, "v1");
+
+  let (old, old_dir) = (noted("edition-v1.pid"), noted("edition-v1.dir"));
+
+  // Another tool placed has the catalogue read again, the helper's version the same.
+  place(&scratch.tools(), "tally", &[("tool.toml", TALLY_MANIFEST), ("any.json", any)]);
+  until(
+    "the reading again",
+    move || async move { book(at, held).await.contains("garden/tally") },
+  )
+  .await;
+  assert_eq!(ask("garden/ask").await, "v1");
+  assert_eq!(noted("edition-v1.pid"), old);
+
+  let (started, released) = (root.join("ask.started"), root.join("ask.released"));
+  let holding = json!({ "started": started, "released": released });
+  let (in_flight, ()) = tokio::join!(through(at, held, "call", "garden/ask", holding), async {
+    until("the held call's start", || async { started.exists() }).await;
+    put("v2");
+    until("the newer helper's answer", move || async move { ask("garden/ask").await == "v2" }).await;
+    assert_eq!(ask("garden/tell").await, "v2");
+    assert!(alive(&old), "the helper a call still holds was ended");
+    assert!(fs::exists(&old_dir).unwrap(), "the folder of a helper still running was taken away");
+    fs::write(&released, "").unwrap();
+  });
+
+  assert_eq!(text(&in_flight), "v1");
+  until("the old helper and its folder to go", || async {
+    !alive(&old) && !fs::exists(&old_dir).unwrap()
+  })
+  .await;
+}
+
 // A tool whose every call says it started, then waits for its release; its second entry declares it does not hold the
 // host's stop, and its calls share a helper.
 const HOLDER_MANIFEST: &str = r#"

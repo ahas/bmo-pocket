@@ -41,8 +41,9 @@
   from the catalogue keeps its pointer and its folder, and is served again once the colliding folder goes. So a
   take, an upgrade or a displacement never breaks a call in flight: the call goes on in the version it started in,
   and the next call is answered by the catalogue as it then stands.
-- **A record's server or shared helper already running goes on in the version it started in** until the record
-  ends, as a helper placed anew serves the records started after it.
+- **A record's server or shared helper already running is replaced at the record's next call** that would use it,
+  and goes on in the version it started in until the calls it was answering have ended (`docs/mcp-host.md`,
+  「Shared helpers」).
 - **A version no pointer names when the host starts** is one no call can hold, and is taken away then, under the
   registry's lock, so a put placing a version that moment is never caught between its version and its pointer.
 

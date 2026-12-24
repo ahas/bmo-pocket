@@ -545,6 +545,9 @@ async fn a_call_in_flight_goes_on_in_the_version_it_started_in_through_an_upgrad
     .unwrap()
     .unwrap();
 
+  // Another reading holds the version anew, and the call started before it still holds its folder.
+  host.placed.reread();
+
   fs::write(folder.join("mark.txt"), "v2").unwrap();
   put(&registry, &put_of(folder.to_string_lossy())).unwrap();
   host.placed.reread();
