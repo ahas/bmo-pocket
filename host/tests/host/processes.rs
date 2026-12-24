@@ -1047,7 +1047,7 @@ async fn a_call_answers_as_its_process_ends_though_a_descendant_holds_its_output
 }
 
 // Whether a host's port refuses and its control socket is gone.
-async fn stopped_listening(host: &Running) -> bool {
+pub(super) async fn stopped_listening(host: &Running) -> bool {
   let tools = TcpStream::connect(("127.0.0.1", host.port)).await;
 
   tools.is_err_and(|why| why.kind() == std::io::ErrorKind::ConnectionRefused) && !host.control.exists()
@@ -1093,7 +1093,7 @@ fn release(scratch: &Scratch, call: &str) {
   fs::write(scratch.data.path().join(format!("{call}.released")), "").unwrap();
 }
 
-async fn exited(host: &mut Running) {
+pub(super) async fn exited(host: &mut Running) {
   until("the stopped host's exit", || {
     let exited = host.child.try_wait().unwrap().is_some();
 
@@ -1102,7 +1102,7 @@ async fn exited(host: &mut Running) {
   .await;
 }
 
-fn ask_to_stop(host: &Running) {
+pub(super) fn ask_to_stop(host: &Running) {
   // SAFETY: a signal to the host this test started, which has not been waited for, so its pid is its own.
   assert_eq!(unsafe { libc::kill(host.child.id() as i32, libc::SIGTERM) }, 0);
 }

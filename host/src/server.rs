@@ -148,7 +148,12 @@ async fn cancel_use(
   caller.issuer()?;
 
   let asked = cancel_asked(&body)?;
-  let call = control.calls.cancel(&id, asked.reason.as_deref()).await;
+  let reason = asked.reason.as_deref();
+  let call = control
+    .calls
+    .cancel(&control.host, &control.records, &id, reason)
+    .await
+    .map_err(HostError::HostUnreached)?;
 
   call.map(Json).ok_or(HostError::UnknownCall(id))
 }

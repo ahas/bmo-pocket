@@ -2,12 +2,13 @@
 //! its answer kept when it comes, and the caller's agent woken through the receiver. A caller's shell asks here
 //! and writes nothing: the record, the timer and the wake stand with the service. A wake is owed until the receiver
 //! queues it: kept as pending in the call's end, asked again with a growing wait, and asked again by the host
-//! started next where a stop came first.
+//! started next where a stop came first. Each record names one owner among the hosts sharing the data root: the one
+//! serving leaves what a stopped one still holds, and takes it over once that host lets it go or ends.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::hash::{BuildHasher as _, RandomState};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use bmo_tool::Session;
@@ -36,6 +37,9 @@ pub const SORT: &str = "use-ended";
 
 // The longest summary a wake carries, in characters.
 const SUMMARY_CHARS: usize = 160;
+
+// How often the serving host looks at the records a stopped one still owns.
+const FOLLOW: Duration = Duration::from_secs(1);
 
 // The longest wait between two tries of an owed wake.
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
@@ -95,6 +99,9 @@ pub struct Kept {
   pub agent: Option<String>,
   pub via: Option<String>,
   pub started_at: i64,
+  /// The instance of the host that runs the call or owes its wake; none where a stopping one let it go.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub host: Option<String>,
 }
 
 /// How a call ended, and whether its wake was queued.
@@ -166,6 +173,8 @@ fn owed() -> bool {
 pub struct AsyncCalls {
   data_root: PathBuf,
   running: Mutex<HashMap<String, Option<Canceller>>>,
+  /// The calls a stopped host still owns, followed until this one takes them over or they need nothing more.
+  theirs: Mutex<BTreeSet<String>>,
   tries: WakeTries,
 }
 
@@ -175,14 +184,14 @@ impl AsyncCalls {
     Self {
       data_root,
       running: Mutex::new(HashMap::new()),
+      theirs: Mutex::default(),
       tries,
     }
   }
 
-  /// Every record kept settled before the host serves. A call with no end stood running when the previous host
-  /// ended: one that may be taken up again runs on under its record, or is kept `cancelled` where the record no
-  /// longer stands; any other is kept `lost`. Every owed wake is asked again until the receiver queues it.
-  pub fn settle(self: &Arc<Self>, host: &Arc<Host>, records: &Records) {
+  /// Every record kept settled before the host serves. One whose owner still stands is followed every second until
+  /// that host lets it go or ends; any other is taken over at once.
+  pub fn settle(self: &Arc<Self>, host: &Arc<Host>, records: &Arc<Records>) {
     let ids: Vec<String> = std::fs::read_dir(self.folder())
       .into_iter()
       .flatten()
@@ -191,20 +200,84 @@ impl AsyncCalls {
       .filter(|id| readable(id))
       .collect();
 
-    for id in ids {
-      let place = self.place(&id);
-      let Some(request) = read::<Kept>(&place.join(REQUEST)) else {
-        continue;
-      };
+    let followed = {
+      let mut theirs = self.theirs();
 
-      match read::<End>(&place.join(END)) {
-        Some(end) if matches!(end.wake, Wake::Owed { .. }) => {
-          tokio::spawn(Arc::clone(self).deliver(Arc::clone(host), request, end, None));
-        }
-        Some(_) => {}
-        None => self.left_running(host, records, request),
+      theirs.extend(ids.into_iter().filter(|id| !self.take_over(host, records, id)));
+      !theirs.is_empty()
+    };
+
+    if followed {
+      tokio::spawn(Arc::clone(self).follow(Arc::clone(host), Arc::clone(records)));
+    }
+  }
+
+  fn theirs(&self) -> MutexGuard<'_, BTreeSet<String>> {
+    self.theirs.lock().expect("the followed calls are held")
+  }
+
+  // The followed records looked at until each is taken over, or this host stops and leaves them to the next.
+  async fn follow(self: Arc<Self>, host: Arc<Host>, records: Arc<Records>) {
+    loop {
+      tokio::select! {
+        () = host.drain.stopping() => return,
+        () = tokio::time::sleep(FOLLOW) => {}
+      }
+
+      let mut theirs = self.theirs();
+
+      theirs.retain(|id| !self.take_over(&host, &records, id));
+
+      if theirs.is_empty() {
+        return;
       }
     }
+  }
+
+  // The record of `id` made this host's and done with: its run taken up or ended where it has no end, its wake asked
+  // where one is owed. False where its owner still stands and may yet have something to do with it.
+  fn take_over(self: &Arc<Self>, host: &Arc<Host>, records: &Records, id: &str) -> bool {
+    let place = self.place(id);
+    let Some(mut request) = read::<Kept>(&place.join(REQUEST)) else {
+      return true;
+    };
+
+    if request.host.as_deref().is_some_and(|owner| host.earlier.stands(owner)) {
+      return read::<End>(&place.join(END)).is_some_and(|end| matches!(end.wake, Wake::Queued { .. }));
+    }
+
+    // Read only now, the owner known gone or the call let go: what it wrote of the end is all there is.
+    let end = read::<End>(&place.join(END));
+
+    if end.as_ref().is_some_and(|end| matches!(end.wake, Wake::Queued { .. })) {
+      return true;
+    }
+
+    self.own(&mut request, Some(host.drain.instance()));
+
+    match end {
+      Some(end) => {
+        tokio::spawn(Arc::clone(self).deliver(Arc::clone(host), request, end, None));
+      }
+      None => self.left_running(host, records, request),
+    }
+
+    true
+  }
+
+  // The record kept under its new owner, or none.
+  fn own(&self, request: &mut Kept, owner: Option<&str>) {
+    request.host = owner.map(str::to_owned);
+
+    if let Err(why) = keep(&self.place(&request.id).join(REQUEST), request) {
+      eprintln!("mcp-host: the owner of `{}` could not be kept: {why}", request.id);
+    }
+  }
+
+  // A stopping host's call let go, everything it came to already kept, for the serving host to take over.
+  fn let_go(&self, mut request: Kept) {
+    self.own(&mut request, None);
+    self.running.lock().expect("the running calls are held").remove(&request.id);
   }
 
   // One call the previous host left with no end.
@@ -259,7 +332,7 @@ impl AsyncCalls {
   }
 
   // The run of one entered call in a task of its own, to what `asked` comes to or the cancel before it. A call
-  // that may be taken up again is left with no end at the host's stop, for the host started next; dropping the
+  // that may be taken up again is let go with no end at the host's stop, for the serving host; dropping the
   // asking ends the call's process group, as a caller's going does.
   fn run(
     self: &Arc<Self>,
@@ -275,17 +348,20 @@ impl AsyncCalls {
     tokio::spawn(async move {
       let started = Instant::now();
       // A canceller let go of without a cancel leaves the asking to answer.
-      let (ran, told) = tokio::select! {
+      let came = tokio::select! {
         biased;
-        Ok(cancel) = cancelled => (Some(Err(Refusal::Cancelled(cancel.why))), Some(cancel.told)),
-        () = host.drain.stopping(), if taken_up_again => return,
-        ran = asked => (ran, None),
+        Ok(cancel) = cancelled => Some((Some(Err(Refusal::Cancelled(cancel.why))), Some(cancel.told))),
+        () = host.drain.stopping(), if taken_up_again => None,
+        ran = asked => Some((ran, None)),
       };
-
       // The asking itself ends at the stop too, and may be seen to have ended before the stop is seen here.
-      if taken_up_again && host.drain.is_stopping() && matches!(ran, Some(Err(Refusal::Failed(_)))) {
+      let came = came.filter(|(ran, _)| {
+        !(taken_up_again && host.drain.is_stopping() && matches!(ran, Some(Err(Refusal::Failed(_)))))
+      });
+      let Some((ran, told)) = came else {
+        calls.let_go(request);
         return;
-      }
+      };
 
       let id = &request.id;
       let ended = match ran {
@@ -346,6 +422,7 @@ impl AsyncCalls {
       agent: asked.agent,
       via: asked.via,
       started_at: now_ms() as i64,
+      host: Some(host.drain.instance().to_owned()),
     };
     let place = self.place(&id);
 
@@ -367,10 +444,36 @@ impl AsyncCalls {
 
   /// One call cancelled by the issuer, as `POST /uses/{id}/cancel` asks: a call still running ended where it stands
   /// and kept `cancelled`, its summary saying so with `reason` where one is given, its wake owed as any end's is; a
-  /// call that already ended left as it stands. Answers the call as `one` does once its end is kept, or none where
-  /// the host keeps no call of that id.
-  pub async fn cancel(&self, id: &str, reason: Option<&str>) -> Option<Value> {
-    let request: Kept = read(&self.place(id).join(REQUEST)).filter(|_| readable(id))?;
+  /// call that already ended left as it stands. One a stopped host owns is asked of that host. Answers the call as
+  /// `one` does once its end is kept, or none where the host keeps no call of that id; fails where the owner did not
+  /// answer.
+  pub async fn cancel(
+    self: &Arc<Self>,
+    host: &Arc<Host>,
+    records: &Records,
+    id: &str,
+    reason: Option<&str>,
+  ) -> Result<Option<Value>, String> {
+    let place = self.place(id);
+    let Some(request) = read::<Kept>(&place.join(REQUEST)).filter(|_| readable(id)) else {
+      return Ok(None);
+    };
+
+    if self.theirs().contains(id) {
+      if let Some(owner) = &request.host
+        && read::<End>(&place.join(END)).is_none()
+      {
+        host.earlier.cancel_use(owner, id, reason).await?;
+      }
+
+      // Let go meanwhile, it is this host's to cancel.
+      let mut theirs = self.theirs();
+
+      if theirs.contains(id) && self.take_over(host, records, id) {
+        theirs.remove(id);
+      }
+    }
+
     let canceller = self
       .running
       .lock()
@@ -388,7 +491,7 @@ impl AsyncCalls {
       }
     }
 
-    self.one(id)
+    Ok(self.one(id))
   }
 
   /// Every call kept, oldest first, each as `one` answers it.
@@ -414,14 +517,21 @@ impl AsyncCalls {
     let place = self.place(id);
     let request: Kept = read(&place.join(REQUEST))?;
     let end: Option<End> = read(&place.join(END));
+    // With no end, a call runs here or is one followed: owned by a stopped host, or let go by it just now.
+    let runs = || {
+      self.theirs().contains(id)
+        || self.running.lock().expect("the running calls are held").contains_key(id)
+    };
     let state = match &end {
       Some(end) => end.state.clone(),
-      None if self.running.lock().expect("the running calls are held").contains_key(id) => {
-        "running".to_owned()
-      }
+      None if runs() => "running".to_owned(),
       None => "lost".to_owned(),
     };
-    let mut answer = serde_json::to_value(&request).ok()?;
+    let mut answer = serde_json::to_value(Kept {
+      host: None,
+      ..request
+    })
+    .ok()?;
 
     answer["state"] = json!(state);
 
@@ -435,8 +545,8 @@ impl AsyncCalls {
   }
 
   // The wake of `end` asked until the receiver queues it, the end kept again after every try. The first try is
-  // made while `held` holds the host's stop; the tries after it end at the stop, the wake left owed on disk for the
-  // host started next.
+  // made while `held` holds the host's stop; a stopping host tries no more once one has failed, and lets the call go
+  // with its wake owed for the host that serves.
   async fn deliver(self: Arc<Self>, host: Arc<Host>, request: Kept, mut end: End, mut held: Option<Held>) {
     let place = self.place(&request.id).join(END);
     let mut wait = self.tries.first_wait;
@@ -467,15 +577,19 @@ impl AsyncCalls {
         eprintln!("mcp-host: the end of `{}` could not be kept: {why}", request.id);
       }
 
-      drop(held.take());
-
       if failed.is_none() {
         return;
       }
 
+      if host.drain.is_stopping() {
+        return self.let_go(request);
+      }
+
+      drop(held.take());
+
       tokio::select! {
         () = tokio::time::sleep(wait) => {}
-        () = host.drain.stopping() => return,
+        () = host.drain.stopping() => return self.let_go(request),
       }
 
       wait = (wait * 2).min(LONGEST_WAIT);

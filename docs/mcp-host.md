@@ -337,7 +337,7 @@ issues it and keeps it standing, and the process reads its token from the file t
     and its connection standing until the call has answered;
   - a call a call in hand makes through its call-back socket, which stands as long as that call does;
   - an asynchronous call, as far as its answer kept, its end kept with its wake owed and the wake asked once; a
-    wake still owed then is not waited on, since the host started next asks it again (`docs/api.md`,
+    wake still owed then is not waited on, since the serving host asks it again (`docs/api.md`,
     「Asynchronous calls」);
   - a scheduled call.
 - **A stopping host stays reachable on a socket of its own.** Every host stands `hosts/<instance>.sock` beside the
@@ -360,8 +360,8 @@ issues it and keeps it standing, and the process reads its token from the file t
   would wait on it in turn. An entry's `ends_at_stop` (`docs/api.md`, 「The manifest」) says its calls do not hold
   the stop: at the first moment of the stop the call's process group is ended and the call answers as failed,
   saying the host stopped. What the call started outside its group goes on. Nothing else is ended by a stop.
-  An asynchronous call of an entry that also declares `idempotent` is not answered at the stop: the host started
-  next takes it up again (`docs/api.md`, 「Asynchronous calls」).
+  An asynchronous call of an entry that also declares `idempotent` is not answered at the stop: the serving host
+  takes it up again (`docs/api.md`, 「Asynchronous calls」).
 - **A call whose caller is gone holds nothing.** Where what asked a call goes before the call answers, the host ends
   the call's process group at once and lets go of the call, so it no longer holds the stop or counts in
   `callsInHand`. An entry's `unbounded` changes none of this. The host learns its caller is gone on each road:

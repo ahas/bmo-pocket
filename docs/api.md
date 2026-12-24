@@ -155,13 +155,19 @@ service's delegation chain (「The CLI」, 「An app on the delegation chain」)
   `--wake-retry-ms` names, to a minute. Once queued the end's `wake` reads `{id}`, the instruction's id. A wake
   whose queuing answer was lost is asked again, so the receiver may queue it twice; it is never left untold.
 - **A call that may be taken up again** is one of an entry declaring both `ends_at_stop` and `idempotent`, of a
-  tool that is no server and no account's personal tool. The host's stop ends its process and keeps no end; the host started next runs it again
-  under the same id, record, memory, room and agent, handing the tool `first_asked_at`, once the account service
-  has answered for it. It is `running` meanwhile and can be cancelled.
-- **At its start the host settles every record it keeps** before it serves. A call with no end stood running when
-  the previous host ended: one that may be taken up again is, or is ended `cancelled` where its record no longer
-  stands, and any other is ended `lost`, the summary saying why and the wake owed. Every owed wake is asked again,
-  as above. A stop leaves an owed wake on disk for the host started next.
+  tool that is no server and no account's personal tool. The host's stop ends its process, keeps no end and lets the
+  call go; the serving host runs it again under the same id, record, memory, room and agent, handing the tool
+  `first_asked_at`, once the account service has answered for it. It is `running` meanwhile and can be cancelled.
+- **Each call kept has one owner,** the host that runs it or owes its wake, named in `request.json`. A stopping host
+  ends what it runs and asks the wake once; one that fails it lets the call go with the wake owed, and the serving
+  host takes it over.
+- **At its start the host settles every record it keeps** before it serves. One whose owner is a stopped host still
+  standing is left to it, looked at each second, and taken over once that host lets it go or ends. For any other, a
+  call with no end stood running when its host ended or was let go: one that may be taken up again is, or is ended
+  `cancelled` where its record no longer stands, and any other is ended `lost`, the summary saying why and the wake
+  owed. Every owed wake is asked again, as above.
+- **A cancel of a call a stopped host owns is asked of that host;** where it does not answer, the cancel is answered
+  500 `failed`.
 - **`GET /use`** answers `{items}`: every call the token's session asked, oldest first, each as `GET /use/{id}`
   answers it. **`GET /use/{id}`** answers one call: the request's fields, `state` (`running`, `done`, `refused`,
   `failed` or `cancelled`, or `lost` for one that stood running when the host died), and, once it ended, `endedAt`, `summary` and

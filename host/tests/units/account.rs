@@ -716,7 +716,7 @@ async fn taken_up_while_the_account_service_is_down(account: Option<&str>) {
   );
   let fixture = Fixture::judged_by(&manifest, stand.account());
   let dir = tempfile::tempdir().unwrap();
-  let records = Records::load(dir.path()).unwrap();
+  let records = Arc::new(Records::load(dir.path()).unwrap());
   let mut session = fixture.session(&["notes.read"], &[]);
 
   session.owner_account = account.map(str::to_owned);

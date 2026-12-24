@@ -112,6 +112,35 @@ impl Earlier {
     !self.seen.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
   }
 
+  /// Whether the host of this instance stands.
+  pub fn stands(&self, instance: &str) -> bool {
+    self.seen.lock().unwrap_or_else(PoisonError::into_inner).contains_key(instance)
+  }
+
+  /// The asynchronous call of this id cancelled by the host of `instance`, which owns it; nothing where that host
+  /// stands no more.
+  pub async fn cancel_use(&self, instance: &str, id: &str, reason: Option<&str>) -> Result<(), String> {
+    let client = {
+      let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+
+      seen.get(instance).map(|one| one.client.clone())
+    };
+    let Some(client) = client else {
+      return Ok(());
+    };
+    let asked = serde_json::json!({ "reason": reason });
+    let path = format!("/uses/{id}/cancel");
+    let unreached = |why: String| format!("the stopping host holding call {id} did not cancel it: {why}");
+
+    match tokio::time::timeout(PATIENCE, client.ask(Method::POST, &path, Some(&asked))).await {
+      Ok(Ok(reply)) if matches!(reply.status, StatusCode::OK | StatusCode::NOT_FOUND) => Ok(()),
+      Ok(Ok(reply)) => Err(unreached(format!("it answered {}", reply.status))),
+      Ok(Err(Failure::Unreachable(why))) if ended(&why) => Ok(()),
+      Ok(Err(why)) => Err(unreached(why.to_string())),
+      Err(_) => Err(unreached("it did not answer in time".to_owned())),
+    }
+  }
+
   /// Every call the other hosts last named.
   pub fn in_hand(&self) -> Vec<CallInHand> {
     let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);

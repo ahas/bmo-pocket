@@ -14,6 +14,7 @@ use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 
+use super::processes::{ask_to_stop, exited, stopped_listening};
 use super::{
   HOLDER_SCRIPT, Running, Scratch, alive, control, end_of, issue, issued_ask, on_tools_face, place, record,
   tools_face, until,
@@ -589,6 +590,14 @@ input = "any.json"
 capabilities = ["garden.read"]
 hints = { read_only = true }
 ends_at_stop = true
+
+[[entry]]
+namespace = "garden"
+name = "stay"
+description = "Waits until it is released, holding the stop."
+input = "any.json"
+capabilities = ["garden.read"]
+hints = { read_only = true }
 "#;
 
 // Keeps what each run was told of the first asking, a line each, then its pid, and answers once released.
@@ -838,4 +847,110 @@ async fn one_call_in_hand_is_cancelled_by_its_id_and_the_others_answer() {
   let answer = bystander.await.unwrap().json().unwrap();
 
   assert_eq!(answer["result"]["content"][0]["text"], "bystander ended");
+}
+
+// "a stopping host tries an owed wake no more once it has failed" and "A cancel of a call a stopped host owns is
+// asked of that host" (docs/api.md, 「Asynchronous calls」): beside a first host still holding a call, one that ended
+// in it with the receiver down is told once by the second and never lost, and a cancel asked of the second ends the
+// one still running in the first.
+#[tokio::test]
+async fn a_stopping_hosts_calls_are_told_once_and_cancelled_through_the_serving_one() {
+  let scratch = Scratch::new();
+  let receiver = Receiver::closed().await;
+
+  receiver.publish(&scratch);
+
+  let (mut first, token) = waiting_host(&scratch).await;
+  let ended = wait_call(&scratch, &first, &token, "ended", false).await;
+  let held = wait_call(&scratch, &first, &token, "held", false).await;
+  let file = |end: &str| scratch.data.path().join(end);
+
+  written(&file("ended.started")).await;
+
+  let pid = written(&file("held.started")).await;
+
+  ask_to_stop(&first);
+  until("the first host to stop listening", || stopped_listening(&first)).await;
+
+  let second = scratch.start_with(&["--wake-retry-ms", "20", "--wake-try-ms", "200"]);
+  let read = format!("/use/{ended}");
+  let (_, call) = read_on_tools_face(second.port, &token, &read).await;
+
+  assert_eq!(call["state"], "running", "{call}");
+  assert!(call.get("host").is_none(), "{call}");
+  fs::write(file("ended.released"), "").unwrap();
+
+  // Asked again after the one try of the first host, so the second holds the wake.
+  until("the wake taken over", || {
+    let end = end_of(&scratch, &ended);
+
+    async move { end.is_some_and(|end| end["wake"]["tries"].as_u64() >= Some(3)) }
+  })
+  .await;
+  receiver.open();
+  assert_eq!(woken(&receiver, &ended).await["state"], "done");
+  assert!(first.child.try_wait().unwrap().is_none());
+
+  let path = format!("/uses/{held}/cancel");
+  let cancelled = control(&second, Method::POST, &path, Some(&second.issuer), None).await;
+  let call = cancelled.json().unwrap();
+
+  assert_eq!((cancelled.status, &call["state"]), (StatusCode::OK, &json!("cancelled")), "{call}");
+  until("the held call's process to end", || {
+    let pid = pid.clone();
+
+    async move { !alive(&pid) }
+  })
+  .await;
+  assert_eq!(woken(&receiver, &held).await["state"], "cancelled");
+  exited(&mut first).await;
+  assert_eq!(receiver.queued().len(), 2);
+}
+
+// "A call that may be taken up again" (docs/api.md, 「Asynchronous calls」): the serving host takes it up while the
+// stopped one still holds another call.
+#[tokio::test]
+async fn a_call_let_go_is_taken_up_while_the_stopped_host_still_holds_another() {
+  let scratch = Scratch::new();
+  let receiver = Receiver::closed().await;
+  let (mut first, token) = resumable_host(&scratch, &receiver).await;
+  let released = scratch.data.path().join("stay.released");
+  let arguments = json!({
+    "started": scratch.data.path().join("stay.started").to_string_lossy(),
+    "released": released.to_string_lossy(),
+  });
+  let asked = json!({ "tool": "garden/stay", "arguments": arguments });
+  let (status, stay) = on_tools_face(first.port, token.clone(), "/use", asked).await;
+
+  assert_eq!(status, StatusCode::OK, "{stay}");
+  written(&scratch.data.path().join("stay.started")).await;
+
+  let (id, _) = held_call(&scratch, &first, &token, "garden/wait").await;
+  let started = scratch.data.path().join("garden-wait.started");
+  let before = written(&started).await;
+
+  ask_to_stop(&first);
+  until("the first host to stop listening", || stopped_listening(&first)).await;
+
+  let second = scratch.start();
+
+  until("the call taken up", || {
+    let now = fs::read_to_string(&started).unwrap_or_default();
+    let taken = !now.is_empty() && now != before;
+
+    async move { taken }
+  })
+  .await;
+  assert!(first.child.try_wait().unwrap().is_none());
+  fs::write(scratch.data.path().join("released"), "").unwrap();
+  assert_eq!(woken(&receiver, &id).await["state"], "done");
+  fs::write(&released, "").unwrap();
+  exited(&mut first).await;
+
+  let stay = format!("/use/{}", stay["id"].as_str().unwrap());
+
+  until("the other call's end", || async {
+    read_on_tools_face(second.port, &token, &stay).await.1["state"] == "done"
+  })
+  .await;
 }
