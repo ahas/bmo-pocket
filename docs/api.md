@@ -154,9 +154,14 @@ service's delegation chain (「The CLI」, 「An app on the delegation chain」)
   unanswered for thirty seconds, or what `--wake-try-ms` names, all alike, the wait doubling from a second, or what
   `--wake-retry-ms` names, to a minute. Once queued the end's `wake` reads `{id}`, the instruction's id. A wake
   whose queuing answer was lost is asked again, so the receiver may queue it twice; it is never left untold.
-- **At its start the host settles every record it keeps** before it serves: a call with no end, which stood running
-  when the previous host died, is ended `lost`, its summary saying so, and its wake owed; and every owed wake is
-  asked again, as above. A stop leaves an owed wake on disk for the host started next.
+- **A call that may be taken up again** is one of an entry declaring both `ends_at_stop` and `idempotent`, of a
+  tool that is no server. The host's stop ends its process and keeps no end; the host started next runs it again
+  under the same id, record, memory, room and agent, handing the tool `first_asked_at`, once the account service
+  has answered for it. It is `running` meanwhile and can be cancelled.
+- **At its start the host settles every record it keeps** before it serves. A call with no end stood running when
+  the previous host ended: one that may be taken up again is, or is ended `cancelled` where its record no longer
+  stands, and any other is ended `lost`, the summary saying why and the wake owed. Every owed wake is asked again,
+  as above. A stop leaves an owed wake on disk for the host started next.
 - **`GET /use`** answers `{items}`: every call the token's session asked, oldest first, each as `GET /use/{id}`
   answers it. **`GET /use/{id}`** answers one call: the request's fields, `state` (`running`, `done`, `refused`,
   `failed` or `cancelled`, or `lost` for one that stood running when the host died), and, once it ended, `endedAt`, `summary` and
@@ -827,7 +832,7 @@ answers as the tool did.
 | `timeout` | integer | Read and given no effect |
 | `unbounded` | boolean | Read and given no effect: every call waits for its own answer, and ends with its caller (`docs/mcp-host.md`, 「The host's stop」) |
 | `system` | boolean | For the system alone: shown to no session, reached through the call-back socket and `POST /tool-calls` |
-| `ends_at_stop` | boolean | A call of it may wait on what stops the host, so it does not hold the host's stop: it is ended as the stop begins and answers as failed (`docs/mcp-host.md`, 「The host's stop」) |
+| `ends_at_stop` | boolean | A call of it may wait on what stops the host, so it does not hold the host's stop: it is ended as the stop begins and answers as failed, unless it is taken up again (「Asynchronous calls」; `docs/mcp-host.md`, 「The host's stop」) |
 
 - **`[entry.bundle.<capability>]`:** the narrower form a record holding that capability is shown the entry in:
   `shown`, the arguments it shows, and `required`, those it requires.

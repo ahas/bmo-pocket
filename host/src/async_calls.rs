@@ -20,7 +20,7 @@ use crate::error::HostError;
 use crate::files;
 use crate::handler::{Host, Refusal};
 use crate::outbound::{Call, exchange};
-use crate::records::now_ms;
+use crate::records::{Records, now_ms};
 
 /// The folder the calls stand under, inside the data root.
 pub const FOLDER: &str = "use";
@@ -145,6 +145,12 @@ impl Wake {
 /// What cancels one running call: the cancel handed to its run.
 type Canceller = tokio::sync::oneshot::Sender<Cancel>;
 
+/// The cancel a run waits for.
+type Cancelled = tokio::sync::oneshot::Receiver<Cancel>;
+
+/// What a run came to: the tool's answer or the host's refusal, or none where its session no longer holds the tool.
+type Ran = Option<Result<Value, Refusal>>;
+
 /// A cancel as its run receives it: why, in the sentence its summary keeps, and who to tell once its end is kept.
 struct Cancel {
   why: String,
@@ -173,9 +179,10 @@ impl AsyncCalls {
     }
   }
 
-  /// Every record kept settled before the host serves: a call with no end, which stood running when the previous
-  /// host died, ended `lost` with its wake owed; and every owed wake asked again until the receiver queues it.
-  pub fn settle(self: &Arc<Self>, host: &Arc<Host>) {
+  /// Every record kept settled before the host serves. A call with no end stood running when the previous host
+  /// ended: one that may be taken up again runs on under its record, or is kept `cancelled` where the record no
+  /// longer stands; any other is kept `lost`. Every owed wake is asked again until the receiver queues it.
+  pub fn settle(self: &Arc<Self>, host: &Arc<Host>, records: &Records) {
     let ids: Vec<String> = std::fs::read_dir(self.folder())
       .into_iter()
       .flatten()
@@ -189,28 +196,120 @@ impl AsyncCalls {
       let Some(request) = read::<Kept>(&place.join(REQUEST)) else {
         continue;
       };
-      let end = match read::<End>(&place.join(END)) {
-        Some(end) => end,
-        None => {
-          let end = End {
-            ended_at: now_ms() as i64,
-            state: "lost".to_owned(),
-            summary: line(&format!("{} was lost: its host died before it ended", request.tool)),
-            wake: Wake::fresh(),
-          };
 
-          if let Err(why) = keep(&place.join(END), &end) {
-            eprintln!("mcp-host: the end of lost `{id}` could not be kept: {why}");
-          }
-
-          end
+      match read::<End>(&place.join(END)) {
+        Some(end) if matches!(end.wake, Wake::Owed { .. }) => {
+          tokio::spawn(Arc::clone(self).deliver(Arc::clone(host), request, end, None));
         }
-      };
-
-      if matches!(end.wake, Wake::Owed { .. }) {
-        tokio::spawn(Arc::clone(self).deliver(Arc::clone(host), request, end, None));
+        Some(_) => {}
+        None => self.left_running(host, records, request),
       }
     }
+  }
+
+  // One call the previous host left with no end.
+  fn left_running(self: &Arc<Self>, host: &Arc<Host>, records: &Records, request: Kept) {
+    let taken_up =
+      host.every().iter().any(|entry| entry.full_name() == request.tool && entry.taken_up_again());
+    let ended = if !taken_up {
+      lost(&request.tool)
+    } else if let Some(session) = records.by_id(&request.session) {
+      let cancelled = self.enter(&request.id);
+      let asked = taken_up_under(Arc::clone(host), session, request.clone(), self.tries.first_wait);
+
+      self.run(Arc::clone(host), request, cancelled, true, asked);
+      return;
+    } else {
+      ("cancelled", line(&format!("{} was cancelled: its caller is gone", request.tool)))
+    };
+    let end = self.keep_end(&request.id, ended);
+
+    tokio::spawn(Arc::clone(self).deliver(Arc::clone(host), request, end, None));
+  }
+
+  // The call `id` entered among the running ones, answering the cancel its run waits for.
+  fn enter(&self, id: &str) -> Cancelled {
+    let (canceller, cancelled) = tokio::sync::oneshot::channel::<Cancel>();
+
+    self
+      .running
+      .lock()
+      .expect("the running calls are held")
+      .insert(id.to_owned(), Some(canceller));
+
+    cancelled
+  }
+
+  // The end of `id` kept, its wake owed.
+  fn keep_end(&self, id: &str, (state, summary): (&str, String)) -> End {
+    let end = End {
+      ended_at: now_ms() as i64,
+      state: state.to_owned(),
+      summary,
+      wake: Wake::fresh(),
+    };
+
+    if let Err(why) = keep(&self.place(id).join(END), &end) {
+      eprintln!("mcp-host: the end of `{id}` could not be kept: {why}");
+    }
+
+    end
+  }
+
+  // The run of one entered call in a task of its own, to what `asked` comes to or the cancel before it. A call
+  // that may be taken up again is left with no end at the host's stop, for the host started next; dropping the
+  // asking ends the call's process group, as a caller's going does.
+  fn run(
+    self: &Arc<Self>,
+    host: Arc<Host>,
+    request: Kept,
+    cancelled: Cancelled,
+    taken_up_again: bool,
+    asked: impl Future<Output = Ran> + Send + 'static,
+  ) {
+    let calls = Arc::clone(self);
+    let finishing = host.drain.finishing();
+
+    tokio::spawn(async move {
+      let started = Instant::now();
+      // A canceller let go of without a cancel leaves the asking to answer.
+      let (ran, told) = tokio::select! {
+        biased;
+        Ok(cancel) = cancelled => (Some(Err(Refusal::Cancelled(cancel.why))), Some(cancel.told)),
+        () = host.drain.stopping(), if taken_up_again => return,
+        ran = asked => (ran, None),
+      };
+
+      // The asking itself ends at the stop too, and may be seen to have ended before the stop is seen here.
+      if taken_up_again && host.drain.is_stopping() && matches!(ran, Some(Err(Refusal::Failed(_)))) {
+        return;
+      }
+
+      let id = &request.id;
+      let ended = match ran {
+        None => lost(&request.tool),
+        Some(ran) => {
+          let (answer, state, summary) = answered(&request.tool, ran);
+
+          if let Err(why) = keep(&calls.place(id).join(ANSWER), &answer) {
+            let spent = started.elapsed().as_millis();
+
+            eprintln!("mcp-host: the answer of `{id}` could not be kept: {why} (after {spent} ms)");
+          }
+
+          (state, summary)
+        }
+      };
+      let end = calls.keep_end(id, ended);
+
+      calls.running.lock().expect("the running calls are held").remove(id);
+
+      if let Some(told) = told {
+        let _ = told.send(());
+      }
+
+      calls.deliver(host, request, end, Some(finishing)).await;
+    });
   }
 
   fn folder(&self) -> PathBuf {
@@ -249,75 +348,17 @@ impl AsyncCalls {
     let place = self.place(&id);
 
     keep(&place.join(REQUEST), &request)?;
-    let (canceller, cancelled) = tokio::sync::oneshot::channel::<Cancel>();
 
-    self
-      .running
-      .lock()
-      .expect("the running calls are held")
-      .insert(id.clone(), Some(canceller));
-
-    let calls = Arc::clone(self);
+    let cancelled = self.enter(&id);
+    let taken_up_again = found.taken_up_again();
     let arguments = Value::Object(asked.arguments);
-    let under = id.clone();
-    let kept = place.clone();
-    let finishing = host.drain.finishing();
+    let attempted = {
+      let host = Arc::clone(&host);
 
-    tokio::spawn(async move {
-      let started = Instant::now();
-      // A cancel ends the attempt where it stands: dropping it ends the call's process group, as a caller's going
-      // does. A canceller let go of without a cancel leaves the attempt to answer.
-      let (run, told) = tokio::select! {
-        run = host.attempt(&found, &session, arguments) => (run, None),
-        Ok(cancel) = cancelled => (Err(Refusal::Cancelled(cancel.why)), Some(cancel.told)),
-      };
-      let (answer, state, summary) = match run {
-        Ok(result) => {
-          let summary = answered_summary(&request.tool, &result);
-          (result, "done", summary)
-        }
-        Err(refusal) => {
-          let why = refusal.said().to_owned();
-          let (code, state) = match &refusal {
-            Refusal::Misfit(_) => ("arguments-misfit", "refused"),
-            Refusal::Denied(_) => ("grant-refused", "refused"),
-            Refusal::Unheld(_) => ("capability-refused", "refused"),
-            Refusal::Withheld(_) => ("app-withheld", "refused"),
-            Refusal::Failed(_) => ("tool-failed", "refused"),
-            Refusal::Cancelled(_) => ("cancelled", "cancelled"),
-          };
-          let summary = match refusal {
-            Refusal::Cancelled(_) => line(first_line(&why)),
-            _ => line(&format!("{} was refused: {code}: {}", request.tool, first_line(&why))),
-          };
-          (json!({ "code": code, "error": why }), state, summary)
-        }
-      };
-      let spent = started.elapsed().as_millis();
+      async move { Some(host.attempt(&found, &session, arguments).await) }
+    };
 
-      if let Err(why) = keep(&kept.join(ANSWER), &answer) {
-        eprintln!("mcp-host: the answer of `{under}` could not be kept: {why} (after {spent} ms)");
-      }
-
-      let end = End {
-        ended_at: now_ms() as i64,
-        state: state.to_owned(),
-        summary,
-        wake: Wake::fresh(),
-      };
-
-      if let Err(why) = keep(&kept.join(END), &end) {
-        eprintln!("mcp-host: the end of `{under}` could not be kept: {why}");
-      }
-
-      calls.running.lock().expect("the running calls are held").remove(&under);
-
-      if let Some(told) = told {
-        let _ = told.send(());
-      }
-
-      calls.deliver(host, request, end, Some(finishing)).await;
-    });
+    self.run(host, request, cancelled, taken_up_again, attempted);
 
     Ok(json!({ "id": id, "state": "running", "record": place.display().to_string() }))
   }
@@ -488,6 +529,61 @@ fn readable(id: &str) -> bool {
 
 fn well_formed(character: char) -> bool {
   character.is_ascii_alphanumeric() || matches!(character, '_' | '-')
+}
+
+// A call an earlier host left running, asked again under its record with the moment it was first asked, once the
+// account service has answered for the session and the tool; the wait between tries doubles to a minute.
+async fn taken_up_under(host: Arc<Host>, session: Arc<Session>, request: Kept, first_wait: Duration) -> Ran {
+  let mut wait = first_wait;
+  // What the session reaches is found only once its person is judged.
+  let entry = loop {
+    if host.account.renew(&session).await {
+      let entry = host.find_full(&session, &request.tool, true)?;
+
+      if host.account.judge_unheld(&entry.tool, &entry.capabilities()).await.is_ok() {
+        break entry;
+      }
+    }
+
+    tokio::time::sleep(wait).await;
+    wait = (wait * 2).min(LONGEST_WAIT);
+  };
+  let arguments = Value::Object(request.arguments);
+  let first_asked_at = u64::try_from(request.started_at).ok();
+
+  Some(host.attempt_again(&entry, &session, arguments, first_asked_at).await)
+}
+
+// The end of a call that stood running when its host died.
+fn lost(tool: &str) -> (&'static str, String) {
+  ("lost", line(&format!("{tool} was lost: its host died before it ended")))
+}
+
+// What a run's answer is kept as, and the state and summary of its end.
+fn answered(tool: &str, ran: Result<Value, Refusal>) -> (Value, &'static str, String) {
+  let refusal = match ran {
+    Ok(result) => {
+      let summary = answered_summary(tool, &result);
+
+      return (result, "done", summary);
+    }
+    Err(refusal) => refusal,
+  };
+  let why = refusal.said().to_owned();
+  let (code, state) = match &refusal {
+    Refusal::Misfit(_) => ("arguments-misfit", "refused"),
+    Refusal::Denied(_) => ("grant-refused", "refused"),
+    Refusal::Unheld(_) => ("capability-refused", "refused"),
+    Refusal::Withheld(_) => ("app-withheld", "refused"),
+    Refusal::Failed(_) => ("tool-failed", "refused"),
+    Refusal::Cancelled(_) => ("cancelled", "cancelled"),
+  };
+  let summary = match refusal {
+    Refusal::Cancelled(_) => line(first_line(&why)),
+    _ => line(&format!("{tool} was refused: {code}: {}", first_line(&why))),
+  };
+
+  (json!({ "code": code, "error": why }), state, summary)
 }
 
 // The line a wake carries for an answer: the tool and the first line of the first text it answered.

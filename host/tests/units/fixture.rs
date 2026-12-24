@@ -241,6 +241,11 @@ pub const ISSUER: &str = "issuer-token-of-the-fixture";
 pub const CONSOLE: &str = "console-token-of-the-fixture";
 
 impl Fixture {
+  /// The data root the fixture's asynchronous calls are kept under.
+  pub fn calls_root(&self) -> PathBuf {
+    self.dir.path().join("calls")
+  }
+
   /// A call kept as the tools face keeps one, its request under the fixture's calls asked at `started_at`, ended
   /// where `end` is given: the state, the summary and when it ended.
   pub fn kept_call(

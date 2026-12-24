@@ -267,7 +267,7 @@ async fn asking(
   // An external server's tool is asked for its calls alone, on its registration's connection.
   if let Some(external) = &tool.external {
     return match asked {
-      Asked::Call { entry, arguments } => external.call(&entry, arguments).await,
+      Asked::Call { entry, arguments, .. } => external.call(&entry, arguments).await,
       _ => Err("an external server's tool is asked for its calls alone".to_owned()),
     };
   }
@@ -279,7 +279,7 @@ async fn asking(
     _ => keeping.helpers(host, tool, session).await?,
   };
 
-  if let (Mode::Server, Asked::Call { entry, arguments }) = (tool.manifest.tool.mode, &asked) {
+  if let (Mode::Server, Asked::Call { entry, arguments, .. }) = (tool.manifest.tool.mode, &asked) {
     let name = entry.rsplit('/').next().unwrap_or(entry).to_owned();
 
     return keeping.served(host, tool, session, shared, name, arguments.clone()).await;

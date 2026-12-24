@@ -350,6 +350,8 @@ issues it and keeps it standing, and the process reads its token from the file t
   would wait on it in turn. An entry's `ends_at_stop` (`docs/api.md`, 「The manifest」) says its calls do not hold
   the stop: at the first moment of the stop the call's process group is ended and the call answers as failed,
   saying the host stopped. What the call started outside its group goes on. Nothing else is ended by a stop.
+  An asynchronous call of an entry that also declares `idempotent` is not answered at the stop: the host started
+  next takes it up again (`docs/api.md`, 「Asynchronous calls」).
 - **A call whose caller is gone holds nothing.** Where what asked a call goes before the call answers, the host ends
   the call's process group at once and lets go of the call, so it no longer holds the stop or counts in
   `callsInHand`. An entry's `unbounded` changes none of this. The host learns its caller is gone on each road:
@@ -439,7 +441,8 @@ issues it and keeps it standing, and the process reads its token from the file t
 
 - **A call:** one process per call, in a process group of its own, started in the placed folder and handed one
   JSON object on standard input — the protocol version, the kind `call`, the entry's full name, its arguments, the
-  session record, the path of the call's call-back socket and the socket of each shared helper the tool names. It
+  session record, the path of the call's call-back socket and the socket of each shared helper the tool names, and,
+  for a call a host takes up again, `first_asked_at`, when it was first asked in epoch milliseconds. It
   answers one JSON object on standard output, the protocol's tool result, and ends; what it writes on standard
   error goes to the host's log.
   - An exit that is not clean, or an answer that does not read as a tool result, is a failed call, named with its

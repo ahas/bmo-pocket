@@ -201,6 +201,13 @@ impl Records {
     Some((RecordId(hash), found))
   }
 
+  /// The session of the record this id names, where it stands and has not lapsed.
+  pub fn by_id(&self, id: &str) -> Option<Arc<Session>> {
+    let held = self.held.read().expect("the records' lock is never poisoned");
+
+    held.get(id).filter(|session| !session.lapsed(now_ms())).cloned()
+  }
+
   /// Every record that stands, none lapsed among them, in no order, each with the id it is known by.
   pub fn standing(&self) -> Vec<(RecordId, Arc<Session>)> {
     let now = now_ms();

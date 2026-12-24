@@ -429,11 +429,11 @@ async fn serve(
     }
   });
 
-  // The asynchronous calls kept settled before the first request: a call the previous host lost ended so, and
-  // every wake still owed asked again.
+  // The asynchronous calls kept settled before the first request: a call the previous host left running taken up
+  // again or ended, and every wake still owed asked again.
   let calls = Arc::new(AsyncCalls::new(data_root.to_path_buf(), beats.wake));
 
-  calls.settle(&host);
+  calls.settle(&host, &records);
 
   // Every schedule of the catalogue kept, those due called by the host itself.
   let schedules = Arc::new(Schedules::default());

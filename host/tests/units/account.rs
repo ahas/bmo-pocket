@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -16,10 +17,12 @@ use bmo_pocket_client::{ErrorCode, Failure, Pocket, SessionRequest, ToolCallRequ
 use bmo_tool::Session;
 use http::Method;
 use mcp_host::account::{Account, RELATIONS};
+use mcp_host::async_calls::{AsyncCalls, WakeTries};
 use mcp_host::chain::{Chain, capability_subject};
 use mcp_host::handler::{Host, Refusal};
 use mcp_host::owed::Pace;
 use mcp_host::platform_mode::PlatformMode;
+use mcp_host::records::Records;
 use serde_json::{Value, json};
 
 use super::console::send;
@@ -692,6 +695,55 @@ async fn wait_for(mut done: impl FnMut() -> bool) {
   }
 
   panic!("what was waited for did not happen");
+}
+
+// A call an earlier host left running is not refused while the account service does not answer: it waits, and runs
+// once it does.
+#[tokio::test]
+async fn a_call_taken_up_again_waits_for_the_account_service_to_answer() {
+  let stand = Stand::start().await;
+  let manifest = MANIFEST_TEXT.replacen(
+    "hints = { read_only = true }",
+    "hints = { read_only = true, idempotent = true }\nends_at_stop = true",
+    1,
+  );
+  let fixture = Fixture::judged_by(&manifest, stand.account());
+  let dir = tempfile::tempdir().unwrap();
+  let records = Records::load(dir.path()).unwrap();
+  let mut session = fixture.session(&["notes.read"], &[]);
+
+  session.owner_account = Some("7".to_owned());
+
+  let token = records.issue(session).unwrap();
+  let (record, _) = records.get(&token).unwrap();
+
+  stand.person("service:pocket", &[MEMBER_READ]);
+  stand.stood.lock().unwrap().down = true;
+  fixture.kept_call("notes-read_note-1", ("notes/read_note", "tester", 5), json!({ "text": "a" }), None);
+
+  let request = fixture.calls_root().join("use/notes-read_note-1/request.json");
+  let kept = std::fs::read_to_string(&request).unwrap();
+
+  std::fs::write(&request, kept.replace("record-of-the-fixture", &record.0)).unwrap();
+
+  let calls = Arc::new(AsyncCalls::new(
+    fixture.calls_root(),
+    WakeTries {
+      first_wait: Duration::from_millis(1),
+      ..WakeTries::default()
+    },
+  ));
+
+  calls.settle(&fixture.host, &records);
+  wait_for(|| stand.stood.lock().unwrap().asked.len() >= 3).await;
+  assert!(fixture.handed().is_empty());
+  assert_eq!(calls.one("notes-read_note-1").unwrap()["state"], "running");
+
+  stand.stood.lock().unwrap().down = false;
+  wait_for(|| calls.one("notes-read_note-1").unwrap()["state"] != "running").await;
+
+  assert_eq!(calls.one("notes-read_note-1").unwrap()["state"], "done");
+  assert_eq!(fixture.handed().len(), 1);
 }
 
 // The file of the host's own relations: each line one the account service takes from a unit, inside the unit's own

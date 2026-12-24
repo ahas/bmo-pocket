@@ -9,7 +9,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use bmo_pocket_client::{Line, Listing, ReachedBy, Tool, ToolHints};
-use bmo_tool::manifest::Entry as Declared;
+use bmo_tool::manifest::{Entry as Declared, Mode};
 use bmo_tool::protocol::Asked;
 use bmo_tool::{Answer, Held, Hints, Session, Withheld, narrowed};
 use rmcp::model::{
@@ -75,6 +75,14 @@ impl Entry {
 
   pub fn name(&self) -> &str {
     &self.declared().name
+  }
+
+  /// Whether a call of it the host's stop ends may be run again by the host started next: it declares both that it
+  /// does not hold the stop and that a second identical call does what the first did, and no server keeps it.
+  pub fn taken_up_again(&self) -> bool {
+    self.declared().ends_at_stop
+      && self.hints().idempotent == Some(true)
+      && self.tool.manifest.tool.mode != Mode::Server
   }
 
   /// Its name with its namespace before it, as the toolbook names a tool: `<namespace>/<name>`.
@@ -632,6 +640,17 @@ impl Host {
     session: &Session,
     arguments: Value,
   ) -> Result<Value, Refusal> {
+    self.attempt_again(entry, session, arguments, None).await
+  }
+
+  /// The same call, the tool told when it was first asked where an earlier host asked it.
+  pub async fn attempt_again(
+    self: &Arc<Self>,
+    entry: &Entry,
+    session: &Session,
+    arguments: Value,
+    first_asked_at: Option<u64>,
+  ) -> Result<Value, Refusal> {
     if entry.withheld() {
       return Err(Refusal::Withheld(entry.turned_off()));
     }
@@ -659,6 +678,7 @@ impl Host {
     let asked = Asked::Call {
       entry: entry.full_name(),
       arguments,
+      first_asked_at,
     };
 
     match ask(self, &entry.tool, session, asked).await {

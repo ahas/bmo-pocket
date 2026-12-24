@@ -48,10 +48,12 @@ fn what_a_call_is_handed_reads_as_the_host_writes_it() {
     read.asked,
     Asked::Call {
       entry: "garden/shout".into(),
-      arguments: json!({ "text": "a" })
+      arguments: json!({ "text": "a" }),
+      first_asked_at: None
     }
   );
   assert_eq!(serde_json::to_value(&read).unwrap()["kind"], "call");
+  assert!(serde_json::to_value(&read).unwrap().get("first_asked_at").is_none());
   assert_eq!(
     serde_json::from_value::<CallBack>(json!({ "kind": "claim", "address": "https://x" })).unwrap(),
     CallBack::Claim {

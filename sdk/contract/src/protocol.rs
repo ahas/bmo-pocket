@@ -27,7 +27,13 @@ pub const START_VARIABLE: &str = "BMO_TOOL_START";
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Asked {
   /// One entry called with its arguments, answered with the protocol's tool result.
-  Call { entry: String, arguments: Value },
+  Call {
+    entry: String,
+    arguments: Value,
+    /// When the call was first asked, in epoch milliseconds: set only where a host takes an earlier call up again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    first_asked_at: Option<u64>,
+  },
   /// Whether the entry reads this address, answered `{"arguments": …}` or `{"arguments": null}`.
   Claim { entry: String, address: String },
   /// The resources it serves, answered `{"resources": [...]}`.
@@ -167,7 +173,7 @@ pub async fn answer_call(tools: &[&dyn Served], handed: Handed) -> Result<Answer
     shared,
     ..
   } = handed;
-  let Asked::Call { entry, arguments } = asked else {
+  let Asked::Call { entry, arguments, .. } = asked else {
     return Ok(Answer::failure("this executable answers calls alone"));
   };
   let Some(tool) = tools.iter().find(|tool| format!("{}/{}", tool.namespace(), tool.name()) == entry)

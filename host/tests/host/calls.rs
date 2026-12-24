@@ -561,3 +561,185 @@ async fn a_host_stopped_with_a_wake_owed_exits_and_the_host_started_next_queues_
   assert_eq!(queued[0]["said"]["fact"]["state"], "done");
   assert_eq!(end_of(&scratch, &id).unwrap()["wake"], json!({ "id": 1 }));
 }
+
+// Two entries the host's stop does not wait on, one declaring a second call does what the first did and one not.
+const RESUMED_MANIFEST: &str = r#"
+[tool]
+name = "waiter"
+protocol = 1
+language = "python"
+run = ["python3", "waiter.py"]
+
+[[entry]]
+namespace = "garden"
+name = "wait"
+description = "Waits until it is released."
+input = "any.json"
+capabilities = ["garden.read"]
+hints = { read_only = true, idempotent = true }
+ends_at_stop = true
+
+[[entry]]
+namespace = "garden"
+name = "linger"
+description = "Waits until it is released, once."
+input = "any.json"
+capabilities = ["garden.read"]
+hints = { read_only = true }
+ends_at_stop = true
+"#;
+
+// Keeps what each run was told of the first asking, a line each, then its pid, and answers once released.
+const RESUMED_SCRIPT: &str = r#"
+import json, os, sys, time
+
+handed = json.load(sys.stdin)
+given = handed["arguments"]
+open(given["started"] + ".told", "a").write(json.dumps(handed.get("first_asked_at")) + "\n")
+open(given["started"], "w").write(str(os.getpid()))
+
+while not os.path.exists(given["released"]):
+    time.sleep(0.01)
+
+print(json.dumps({"content": [{"type": "text", "text": "released"}], "isError": False}))
+"#;
+
+// A host holding the two entries, the receiver queuing, and a session that holds them.
+async fn resumable_host(scratch: &Scratch, receiver: &Receiver) -> (Running, String) {
+  receiver.publish(scratch);
+  receiver.open();
+  place(
+    &scratch.tools(),
+    "waiter",
+    &[("tool.toml", RESUMED_MANIFEST), ("any.json", r#"{ "type": "object" }"#), ("waiter.py", RESUMED_SCRIPT)],
+  );
+
+  let host = scratch.start();
+  let token = issue(&host, &record(&["garden.read"], json!({ "namespaces": ["garden"] }))).await;
+
+  (host, token)
+}
+
+// A call of `tool` started and waiting: its id and the pid of its run.
+async fn held_call(scratch: &Scratch, host: &Running, token: &str, tool: &str) -> (String, String) {
+  let name = tool.replace('/', "-");
+  let started = scratch.data.path().join(format!("{name}.started"));
+  let arguments = json!({
+    "started": started.to_string_lossy(),
+    "released": scratch.data.path().join("released").to_string_lossy(),
+  });
+  let asked = json!({ "tool": tool, "arguments": arguments, "room": 42, "agent": "tester" });
+  let (status, kept) = on_tools_face(host.port, token.to_owned(), "/use", asked).await;
+
+  assert_eq!(status, StatusCode::OK, "{kept}");
+
+  (kept["id"].as_str().unwrap().to_owned(), written(&started).await)
+}
+
+async fn written(file: &std::path::Path) -> String {
+  until("the file written", || {
+    let written = fs::read_to_string(file).is_ok_and(|text| !text.is_empty());
+
+    async move { written }
+  })
+  .await;
+
+  fs::read_to_string(file).unwrap()
+}
+
+// The host ended by `signal` and waited for.
+async fn end_host(host: &mut Running, signal: i32) {
+  // SAFETY: a signal to the host this test started, which has not been waited for, so its pid is its own.
+  assert_eq!(unsafe { libc::kill(host.child.id() as i32, signal) }, 0);
+
+  until("the host's exit", || {
+    let exited = host.child.try_wait().unwrap().is_some();
+
+    async move { exited }
+  })
+  .await;
+}
+
+async fn woken(receiver: &Receiver, id: &str) -> Value {
+  until("the call's wake", || {
+    let fact = fact_for(receiver, id);
+
+    async move { fact.is_some() }
+  })
+  .await;
+
+  fact_for(receiver, id).unwrap()["said"]["fact"].clone()
+}
+
+// "A call that may be taken up again" (docs/api.md, 「Asynchronous calls」): after a stop and after a kill alike it
+// is running under the next host, told when it was first asked, and wakes its caller once with its own answer.
+#[tokio::test]
+async fn a_call_that_may_be_taken_up_runs_on_under_the_next_host_and_wakes_once() {
+  for signal in [libc::SIGTERM, libc::SIGKILL] {
+    let scratch = Scratch::new();
+    let receiver = Receiver::closed().await;
+    let (mut first, token) = resumable_host(&scratch, &receiver).await;
+    let (id, pid) = held_call(&scratch, &first, &token, "garden/wait").await;
+    let started = scratch.data.path().join("garden-wait.started");
+
+    end_host(&mut first, signal).await;
+
+    if signal == libc::SIGKILL {
+      // SAFETY: the pid the run this test started wrote of itself, whose host is gone and never waited on it.
+      unsafe { libc::kill(pid.parse().unwrap(), libc::SIGKILL) };
+    }
+
+    assert!(end_of(&scratch, &id).is_none());
+    assert!(receiver.queued().is_empty());
+    fs::remove_file(&started).unwrap();
+
+    let second = scratch.start();
+
+    written(&started).await;
+
+    let (_, call) = read_on_tools_face(second.port, &token, &format!("/use/{id}")).await;
+
+    assert_eq!(call["state"], "running", "{call}");
+
+    fs::write(scratch.data.path().join("released"), "").unwrap();
+
+    assert_eq!(woken(&receiver, &id).await["state"], "done");
+    assert_eq!(receiver.queued().len(), 1);
+
+    let told = fs::read_to_string(scratch.data.path().join("garden-wait.started.told")).unwrap();
+
+    assert_eq!(told, format!("null\n{}\n", call["startedAt"]));
+  }
+}
+
+// An entry that does not declare a second call harmless is refused at the stop as before; a call whose record
+// lapsed while no host stood is kept `cancelled`.
+#[tokio::test]
+async fn a_stop_refuses_a_call_that_may_not_be_taken_up_and_a_lapsed_record_cancels_one_that_may() {
+  let scratch = Scratch::new();
+  let receiver = Receiver::closed().await;
+  let (mut first, token) = resumable_host(&scratch, &receiver).await;
+  let (once, _) = held_call(&scratch, &first, &token, "garden/linger").await;
+  let (again, _) = held_call(&scratch, &first, &token, "garden/wait").await;
+
+  end_host(&mut first, libc::SIGTERM).await;
+  assert_eq!(end_of(&scratch, &once).unwrap()["state"], "refused");
+  assert!(end_of(&scratch, &again).is_none());
+
+  for file in fs::read_dir(scratch.data.path().join("tool-host/sessions")).unwrap() {
+    let file = file.unwrap().path();
+    let mut session: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+
+    session["expiresAt"] = json!(1);
+    fs::write(&file, session.to_string()).unwrap();
+  }
+
+  let _second = scratch.start();
+
+  assert_eq!(woken(&receiver, &once).await["state"], "refused");
+
+  let cancelled = woken(&receiver, &again).await;
+
+  assert_eq!(cancelled["state"], "cancelled");
+  assert_eq!(cancelled["summary"], "garden/wait was cancelled: its caller is gone");
+}

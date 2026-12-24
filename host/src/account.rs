@@ -254,10 +254,21 @@ impl Account {
   /// service did not answer, so nothing is held. None where every one is held, where no account service judges, and
   /// for a personal tool, whose owner holds it as their own and which writes no such row.
   pub async fn unheld(&self, tool: &PlacedTool, capabilities: &[String]) -> Option<String> {
-    let judging = self.judging.as_ref()?;
+    self.judge_unheld(tool, capabilities).await.unwrap_or_else(Some)
+  }
+
+  /// `unheld` with its two refusals apart: `Ok` as the account service answered, `Err` why it did not.
+  pub async fn judge_unheld(
+    &self,
+    tool: &PlacedTool,
+    capabilities: &[String],
+  ) -> Result<Option<String>, String> {
+    let Some(judging) = &self.judging else {
+      return Ok(None);
+    };
 
     if tool.owner.is_some() {
-      return None;
+      return Ok(None);
     }
 
     let subject = capability_subject(tool.service.as_deref());
@@ -272,16 +283,16 @@ impl Account {
 
       match held {
         Ok(true) => {}
-        Ok(false) => return Some(format!("{subject} holds no {CAPABILITY_RELATION} of {object}")),
+        Ok(false) => return Ok(Some(format!("{subject} holds no {CAPABILITY_RELATION} of {object}"))),
         Err(why) => {
-          return Some(format!(
+          return Err(format!(
             "whether {subject} holds {CAPABILITY_RELATION} of {object} is not judged: {why}"
           ));
         }
       }
     }
 
-    None
+    Ok(None)
   }
 
   // Whether the row of a capability, owed, is written right now, before the call it would let through is refused:
@@ -303,10 +314,11 @@ impl Account {
   /// The judgement of the session's person renewed from the account service: the apps they reach and whether they
   /// hold their personal tools, kept beside the record. A session naming no account is no person's, and holds
   /// neither. Where the account service does not answer the judgement is dropped, so nothing the person might not
-  /// hold is kept. Where no account service judges nothing is asked.
-  pub async fn renew(&self, session: &Session) {
+  /// hold is kept. Where no account service
+  /// judges nothing is asked. False where it did not answer.
+  pub async fn renew(&self, session: &Session) -> bool {
     let Some(judging) = &self.judging else {
-      return;
+      return true;
     };
     let standing = session.kept.get_or_keep(Standing::default);
     let judged = match person(session) {
@@ -336,7 +348,10 @@ impl Account {
       }
     };
 
+    let answered = judged.is_some();
+
     *standing.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = judged;
+    answered
   }
 
   fn judged(&self, session: &Session) -> Option<Judged> {
