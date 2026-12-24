@@ -14,9 +14,9 @@ use url::Url;
 use crate::error::WireError;
 use crate::transport::{Reply, request, request_with};
 use crate::wire::{
-  CallInHand, CancelRequest, Claim, ClaimRequest, EventPage, EventQuery, Health, NameQuery, Namespace,
-  NamespacePage, SchedulePage, ServerPage, SessionPage, SessionQuery, StandingSession, TimeQuery, Tool,
-  ToolCall, ToolCallRequest, ToolPage, ToolSession,
+  Claim, ClaimRequest, EventPage, EventQuery, Health, NameQuery, Namespace, NamespacePage, SchedulePage,
+  ServerPage, SessionPage, SessionQuery, StandingSession, TimeQuery, Tool, ToolCall, ToolCallRequest,
+  ToolPage, ToolSession,
 };
 
 /// Why a call answered no body of its route.
@@ -157,8 +157,12 @@ impl Pocket {
 
   /// `POST /calls/{id}/cancel`: one call in hand ended, its caller answered that it was cancelled, with the
   /// issuer's token.
-  pub async fn cancel_call(&self, id: &str, reason: Option<&str>) -> Result<CallInHand, Failure> {
-    let asked = json(&CancelRequest {
+  pub async fn cancel_call(
+    &self,
+    id: &str,
+    reason: Option<&str>,
+  ) -> Result<crate::wire::CallInHand, Failure> {
+    let asked = json(&crate::wire::CancelRequest {
       reason: reason.map(str::to_owned),
     })?;
     let path = route(&["calls", id, "cancel"], &[]);
