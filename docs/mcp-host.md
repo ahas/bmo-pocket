@@ -480,6 +480,8 @@ issues it and keeps it standing, and the process reads its token from the file t
   `variablesFile` holds, where the file stands and reads as an object of strings, a file that does not being said
   in the host's log and adding nothing; and the host's own `BMO_TOOL_START` or `BMO_SCHEDULED_AT` where the call has
   one. No other variable of the host's reaches it, and the token is never handed to a tool.
+  The deployed unit passes `BMO_DATA_DIR`, so the tools a record of slots alone calls, which can name no
+  variables, still find the data root.
 - **The call-back socket is the call's alone,** bound under `calls/` beside the control socket and taken away as
   the call ends; a server's stands as long as the server. One JSON object is asked on one line and one answered:
   - `call`: an entry by its full name, with its arguments, dispatched under the same record through the same
