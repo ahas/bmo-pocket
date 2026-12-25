@@ -4,7 +4,7 @@ on standard output, and another entry asked through the call's call-back socket.
 
 A tool's executable is its handlers by full entry name, handed to `answer`:
 
-    answer({"voice/encoder": encode})
+    answer({"unit-a/encoder": encode})
 
 Standard library alone, so a tool runs on whichever `python3` the clean environment's PATH finds.
 """
