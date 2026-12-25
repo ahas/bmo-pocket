@@ -309,9 +309,6 @@ struct HolderRow {
   matters: Vec<String>,
   #[serde(default)]
   always: bool,
-  // A file of the old form names one situation in words.
-  #[serde(default)]
-  recall_condition: String,
   #[serde(default)]
   importance: Option<u8>,
 }
@@ -333,18 +330,14 @@ fn holder_lessons(beside: &Path, named: &[String]) -> Vec<PackedMemory> {
   named
     .iter()
     .filter_map(|key| file.memory.iter().find(|row| &row.key == key))
-    .map(|row| {
-      let condition = Some(row.recall_condition.trim()).filter(|words| !words.is_empty());
-
-      PackedMemory {
-        key: row.key.clone(),
-        kind: if row.kind == "check" { "check".to_owned() } else { "tip".to_owned() },
-        text: row.text.trim().to_owned(),
-        situations: row.situations.iter().cloned().chain(condition.map(str::to_owned)).collect(),
-        matters: row.matters.clone(),
-        always: row.always || condition.is_some(),
-        importance: row.importance.filter(|one| (1..=10).contains(one)),
-      }
+    .map(|row| PackedMemory {
+      key: row.key.clone(),
+      kind: if row.kind == "check" { "check".to_owned() } else { "tip".to_owned() },
+      text: row.text.trim().to_owned(),
+      situations: row.situations.clone(),
+      matters: row.matters.clone(),
+      always: row.always,
+      importance: row.importance.filter(|one| (1..=10).contains(one)),
     })
     .filter(|lesson| !lesson.text.is_empty())
     .collect()
