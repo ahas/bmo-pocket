@@ -132,6 +132,24 @@ fn a_built_in_tells_each_thing_it_contributes_by_its_service_s_own_files() {
 }
 
 #[test]
+fn a_holder_line_of_the_old_form_stands_on_its_situation_before_every_turn() {
+  let dir = tempfile::tempdir().unwrap();
+  let manifest = wrote(dir.path(), NOTE, None);
+
+  fs::create_dir_all(dir.path().join("deploy")).unwrap();
+  let old = HOLDER.replace(
+    "situations = [\"a note to keep or find\"]",
+    "recall_condition = \"a note to keep or find\"",
+  );
+  fs::write(dir.path().join("deploy/brain-holder.toml"), old).unwrap();
+
+  let built = builtin::read(&manifest, "note").unwrap();
+
+  assert_eq!(built.memories[0].situations, ["a note to keep or find"]);
+  assert!(built.memories[0].always);
+}
+
+#[test]
 fn a_built_in_is_declared_listed_and_withdrawn_with_its_app_settings() {
   let dir = tempfile::tempdir().unwrap();
   let service = AccountService::start(false);
