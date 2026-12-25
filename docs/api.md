@@ -851,13 +851,14 @@ answers as the tool did.
 
 ### `[[line]]`
 
-What one run line takes of the tool: `name`, the line's; `shown`, full names of the tool's entries the line shows
-by name; `capabilities`, those its record holds; `held`, the supervisor capability they stand under, absent where
-the line holds them itself. The line's namespaces are those of the tool's entries.
+What one run line takes of the tool: `name`, the line's; `namespaces`, those of the tool's entries the line
+takes, every one where it names none; `shown`, full names of the tool's entries the line shows by name; `branches`,
+full names of those whose call opens a branch of the run; `capabilities`, those its record holds; `held`, the
+supervisor capability they stand under, absent where the line holds them itself.
 
 | Route | Token | Answer |
 |---|---|---|
-| `GET /lines/{line}` | the issuer's | 200 `{namespaces, shown, capabilities, held}`: what every placed tool says the line takes, `held` the same three by supervisor capability; empty where no tool names the line |
+| `GET /lines/{line}` | the issuer's | 200 `{namespaces, shown, branches, capabilities, held}`: what every placed tool says the line takes, `held` the same four by supervisor capability; empty where no tool names the line |
 
 ### `[app]`
 

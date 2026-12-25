@@ -271,7 +271,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       path: "/lines/{line}",
       operation: "readLine",
       tag: "tools",
-      summary: "What the placed tools' manifests say a run line takes: namespaces, shown entries and capabilities.",
+      summary: "What the placed tools' manifests say a run line takes: namespaces, shown and branch entries and capabilities.",
       token: Token::Issuer,
       parameters: vec![path_parameter("line", "The run line's name.")],
       request: None,

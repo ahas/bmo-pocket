@@ -205,10 +205,12 @@ fills = ["common/raster"]
 [[line]]
 name = "chat"
 shown = ["garden/plant_get"]
+branches = ["garden/plant_get"]
 capabilities = ["garden.read"]
 
 [[line]]
 name = "chat"
+namespaces = ["desk"]
 held = "web.pages"
 capabilities = ["desk.read"]
 "#;

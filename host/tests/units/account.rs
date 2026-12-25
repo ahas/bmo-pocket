@@ -791,6 +791,20 @@ fn the_declaration_reads_and_every_object_stands_in_the_hosts_namespace_and_ever
   assert!(!bmo_chain::opens_to_anyone(&lines, "viewer", "pocket/host:root"));
 }
 
+// One line missing stops every attached service that asks for it at once.
+#[test]
+fn every_right_an_attached_service_may_ask_for_is_open() {
+  let lines = bmo_chain::read_designed(RELATIONS).unwrap();
+
+  let (relation, object) = ("editor", "pocket/host:root");
+  assert!(
+    lines
+      .iter()
+      .any(|line| line.subject == "service:?" && line.relation == relation && line.object == object),
+    "{relation} {object} is not open"
+  );
+}
+
 // A put writes its tool's service as a member of each capability, and a personal put its owner as the owner of their
 // tools, under the unit's own key.
 #[tokio::test(flavor = "multi_thread")]

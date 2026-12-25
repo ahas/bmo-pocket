@@ -410,6 +410,14 @@
       "Line": {
         "description": "What the manifests of the placed tools say one run line takes.",
         "properties": {
+          "branches": {
+            "description": "The entries whose call opens a branch of the run.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
           "capabilities": {
             "items": {
               "type": "string"
@@ -442,6 +450,7 @@
         "required": [
           "namespaces",
           "shown",
+          "branches",
           "capabilities",
           "held"
         ],
@@ -450,6 +459,14 @@
       "LineTaken": {
         "description": "Namespaces, entries shown by name and capabilities of a run line.",
         "properties": {
+          "branches": {
+            "description": "The entries whose call opens a branch of the run.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
           "capabilities": {
             "items": {
               "type": "string"
@@ -475,6 +492,7 @@
         "required": [
           "namespaces",
           "shown",
+          "branches",
           "capabilities"
         ],
         "type": "object"
@@ -2225,7 +2243,7 @@
             "description": "Refused or failed: forbidden."
           }
         },
-        "summary": "What the placed tools' manifests say a run line takes: namespaces, shown entries and capabilities.",
+        "summary": "What the placed tools' manifests say a run line takes: namespaces, shown and branch entries and capabilities.",
         "tags": [
           "tools"
         ],

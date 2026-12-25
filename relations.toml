@@ -83,10 +83,10 @@ relation = "editor"
 object = "pocket/slot:*"
 why = "A service that asks for it issues tool sessions of slots alone, which call the entries filling those slots."
 
-# --- #4926
+# What a service that attaches may ask for (bmo-app-sdk's docs/attach.md, 「Rights a service asks」).
 
 [[relation]]
-subject = "service:research"
+subject = "service:?"
 relation = "editor"
 object = "pocket/host:root"
-why = "Research reads a namespace's listing and issues, then ends, the tool session each of its system calls and readings runs under."
+why = "A service that asks for it issues and ends tool sessions and reads the catalogue."

@@ -301,6 +301,8 @@ pub struct Line {
 pub struct LineTaken {
   pub namespaces: BTreeSet<String>,
   pub shown: BTreeSet<String>,
+  /// The entries whose call opens a branch of the run.
+  pub branches: BTreeSet<String>,
   pub capabilities: BTreeSet<String>,
 }
 

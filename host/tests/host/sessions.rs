@@ -479,5 +479,7 @@ async fn a_session_of_slots_alone_calls_what_fills_them_and_nothing_else() {
 
   assert_eq!(line["namespaces"], json!(["desk", "garden"]));
   assert_eq!(line["shown"], json!(["garden/plant_get"]));
+  assert_eq!(line["branches"], json!(["garden/plant_get"]));
   assert_eq!(line["held"]["web.pages"]["capabilities"], json!(["desk.read"]));
+  assert_eq!(line["held"]["web.pages"]["namespaces"], json!(["desk"]));
 }

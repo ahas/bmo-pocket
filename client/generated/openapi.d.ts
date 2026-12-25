@@ -96,7 +96,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the placed tools' manifests say a run line takes: namespaces, shown entries and capabilities. */
+        /** What the placed tools' manifests say a run line takes: namespaces, shown and branch entries and capabilities. */
         get: operations["readLine"];
         put?: never;
         post?: never;
@@ -508,6 +508,8 @@ export interface components {
         };
         /** @description What the manifests of the placed tools say one run line takes. */
         Line: {
+            /** @description The entries whose call opens a branch of the run. */
+            branches: string[];
             capabilities: string[];
             /** @description The same under each supervisor capability a tool names, by that capability. */
             held: {
@@ -518,6 +520,8 @@ export interface components {
         };
         /** @description Namespaces, entries shown by name and capabilities of a run line. */
         LineTaken: {
+            /** @description The entries whose call opens a branch of the run. */
+            branches: string[];
             capabilities: string[];
             namespaces: string[];
             shown: string[];

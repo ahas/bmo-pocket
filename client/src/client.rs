@@ -14,9 +14,9 @@ use url::Url;
 use crate::error::WireError;
 use crate::transport::{Reply, request, request_with};
 use crate::wire::{
-  Claim, ClaimRequest, EventPage, EventQuery, Health, NameQuery, Namespace, NamespacePage, SchedulePage,
-  ServerPage, SessionPage, SessionQuery, StandingSession, TimeQuery, Tool, ToolCall, ToolCallRequest,
-  ToolPage, ToolSession,
+  Claim, ClaimRequest, EventPage, EventQuery, Health, Line, NameQuery, Namespace, NamespacePage,
+  SchedulePage, ServerPage, SessionPage, SessionQuery, StandingSession, TimeQuery, Tool, ToolCall,
+  ToolCallRequest, ToolPage, ToolSession,
 };
 
 /// Why a call answered no body of its route.
@@ -206,6 +206,11 @@ impl Pocket {
         return Ok(found);
       }
     }
+  }
+
+  /// `GET /lines/{line}`: what the placed tools say the run line of this name takes, asked as the issuer.
+  pub async fn line(&self, name: &str) -> Result<Line, Failure> {
+    body(self.ask(Method::GET, &route(&["lines", name], &[]), None).await?, StatusCode::OK)
   }
 
   /// `GET /namespaces/{namespace}`: one namespace and its facts.

@@ -142,15 +142,19 @@ pub struct ClaimsPart {
   pub hosts: Vec<String>,
 }
 
-/// What one run line takes of the tool: the entries it shows by name, the capabilities its record holds, and the
-/// supervisor capability those stand under, none where the line holds them itself. The line's namespaces are those
-/// of the tool's entries.
+/// What one run line takes of the tool: its namespaces, all those of the tool's entries where it names none, the
+/// entries it shows by name, those of them that open a branch of the run, the capabilities its record holds, and
+/// the supervisor capability those stand under, none where the line holds them itself.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinePart {
   pub name: String,
   #[serde(default)]
+  pub namespaces: Vec<String>,
+  #[serde(default)]
   pub shown: Vec<String>,
+  #[serde(default)]
+  pub branches: Vec<String>,
   #[serde(default)]
   pub capabilities: Vec<String>,
   #[serde(default)]
@@ -820,8 +824,15 @@ impl Manifest {
         return Err("a run line with no name".to_owned());
       }
 
-      if let Some(shown) = line.shown.iter().find(|shown| !seen.contains(*shown)) {
-        return Err(format!("the line {}: `{shown}` is no entry of the tool", line.name));
+      if let Some(named) = line.shown.iter().chain(&line.branches).find(|named| !seen.contains(*named)) {
+        return Err(format!("the line {}: `{named}` is no entry of the tool", line.name));
+      }
+
+      let own =
+        |namespace: &String| self.entries.iter().any(|one| !one.system && &one.namespace == namespace);
+
+      if let Some(namespace) = line.namespaces.iter().find(|namespace| !own(namespace)) {
+        return Err(format!("the line {}: the tool has no entry in `{namespace}`", line.name));
       }
     }
 

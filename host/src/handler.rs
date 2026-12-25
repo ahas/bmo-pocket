@@ -622,8 +622,13 @@ impl Host {
           None => &mut line.taken,
         };
 
-        taken.namespaces.extend(namespaces.iter().cloned());
+        match part.namespaces.is_empty() {
+          true => taken.namespaces.extend(namespaces.iter().cloned()),
+          false => taken.namespaces.extend(part.namespaces.iter().cloned()),
+        }
+
         taken.shown.extend(part.shown.iter().cloned());
+        taken.branches.extend(part.branches.iter().cloned());
         taken.capabilities.extend(part.capabilities.iter().cloned());
       }
     }
