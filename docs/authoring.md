@@ -186,7 +186,8 @@ table alone.
     for another entry).
   - **Rust:** the protocol read and written with a JSON library, as the Rust example does with `serde_json`. The
     `bmo-tool` crate under `sdk/contract/` states the protocol and the manifest as the host reads them; a tool in
-    another repository links no crate of this one.
+    another repository links no crate of this one, and may take bmo-app-sdk's `bmo-app-call` for one call of the
+    protocol.
   - **Any other language** reads one JSON object and writes one; nothing else is asked of it.
 - **A server tool** (`mode = "server"`) is started at a record's first call with the same object, less the call,
   in its `BMO_TOOL_START` variable, speaks MCP on standard input and output, answers each call as a

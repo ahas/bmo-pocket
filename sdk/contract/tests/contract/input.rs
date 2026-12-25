@@ -1,4 +1,4 @@
-use bmo_tool::{AtLeastOne, NonEmpty, Positive};
+use bmo_tool::{AtLeastOne, Positive};
 
 #[test]
 fn a_positive_number_and_a_list_of_one_are_held_to_their_bounds() {
@@ -10,10 +10,4 @@ fn a_positive_number_and_a_list_of_one_are_held_to_their_bounds() {
     serde_json::from_value::<AtLeastOne<String>>(serde_json::json!(["\u{e9}"])).unwrap().0,
     ["\u{e9}"]
   );
-}
-
-#[test]
-fn an_empty_string_is_refused_and_any_other_is_taken_as_it_stands() {
-  assert!(serde_json::from_value::<NonEmpty>("".into()).is_err());
-  assert_eq!(&*serde_json::from_value::<NonEmpty>("\u{e9}".into()).unwrap(), "\u{e9}");
 }

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use bmo_tool::protocol::{Asked, CallBack, Handed, Sockets, answer_call, answer_read};
+use bmo_tool::protocol::{Asked, CallBack, Handed, answer_call, answer_read, sockets_of};
 use bmo_tool::{Answer, Hints, Pending, Resources, Session, Tool};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -91,7 +91,7 @@ impl Tool for Ask {
   type Input = AskInput;
 
   async fn call(&self, session: &Session, input: AskInput) -> Answer {
-    let sockets = Sockets::of(session);
+    let sockets = sockets_of(session);
 
     match sockets
       .call_back(&CallBack::Claim {

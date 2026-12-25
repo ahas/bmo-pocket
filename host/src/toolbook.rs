@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 pub use bmo_pocket_client::Booked;
-use bmo_tool::{Answer, Content, Session};
+use bmo_tool::{Answer, Content, Session, answer_lines};
 use rmcp::model::{
   CallToolRequestParams, CallToolResponse, Implementation, InitializeRequestParams, InitializeResult,
   ListToolsResult, PaginatedRequestParams, ServerCapabilities,
@@ -213,7 +213,7 @@ impl Toolbook {
     } else {
       let lines: Vec<String> = booked.iter().map(line).collect();
 
-      Answer::lines(&lines, "narrow it with query")
+      answer_lines(&lines, "narrow it with query")
     };
 
     answer.structured = Some(json!({ "items": booked }));

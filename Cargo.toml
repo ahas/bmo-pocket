@@ -20,6 +20,12 @@ axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 base64 = "0.22.1"
 # The road between units of one machine: the socket beside a port.
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
+# What a tool answers with and asks on its call's sockets, as one call of the protocol states it.
+bmo-app-call = { path = "../../base/app-sdk/crates/call" }
+# The deployment's mode step the host's tests run.
+bmo-app-testing = { path = "../../base/app-sdk/crates/testing" }
+# The ceiling a tool's answer is held under.
+bmo-text = { path = "../../base/text" }
 # A schedule's time, in the host machine's local zone.
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.5.40", features = ["derive", "env", "string"] }
