@@ -80,8 +80,10 @@
 - **Any kind may carry a memory pack:** `memory.toml` at the bundle's root beside its kind file, which names no kind
   of its own. It holds one `[[memory]]` table a lesson the item leaves with whoever has it — 1 to 20, each `key`, a
   lower-case letter or digit, then lower-case letters, digits and `-`, at most 48, unique in the pack; `type`, `tip`
-  or `check`; `text`, the instruction, 1 to 600 characters; `recall_condition`, the situation that calls for it, 1 to
-  200 characters; and `importance`, 1 to 10, where it is given. Every other key is refused, naming it. The pack is
+  or `check`; `text`, the instruction, 1 to 600 characters; when it is needed, by `situations`, broad
+  frames, and `matters`, what it is about, each a list of words of 1 to 200 characters, or `always = true` for one
+  that stands before every turn, at least one of the three (a pack written with `recall_condition`, one situation in
+  words, reads as that situation standing before every turn); and `importance`, 1 to 10, where it is given. Every other key is refused, naming it. The pack is
   instructions for agents written by the maker, so it is read in the review and shown to the receivers and the heads
   beside the permissions, and kept under the source hash like every file. Who issues the receivers' sessions leaves
   it in the brains of whoever holds a copy and takes it away when the copy goes (agency's `docs/person-nodes.md`,
@@ -234,7 +236,7 @@
   the catalogue's version and the PC's are one name. A version shared once is never shared again under that name.
 - **What it keeps:** `version`; `sourceHash` (「The source hash」); `permissions`, what the version asks for,
   `network` and `secrets` (「Kinds」); `memories`, its memory pack's lessons as shared, each `key`, `type`, `text`,
-  `recallCondition` and `importance`, none where it carries no pack; `parts`, the items it holds, each `{kind, name,
+  `situations`, `matters`, `always` and `importance`, none where it carries no pack; `parts`, the items it holds, each `{kind, name,
   path, titles, descriptions, permissions, tools, hooks}` — `path` its folder, empty at the root; `tools` an app's
   entries as `{name, title, description}`; `hooks` the events a skill's front matter runs commands on; a version kept
   without them is read as holding the one item the record names; `leftOut`, what it holds that is not installed, each

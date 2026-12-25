@@ -791,7 +791,9 @@ fn a_memory_pack_beside_the_kind_file_is_kept_on_the_version_and_a_pack_out_of_s
       key: "notes-first".to_owned(),
       kind: "tip".to_owned(),
       text: "Read the notes before the calendar.".to_owned(),
-      recall_condition: "the person asks about their week".to_owned(),
+      situations: vec!["the person asks about their week".to_owned()],
+      matters: vec![],
+      always: true,
       importance: Some(6),
     }]
   );
@@ -810,7 +812,7 @@ fn a_memory_pack_beside_the_kind_file_is_kept_on_the_version_and_a_pack_out_of_s
   assert!(
     refused(
       "v5",
-      "[[memory]]\nkey = \"a\"\ntype = \"tip\"\ntext = \"x\"\nrecall_condition = \"y\"\nsubjects = []\n"
+      "[[memory]]\nkey = \"a\"\ntype = \"tip\"\ntext = \"x\"\nalways = true\nsubjects = []\n"
     )
     .contains("does not read")
   );

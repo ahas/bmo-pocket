@@ -20,7 +20,7 @@ use crate::placed::schema_faults;
 const PACK_MOST: usize = 20;
 const PACK_KEY_MOST: usize = 48;
 const PACK_TEXT_MOST: usize = 600;
-const PACK_CONDITION_MOST: usize = 200;
+const PACK_WORDS_MOST: usize = 200;
 
 /// The most items one plugin holds.
 const PARTS_MOST: usize = 50;
@@ -63,15 +63,60 @@ pub struct LeftOut {
 
 /// One lesson of a memory pack, as the version keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(from = "KeptLesson")]
 pub struct PackedMemory {
   pub key: String,
   #[serde(rename = "type")]
   pub kind: String,
   pub text: String,
-  pub recall_condition: String,
+  /// The situations that call for it, each in a node's words.
+  pub situations: Vec<String>,
+  /// The matters that call for it, each in a node's words.
+  pub matters: Vec<String>,
+  /// Whether it stands before every turn.
+  pub always: bool,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub importance: Option<u8>,
+}
+
+// A lesson as a version keeps it; one kept with a recall condition alone says it as a situation and stands
+// before every turn, as it did.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KeptLesson {
+  key: String,
+  #[serde(rename = "type")]
+  kind: String,
+  text: String,
+  #[serde(default)]
+  situations: Vec<String>,
+  #[serde(default)]
+  matters: Vec<String>,
+  #[serde(default)]
+  always: bool,
+  #[serde(default)]
+  recall_condition: Option<String>,
+  #[serde(default)]
+  importance: Option<u8>,
+}
+
+impl From<KeptLesson> for PackedMemory {
+  fn from(kept: KeptLesson) -> Self {
+    let mut lesson = Self {
+      key: kept.key,
+      kind: kept.kind,
+      text: kept.text,
+      situations: kept.situations,
+      matters: kept.matters,
+      always: kept.always,
+      importance: kept.importance,
+    };
+    if let Some(condition) = kept.recall_condition {
+      lesson.situations.push(condition);
+      lesson.always = true;
+    }
+    lesson
+  }
 }
 
 // The pack as its file writes it.
@@ -89,7 +134,13 @@ struct PackRow {
   #[serde(rename = "type")]
   kind: String,
   text: String,
-  recall_condition: String,
+  #[serde(default)]
+  situations: Vec<String>,
+  #[serde(default)]
+  matters: Vec<String>,
+  #[serde(default)]
+  always: bool,
+  recall_condition: Option<String>,
   importance: Option<u8>,
 }
 
@@ -139,30 +190,38 @@ pub fn read_memory_pack(bundle: &Bundle) -> Result<Vec<PackedMemory>, String> {
     }
 
     let text = row.text.trim();
-    let condition = row.recall_condition.trim();
 
     if text.is_empty() || text.chars().count() > PACK_TEXT_MOST {
       return Err(format!("the lesson {:?} holds 1 to {PACK_TEXT_MOST} characters of text", row.key));
-    }
-
-    if condition.is_empty() || condition.chars().count() > PACK_CONDITION_MOST {
-      return Err(format!(
-        "the lesson {:?} holds a recall condition of 1 to {PACK_CONDITION_MOST} characters",
-        row.key
-      ));
     }
 
     if row.importance.is_some_and(|importance| !(1..=10).contains(&importance)) {
       return Err(format!("the lesson {:?} has an importance of 1 to 10", row.key));
     }
 
-    kept.push(PackedMemory {
+    let lesson = PackedMemory::from(KeptLesson {
       key: row.key,
       kind: row.kind,
       text: text.to_owned(),
-      recall_condition: condition.to_owned(),
+      situations: row.situations.iter().map(|words| words.trim().to_owned()).collect(),
+      matters: row.matters.iter().map(|words| words.trim().to_owned()).collect(),
+      always: row.always,
+      recall_condition: row.recall_condition.map(|words| words.trim().to_owned()),
       importance: row.importance,
     });
+    let mut words = lesson.situations.iter().chain(&lesson.matters);
+
+    if (!lesson.always && words.clone().next().is_none())
+      || words.any(|words| words.is_empty() || words.chars().count() > PACK_WORDS_MOST)
+    {
+      return Err(format!(
+        "the lesson {:?} says when it is needed by `situations`, `matters`, each of 1 to {PACK_WORDS_MOST} \
+         characters, or `always`",
+        lesson.key
+      ));
+    }
+
+    kept.push(lesson);
   }
 
   Ok(kept)

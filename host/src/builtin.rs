@@ -304,7 +304,11 @@ struct HolderRow {
   kind: String,
   text: String,
   #[serde(default)]
-  recall_condition: String,
+  situations: Vec<String>,
+  #[serde(default)]
+  matters: Vec<String>,
+  #[serde(default)]
+  always: bool,
   #[serde(default)]
   importance: Option<u8>,
 }
@@ -330,7 +334,9 @@ fn holder_lessons(beside: &Path, named: &[String]) -> Vec<PackedMemory> {
       key: row.key.clone(),
       kind: if row.kind == "check" { "check".to_owned() } else { "tip".to_owned() },
       text: row.text.trim().to_owned(),
-      recall_condition: row.recall_condition.trim().to_owned(),
+      situations: row.situations.clone(),
+      matters: row.matters.clone(),
+      always: row.always,
       importance: row.importance.filter(|one| (1..=10).contains(one)),
     })
     .filter(|lesson| !lesson.text.is_empty())

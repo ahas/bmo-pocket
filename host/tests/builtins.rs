@@ -82,7 +82,7 @@ fn a_built_in_manifest_is_read_as_a_record_with_its_names_and_its_texts() {
 // A service's tool, with one entry, declaring its app; its skill; and its holder line, beside its manifest.
 const TOOL: &str = "[tool]\nname = \"note\"\nprotocol = 1\nrun = [\"note-tool\"]\n\n[app]\nkey = \"note\"\nname = \"Notes\"\ndescription = \"Keeping and finding one's notes.\"\n\n[[entry]]\nnamespace = \"bmo\"\nname = \"note_find\"\ntitle = \"Find notes\"\ndescription = \"The person's notes that match the words.\"\ninput = \"note_find.json\"\ncapabilities = [\"room.tools\"]\n";
 const SKILL: &str = "---\nname: bmo-note\ndescription: How the note entries work: read and write one person's notes.\n---\n\nBody.\n";
-const HOLDER: &str = "held_by = \"note\"\n\n[[memory]]\nkey = \"note.when\"\ntype = \"tip\"\nrecall_condition = \"a note to keep or find\"\ntext = \"Keep and find notes with bmo/note_*.\"\n\n[[memory]]\nkey = \"note.other\"\ntext = \"Not named by the manifest.\"\n";
+const HOLDER: &str = "held_by = \"note\"\n\n[[memory]]\nkey = \"note.when\"\ntype = \"tip\"\nsituations = [\"a note to keep or find\"]\ntext = \"Keep and find notes with bmo/note_*.\"\n\n[[memory]]\nkey = \"note.other\"\ntext = \"Not named by the manifest.\"\n";
 
 #[test]
 fn a_built_in_tells_each_thing_it_contributes_by_its_service_s_own_files() {
@@ -118,7 +118,7 @@ fn a_built_in_tells_each_thing_it_contributes_by_its_service_s_own_files() {
     Some("Keep and find notes with bmo/note_*.")
   );
   assert_eq!(built.memories.len(), 1, "only the lessons the manifest names: {:?}", built.memories);
-  assert_eq!(built.memories[0].recall_condition, "a note to keep or find");
+  assert_eq!(built.memories[0].situations, ["a note to keep or find"]);
 
   let bare = tempfile::tempdir().unwrap();
   let alone = builtin::read(&wrote(bare.path(), NOTE, None), "note").unwrap();
