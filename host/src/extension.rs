@@ -7,7 +7,9 @@ use bmo_tool::manifest::{MANIFEST, Text};
 use serde::{Deserialize, Serialize};
 
 use crate::catalogue::listing::{category_fault, icon_fault, links_fault};
-use crate::catalogue::{Bundle, Links, Listing, ListingIcon, MCP, MEMORY_PACK, PERSONA, PROMPT, SKILL};
+use crate::catalogue::{
+  Bundle, Links, Listing, ListingIcon, MCP, MEMORY_PACK, PERSONA, PROMPT, SKILL, VOICE,
+};
 
 /// The manifest's file at a bundle's root.
 pub const EXTENSION: &str = "bmo-extension.toml";
@@ -26,9 +28,9 @@ pub struct Declared {
 const PUBLISHER_MOST: usize = 64;
 pub(crate) const VERSION_MOST: usize = 64;
 pub(crate) const ICON_NAME_MOST: usize = 64;
-/// The categories an extension may list itself under, the seven kinds the store carries.
-pub const CATEGORIES: [&str; 7] =
-  ["persona", "memory-pack", "system-prompt", "tool", "app", "skill", "mcp"];
+/// The categories an extension may list itself under, the kinds the store carries.
+pub const CATEGORIES: [&str; 8] =
+  ["persona", "memory-pack", "system-prompt", "tool", "app", "skill", "mcp", "voice"];
 
 /// How one kind stands in a bundle (docs/catalogue.md, 「Kinds」 and 「The extension manifest」): the file that names
 /// it, the folder an item of it stands in among several, none where it stands at the root alone, and the points it
@@ -40,7 +42,7 @@ pub(crate) struct Shape {
   points: &'static [&'static str],
 }
 
-pub(crate) const SHAPES: [Shape; 6] = [
+pub(crate) const SHAPES: [Shape; 7] = [
   Shape {
     kind: "app",
     file: MANIFEST,
@@ -70,6 +72,12 @@ pub(crate) const SHAPES: [Shape; 6] = [
     file: PROMPT,
     folder: Some("prompts"),
     points: &["system_prompts"],
+  },
+  Shape {
+    kind: "voice",
+    file: VOICE,
+    folder: Some("voices"),
+    points: &["voices"],
   },
   Shape {
     kind: "memory-pack",
@@ -138,10 +146,12 @@ pub struct Contributes {
   pub personas: Vec<String>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub system_prompts: Vec<String>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub voices: Vec<String>,
 }
 
 impl Contributes {
-  pub(crate) fn every(&self) -> [(&str, &Vec<String>); 7] {
+  pub(crate) fn every(&self) -> [(&str, &Vec<String>); 8] {
     [
       ("tools", &self.tools),
       ("apps", &self.apps),
@@ -150,6 +160,7 @@ impl Contributes {
       ("memory_packs", &self.memory_packs),
       ("personas", &self.personas),
       ("system_prompts", &self.system_prompts),
+      ("voices", &self.voices),
     ]
   }
 }

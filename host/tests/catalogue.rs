@@ -454,6 +454,8 @@ fn plugin(name: &str, parts: &[(&str, Bundle)]) -> Bundle {
     let (point, file) = match folder.split_once('/').unwrap().0 {
       "apps" => ("apps", "tool.toml"),
       "skills" => ("skills", "SKILL.md"),
+      "personas" => ("personas", "persona.md"),
+      "voices" => ("voices", "voice.toml"),
       _ => ("mcp_servers", "mcp.toml"),
     };
 
@@ -1230,4 +1232,113 @@ fn a_listing_out_of_shape_is_refused_and_changes_nothing() {
       .unwrap_err()
       .contains("no category")
   );
+}
+
+const CALM_VOICE: &str = r#"[voice]
+name = "calm"
+title = "Calm"
+description = "A calm voice."
+speaks = "en"
+source = "Recorded by the maker."
+license = "CC BY 4.0"
+license_url = "https://example.com/terms"
+
+[reading]
+reference_words = "The morning is quiet."
+temperature = 0.7
+names = [{ written = "BMO", latin = "Beemo" }]
+
+[[file]]
+name = "reference.wav"
+path = "audio/calm.wav"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+bytes = 1024
+
+[origin]
+repository = "https://github.com/example/voices"
+commit = "1111111111111111111111111111111111111111"
+"#;
+
+fn voice(text: &str) -> Bundle {
+  Bundle {
+    files: BTreeMap::from([("voice.toml".to_owned(), text.to_owned())]),
+  }
+}
+
+#[test]
+fn a_voice_a_persona_or_both_read_as_a_plugin_that_says_where_the_voice_comes_from_and_its_terms() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+  let persona =
+    || piece("persona.md", "name: deck-crew\ndescription: A brisk deck hand.\n", "You are brisk.");
+  let shown = json!({
+    "speaks": "en",
+    "source": "Recorded by the maker.",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://example.com/terms",
+    "files": [{ "name": "reference.wav", "bytes": 1024 }],
+    "repository": "https://github.com/example/voices",
+  });
+
+  let read = catalogue::preview(dir.path(), &voice(CALM_VOICE), None).unwrap();
+
+  assert_eq!((read["kind"].as_str(), read["name"].as_str()), (Some("voice"), Some("calm")));
+  assert_eq!(read["parts"][0]["voice"], shown);
+
+  let record = shared(&kept, &service, &share_of("v1", voice(CALM_VOICE))).unwrap();
+  let stored = kept.get(&record.id).unwrap();
+
+  assert_eq!(serde_json::to_value(&stored.versions[0].parts[0].voice).unwrap(), shown);
+
+  let both = plugin("crew", &[("personas/deck-crew", persona()), ("voices/calm", voice(CALM_VOICE))]);
+  let read = catalogue::preview(dir.path(), &both, None).unwrap();
+  let record = shared(&kept, &service, &share_of("v1", both)).unwrap();
+
+  assert_eq!(held(&record.versions[0]), vec![("persona", "deck-crew"), ("voice", "calm")]);
+  assert_eq!(read["parts"][1]["voice"], shown);
+  assert_eq!(serde_json::to_value(&record.versions[0].parts).unwrap(), read["parts"]);
+
+  // A part without a voice is written as every part was before voices stood, and reads back.
+  let alone = shared(&kept, &service, &share_of("v1", persona())).unwrap();
+
+  assert!(read["parts"][0].get("voice").is_none());
+  assert_eq!(kept.get(&alone.id).unwrap().versions[0].parts[0].voice, None);
+
+  let bare = CALM_VOICE.split("[origin]").next().unwrap();
+  let read = catalogue::preview(dir.path(), &voice(bare), None).unwrap();
+
+  assert!(read["parts"][0]["voice"].get("repository").is_none(), "an origin is not required");
+}
+
+#[test]
+fn a_voice_without_its_source_or_terms_or_naming_what_it_may_not_is_refused() {
+  let dir = tempfile::tempdir().unwrap();
+  let refused = |from: &str, to: &str| {
+    assert!(CALM_VOICE.contains(from), "{from}");
+    catalogue::preview(dir.path(), &voice(&CALM_VOICE.replacen(from, to, 1)), None).unwrap_err()
+  };
+
+  for (from, to, why) in [
+    ("source = \"Recorded by the maker.\"\n", "", "source"),
+    ("license = \"CC BY 4.0\"\n", "", "license"),
+    ("license = \"CC BY 4.0\"", "license = \" \"", "says no license"),
+    ("https://example.com/terms", "http://example.com/terms", "no https address"),
+    ("speaks = \"en\"", "speaks = \"en\"\ncolour = \"red\"", "unknown field"),
+    ("[reading]", "[effect]\nfilter = \"anull\"\n\n[reading]", "unknown field"),
+    ("temperature = 0.7", "temperature = 2.0", "reading.temperature"),
+    (", latin = \"Beemo\"", "", "reading.names"),
+    ("audio/calm.wav", "../calm.wav", "inside the repository"),
+    ("audio/calm.wav", "/audio/calm.wav", "inside the repository"),
+    ("0000000000", "ABCDEF0000", "sha256"),
+    ("bytes = 1024", "bytes = 20971521", "bytes"),
+    ("name = \"reference.wav\"", "name = \"model.pth\"", "no voice holds"),
+    ("name = \"reference.wav\"", "name = \"adapter.safetensors\"", "names no reference.wav"),
+    ("github.com/example/voices", "example.com/voices", "origin"),
+    ("1111111111111111111111111111111111111111", "main", "origin.commit"),
+  ] {
+    let said = refused(from, to);
+
+    assert!(said.contains(why), "{from} -> {to}: {said}");
+  }
 }

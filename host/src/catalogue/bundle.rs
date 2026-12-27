@@ -9,9 +9,10 @@ use bmo_tool::manifest::{LOCALES, MANIFEST, Manifest, PermissionsPart, Text};
 use serde::{Deserialize, Serialize};
 
 use super::listing::Listing;
+use super::voice::{PartVoice, VoiceFile};
 use super::{
   BUNDLE_MOST, Bundle, FALLBACK_LANGUAGE, KIND_FILES, MCP, MEMORY_PACK, MEMORY_PACK_KIND, PERSONA, PROMPT,
-  Permissions, SKILL, app_name, foreign, inside, skill_name,
+  Permissions, SKILL, VOICE, app_name, foreign, inside, skill_name,
 };
 use crate::extension::{Declared, EXTENSION, Extension, Foldered};
 use crate::placed::schema_faults;
@@ -42,6 +43,9 @@ pub struct Part {
   /// The events a skill's front matter runs commands on while it is in use.
   #[serde(default)]
   pub hooks: Vec<String>,
+  /// What a voice is: the language it speaks, where it comes from, its terms and its files.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub voice: Option<PartVoice>,
 }
 
 /// One tool a part serves.
@@ -228,7 +232,7 @@ pub fn read_memory_pack(bundle: &Bundle) -> Result<Vec<PackedMemory>, String> {
 }
 
 /// What one item reads as, whatever its kind: its name, its texts and the language a plain one is written in, what it
-/// asks for, the tools it serves and the events it runs commands on.
+/// asks for, the tools it serves, the events it runs commands on and, for a voice, what is shown of it.
 #[derive(Clone, Debug)]
 pub(super) struct Read {
   pub kind: &'static str,
@@ -239,6 +243,7 @@ pub(super) struct Read {
   pub permissions: Permissions,
   pub tools: Vec<PartTool>,
   pub hooks: Vec<String>,
+  pub voice: Option<PartVoice>,
 }
 
 /// What a bundle reads as: the plugin's name, its texts and the items it holds.
@@ -501,6 +506,7 @@ pub(super) fn read_document(bundle: &Bundle, file: &str, kind: &'static str) -> 
     permissions: Permissions::default(),
     tools: Vec::new(),
     hooks: hook_events(front.hooks),
+    voice: None,
   })
 }
 
@@ -532,6 +538,7 @@ fn read_pack(bundle: &Bundle, declared: Option<&Declared>) -> Result<Read, Strin
     permissions: Permissions::default(),
     tools: Vec::new(),
     hooks: Vec::new(),
+    voice: None,
   })
 }
 
@@ -551,6 +558,25 @@ fn read_mcp(bundle: &Bundle) -> Result<Read, String> {
     permissions,
     tools: Vec::new(),
     hooks: Vec::new(),
+    voice: None,
+  })
+}
+
+// A voice read off its bundle.
+fn read_voice(bundle: &Bundle) -> Result<Read, String> {
+  let text = bundle.files.get(VOICE).ok_or_else(|| format!("the bundle holds no {VOICE}"))?;
+  let file = VoiceFile::read(text)?;
+
+  Ok(Read {
+    kind: "voice",
+    name: file.voice.name.clone(),
+    title: file.voice.title.clone(),
+    description: file.voice.description.clone(),
+    language: file.voice.language.clone(),
+    permissions: Permissions::default(),
+    tools: Vec::new(),
+    hooks: Vec::new(),
+    voice: Some(file.shown()),
   })
 }
 
@@ -598,6 +624,7 @@ fn read_app(scratch: &Path, bundle: &Bundle) -> Result<Read, String> {
     },
     tools,
     hooks: Vec::new(),
+    voice: None,
   })
 }
 
@@ -617,13 +644,15 @@ fn read_item(scratch: &Path, bundle: &Bundle, declared: Option<&Declared>) -> Re
     ["mcp"] => read_mcp(bundle),
     ["persona"] => read_document(bundle, PERSONA, "persona"),
     ["system-prompt"] => read_document(bundle, PROMPT, "system-prompt"),
+    ["voice"] => read_voice(bundle),
     [] if bundle.files.contains_key(MEMORY_PACK) => read_pack(bundle, declared),
     [] => Err(format!(
-      "the bundle holds none of {MANIFEST}, {SKILL}, {MCP}, {PERSONA}, {PROMPT} and {MEMORY_PACK} at its root"
+      "the bundle holds none of {MANIFEST}, {SKILL}, {MCP}, {PERSONA}, {PROMPT}, {VOICE} and {MEMORY_PACK} at its \
+       root"
     )),
     _ => Err(format!(
-      "the bundle holds more than one kind file at its root: it holds {MANIFEST}, {SKILL}, {MCP}, {PERSONA} and \
-       {PROMPT}, one of which names its kind"
+      "the bundle holds more than one kind file at its root: it holds {MANIFEST}, {SKILL}, {MCP}, {PERSONA}, \
+       {PROMPT} and {VOICE}, one of which names its kind"
     )),
   }
 }
@@ -654,6 +683,7 @@ pub(super) fn read_foldered(
     "mcp" => read_mcp(&inner),
     "persona" => read_document(&inner, PERSONA, "persona"),
     "system-prompt" => read_document(&inner, PROMPT, "system-prompt"),
+    "voice" => read_voice(&inner),
     other => Err(format!("{other:?} stands in no folder")),
   };
 
@@ -720,6 +750,7 @@ pub(super) fn plugin_of(
       permissions: read.permissions,
       tools: read.tools,
       hooks: read.hooks,
+      voice: read.voice,
     });
   }
 

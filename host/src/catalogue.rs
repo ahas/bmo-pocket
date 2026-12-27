@@ -1,5 +1,5 @@
 //! A company's catalogue of the plugins its people share (docs/catalogue.md), each holding personal apps, skills, MCP
-//! servers, personas, system prompts or a memory pack. Under `tool-host/catalogue/<company>/` stand one record
+//! servers, personas, system prompts, voices or a memory pack. Under `tool-host/catalogue/<company>/` stand one record
 //! a plugin, the source bundle of each version shared and the moment each reader last looked; each change is made
 //! under the catalogue's lock and each file written whole. The verbs of `bmo-pocket catalogue` stand here; the
 //! host's call path reads none of it.
@@ -21,11 +21,13 @@ use crate::registry::{owner_name, version_name};
 mod bundle;
 mod foreign;
 pub(crate) mod listing;
+mod voice;
 
 pub(crate) use bundle::front_matter_description;
 pub use bundle::{LeftOut, McpFile, PackedMemory, Part, PartTool, ServerPart, read_memory_pack};
 use bundle::{Plugin, language_faults, read_plugin};
 pub use listing::{LISTING_CATEGORIES, Links, Listing, ListingEdit, ListingIcon};
+pub use voice::{PartVoice, PartVoiceFile};
 
 /// The folder under the host's own the companies' catalogues stand in, one each.
 const CATALOGUE: &str = "catalogue";
@@ -118,12 +120,13 @@ pub struct Promotion {
 
 /// The file at a bundle's root that names its kind, by kind (docs/catalogue.md, 「Kinds」). A memory pack standing
 /// alone is the `memory-pack` kind and names itself by `MEMORY_PACK` alone, so it stands in no row of these.
-pub const KIND_FILES: [(&str, &str); 5] = [
+pub const KIND_FILES: [(&str, &str); 6] = [
   ("app", MANIFEST),
   ("skill", SKILL),
   ("mcp", MCP),
   ("persona", PERSONA),
   ("system-prompt", PROMPT),
+  ("voice", VOICE),
 ];
 
 /// A skill's file, its front matter and its body.
@@ -137,6 +140,9 @@ pub const PERSONA: &str = "persona.md";
 
 /// A system prompt piece: an instruction an agent is given, written to stand in the prompt of whoever holds the item.
 pub const PROMPT: &str = "prompt.md";
+
+/// A voice an agent can speak with: how it is read and where its files are fetched from.
+pub const VOICE: &str = "voice.toml";
 
 /// The kind a bundle of `MEMORY_PACK` alone is (docs/catalogue.md, 「Kinds」).
 pub const MEMORY_PACK_KIND: &str = "memory-pack";
@@ -229,6 +235,7 @@ impl Record {
         permissions: version.permissions.clone(),
         tools: Vec::new(),
         hooks: Vec::new(),
+        voice: None,
       }];
     }
 

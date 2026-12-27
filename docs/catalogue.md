@@ -4,8 +4,8 @@
 
 - **The catalogue is where what a person shares with their company stands,** one catalogue a company, kept at home
   beside the registry, so a receiver installs it whether or not the maker's PC is on. What is shared is a plugin,
-  holding one item or several, each of one of six kinds (「Kinds」): a personal app, a skill, an MCP server, a persona,
-  a system prompt or a memory pack.
+  holding one item or several, each of one of seven kinds (「Kinds」): a personal app, a skill, an MCP server, a persona,
+  a system prompt, a voice or a memory pack.
   What is kept is the item's source, never a
   build: each receiver builds it from that source where it is built at all, and a reader or a head reads it before
   anything runs. The catalogue calls every item an app in its files and verbs, whatever its kind.
@@ -27,12 +27,13 @@
 ## Kinds
 
 - **An item's kind is read by the file that names it:** `tool.toml`, a personal app; `SKILL.md`, a skill;
-  `mcp.toml`, an MCP server; `persona.md`, a persona; `prompt.md`, a system prompt; and `memory.toml` standing with
-  none of the others, a memory pack.
+  `mcp.toml`, an MCP server; `persona.md`, a persona; `prompt.md`, a system prompt; `voice.toml`, a voice; and
+  `memory.toml` standing with none of the others, a memory pack.
 - **A bundle is one of three shapes,** and one that is none of them is refused saying so:
   - one item at its root, by the one such file there;
   - several items, each in its folder as `bmo-extension.toml` files them: `apps/<name>/tool.toml`,
-    `skills/<name>/SKILL.md`, `mcp/<name>/mcp.toml`, `personas/<name>/persona.md` or `prompts/<name>/prompt.md`, the
+    `skills/<name>/SKILL.md`, `mcp/<name>/mcp.toml`, `personas/<name>/persona.md`, `prompts/<name>/prompt.md` or
+    `voices/<name>/voice.toml`, the
     folder taking the item's name, with no such file at the root. At most 50; apps and MCP servers share one set of
     names, and each other kind has its own. An item in such a folder that the manifest does not name is refused;
   - a repository written for another coding tool, with no manifest and no item at its root: every
@@ -75,6 +76,18 @@
   `prompt.md`, its front matter read as a skill's and its body the instruction. It asks for nothing. Whoever installs
   it hands it to the prompt layer that owns the piece it adds, and takes it away when the copy goes (agency's
   `docs/person-nodes.md`, 「Shared apps」).
+- **A voice** is a voice an agent can speak with, declared by `voice.toml`; its large files are not in the bundle, and
+  whoever installs it fetches them from the maker's repository. It asks for nothing. Every key not named here is
+  refused:
+  - `[voice]`: `name`, as a skill's; `title` and `description`, texts, and `language`, the one a plain text of them is
+    written in; `speaks`, the tag of the language it speaks; `source`, where it comes from, and `license`, the terms of
+    its use, both required; and `license_url`, an `https` address;
+  - `[reading]`, how it is read after its reference clip: `reference_words`, the words the clip says, required;
+    `temperature` and `top_p`, 0.1 to 1; `breaths`, true or false; `gain_db`, -24 to 24; and `names`, each what is
+    `written` with a `latin` or `other` reading, and `address`, true or false;
+  - `[[file]]`: `name`, `reference.wav`, required, of at most 20 MiB, or `adapter.safetensors`, of at most 100 MiB,
+    each once; `path`, from the repository's root; `sha256`, in lower-case hex; and `bytes`;
+  - `[origin]`, where it is given: `repository`, `https://github.com/<owner>/<name>`, and `commit`, its 40 hex digits.
 - **A memory pack standing alone is an item of its own,** `memory.toml` with no other kind file beside it: the lessons
   are the item, so its `bmo-extension.toml` names and describes it and a pack leaving no lesson is refused.
 - **Any kind may carry a memory pack:** `memory.toml` at the bundle's root beside its kind file, which names no kind
@@ -104,8 +117,8 @@
   - `icon`, the path of an SVG file the bundle holds, which a screen shows the item by;
   - `icon_name`, an icon the showing screen is told to draw, 1 to 64 lower-case letters, digits and `-`, where the
     item names none of its own; the item's own file is shown where both stand;
-  - `categories`, each one of `persona`, `memory-pack`, `system-prompt`, `tool`, `app`, `skill` and `mcp`, kept and
-    listed under by nothing;
+  - `categories`, each one of `persona`, `memory-pack`, `system-prompt`, `tool`, `app`, `skill`, `mcp` and
+    `voice`, kept and listed under by nothing;
   - `category`, `details`, `links` and `developer`, its listing (「The listing」);
   - `repository`, an `https` address the source is kept at;
   - `engines`, a table of what the extension needs by name, `bmo` the platform's version range, kept as written;
@@ -116,14 +129,14 @@
     installed with it and refused with it exactly as a dependency is;
   - `[contributes]`, what it puts into the platform, each a list of the bundle's paths by contribution point:
     `tools` or `apps`, a personal app's `tool.toml`; `skills`, a skill's `SKILL.md`; `mcp_servers`, an MCP server's
-    `mcp.toml`; `memory_packs`, the bundle's `memory.toml`; `personas`; and `system_prompts`.
+    `mcp.toml`; `memory_packs`, the bundle's `memory.toml`; `personas`; `system_prompts`; and `voices`.
 
   Every other key is refused, naming it.
 - **Its contributions name the items' files:** each the file of an item at the root or in its folder (「Kinds」),
   under the point its kind is put through — a personal app's `tool.toml` under `tools` or `apps`, a skill's
   `SKILL.md` under `skills`, an MCP server's `mcp.toml` under `mcp_servers`, a persona's `persona.md` under
-  `personas`, a system prompt's `prompt.md` under `system_prompts` — and the root's `memory.toml` under
-  `memory_packs`, wherever the bundle carries it. A file under another kind's point, or an item left unnamed, is
+  `personas`, a system prompt's `prompt.md` under `system_prompts`, a voice's `voice.toml` under `voices` — and the
+  root's `memory.toml` under `memory_packs`, wherever the bundle carries it. A file under another kind's point, or an item left unnamed, is
   refused saying so.
 - **The catalogue receives nothing itself:** whoever installs an item hands each contribution to the service that owns
   its point (the agency's `docs/person-nodes.md`, 「Shared apps」), and the points an item leaves out are nothing's to
@@ -237,8 +250,10 @@
 - **What it keeps:** `version`; `sourceHash` (「The source hash」); `permissions`, what the version asks for,
   `network` and `secrets` (「Kinds」); `memories`, its memory pack's lessons as shared, each `key`, `type`, `text`,
   `situations`, `matters`, `always` and `importance`, none where it carries no pack; `parts`, the items it holds, each `{kind, name,
-  path, titles, descriptions, permissions, tools, hooks}` — `path` its folder, empty at the root; `tools` an app's
-  entries as `{name, title, description}`; `hooks` the events a skill's front matter runs commands on; a version kept
+  path, titles, descriptions, permissions, tools, hooks, voice}` — `path` its folder, empty at the root; `tools` an app's
+  entries as `{name, title, description}`; `hooks` the events a skill's front matter runs commands on; `voice`, on a
+  voice alone, `{speaks, source, license, licenseUrl, files, repository}`, each of `files` `{name, bytes}`,
+  `licenseUrl` and `repository` left out where the file gives none; a version kept
   without them is read as holding the one item the record names; `leftOut`, what it holds that is not installed, each
   `{kind, name, path}` (「Kinds」); `extension`, its extension manifest as read, with the
   icon's SVG text as `iconSvg` and its icon name as `iconName`, none where it carries none (「The extension manifest」); `sharedAt`; `review`, the automatic review's report (「The
@@ -255,7 +270,7 @@
 - **What a share checks before anything is kept,** each refusal naming what failed:
   - the bundle reads, and every path is inside its folder;
   - its shape and each item read (「Kinds」): an app's `tool.toml` as a personal tool's (`docs/mcp-host.md`, 「Personal tools」),
-    every schema it names a JSON Schema; a skill's front matter; an MCP server's `mcp.toml`;
+    every schema it names a JSON Schema; a skill's front matter; an MCP server's `mcp.toml`; a voice's `voice.toml`;
   - its memory pack reads, where it carries one (「Kinds」);
   - the version is not one of the app's already;
   - a new plugin's key is not another record's (「The app on the delegation chain」);
