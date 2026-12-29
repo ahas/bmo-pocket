@@ -31,7 +31,7 @@
       :class="props.room === 'three' && openTool !== null ? 'min-w-80' : ''"
       :aria-label="t('pocket.label.tools')"
     >
-      <p v-if="props.place.namespace === null" class="p-6 text-center text-sm text-muted">{{ t("pocket.status.choose_namespace") }}</p>
+      <EmptyState v-if="props.place.namespace === null" :text="t('pocket.status.choose_namespace')" class="p-6" />
       <PocketState v-else :loading="toolList.loading.value" :failed="toolList.failed.value" :empty="shownTools.length === 0" :empty-text="t(props.place.q === '' ? 'pocket.status.no_tools' : 'pocket.status.no_match')">
         <button
           v-for="tool in shownTools"
