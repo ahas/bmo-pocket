@@ -314,7 +314,11 @@ fn a_declaration_file_holds_an_app_alone_under_the_manifests_rules() {
       .contains("no description")
   );
   assert!(AppPart::parse(&format!("{app}colour = \"green\"\n")).unwrap_err().contains("colour"));
-  assert!(AppPart::parse(&format!("{MANIFEST_TEXT}\n{app}")).unwrap_err().contains("tool"));
+  assert!(
+    AppPart::parse(&format!("{MANIFEST_TEXT}\n{app}"))
+      .unwrap_err()
+      .contains("expected `app`")
+  );
   assert!(AppPart::parse("").unwrap_err().contains("app"));
 }
 
