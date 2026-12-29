@@ -22,10 +22,18 @@ setup = [
 ]
 
 [check]
-quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "language", "plugged"]
+quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "language", "plugged", "rules"]
 # The lines of another language a test gives as its input: an app's names and descriptions in other locales.
 language_ledger = "docs/language-ledger.json"
 base_libraries = ["bmo-app-call", "bmo-app-testing", "bmo-app-transport", "bmo-chain", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-text", "bmo-ui"]
+
+# The Korean word for a room is the one bmo-web's WORDING.md names; the two older words are refused.
+[[check.rule]]
+id = "korean-room-word"
+files = ["**/ko.json", "**/ko.toml", "**/ko.yaml", "**/ko/**", "README.ko.md"]
+except = ["**/vendor/**", "**/tests/**", "**/fixtures/**"]
+line = '\x{CC44}\x{D305}\x{BC29}|(^|[^\p{Hangul}])\x{BC29}($|[^\x{BC95}\x{C2DD}\x{D5A5}\x{C9C0}\x{C5B8}\x{AE08}\x{BB38}\x{C548}\x{CE68}\x{C1A1}\x{C5B4}\x{D574}])'
+why = "Write the room as bmo-web's WORDING.md names it in Korean."
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
