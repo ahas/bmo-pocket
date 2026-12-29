@@ -4,7 +4,7 @@
   <p v-else-if="props.failed !== null" class="p-6 text-center text-sm text-error">
     {{ t("pocket.status.failed", { why: props.failed }) }}
   </p>
-  <p v-else-if="props.empty" class="p-6 text-center text-sm text-muted">{{ props.emptyText }}</p>
+  <EmptyState v-else-if="props.empty" :text="props.emptyText" class="p-6" />
   <slot v-else />
 </template>
 

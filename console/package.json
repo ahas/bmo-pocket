@@ -12,19 +12,19 @@
     "check": "bun run typecheck && bun test"
   },
   "dependencies": {
-    "@nuxt/ui": "4.12.2",
+    "@nuxt/ui": "4.13.3",
     "vue": "^3.5.24",
     "vue-router": "^5.2.0"
   },
   "devDependencies": {
     "@bmo/pocket-client": "file:../client",
     "@nuxtjs/i18n": "^10.6.0",
-    "@tailwindcss/vite": "4.3.3",
+    "@tailwindcss/vite": "4.3.5",
     "@types/bun": "^1.3.4",
     "@vitejs/plugin-vue": "6.0.10",
-    "bmo-ui": "file:vendor/bmo-ui-1.1.0-0.nightly.20261128.4.tgz",
+    "bmo-ui": "file:vendor/bmo-ui-1.1.0-0.nightly.20261229.tgz",
     "nuxt": "^4.5.2",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "4.3.5",
     "typescript": "^5.9.3",
     "unplugin-auto-import": "21.1.0",
     "unplugin-vue-components": "32.1.0",
@@ -33,8 +33,7 @@
     "vue-tsc": "^3.2.0"
   },
   "patchedDependencies": {
-    "@nuxt/icon@2.5.1": "patches/@nuxt%2Ficon@2.5.1.patch",
     "reka-ui@2.11.0": "patches/reka-ui@2.11.0.patch",
-    "@nuxt/ui@4.12.2": "patches/@nuxt%2Fui@4.12.2.patch"
+    "@nuxt/ui@4.13.3": "patches/@nuxt%2Fui@4.13.3.patch"
   }
 }
