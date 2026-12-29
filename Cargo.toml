@@ -47,7 +47,7 @@ rand = "0.9.2"
 # The repository search of a public index (docs/catalogue.md).
 regex = "1.11.1"
 flate2 = "1.1"
-reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
+reqwest = { version = "0.13.5", features = ["form", "json", "query", "stream"] }
 rmcp = { version = "3.5.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
 # A plugin's SVG pictures, read as XML.
 roxmltree = "0.21.1"
