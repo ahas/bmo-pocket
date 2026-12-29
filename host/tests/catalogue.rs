@@ -834,7 +834,7 @@ fn an_extension_manifest_wraps_each_kind_and_its_texts_stand_over_the_kind_files
   let kept = Catalogue::of(dir.path(), "3").unwrap();
   let mut app = extended(
     bundle("weekly", "summary", ""),
-    "name = \"weekly\"\ndisplay_name = \"Weekly digest\"\ndescription = \"The week in one page.\"\npublisher = \"team-tools\"\nversion = \"1.2.0\"\nicon = \"icon.svg\"\ncategories = [\"app\"]\nrepository = \"https://example.com/weekly\"\nengines = { bmo = \">=1.0\" }\ndependencies = [\"team-tools.calendar\"]\n\n[contributes]\napps = [\"tool.toml\"]\n",
+    "name = \"weekly\"\ndisplay_name = \"Weekly digest\"\ndescription = \"The week in one page.\"\npublisher = \"team-tools\"\nversion = \"1.2.0\"\nicon = \"icon.svg\"\ncategories = [\"app\"]\nrepository = \"https://example.com/weekly\"\nengines = { bmo = \">=1.0\" }\ndependencies = [\"team-tools.calendar\"]\nadult = true\n\n[contributes]\napps = [\"tool.toml\"]\n",
   );
 
   app
@@ -847,6 +847,7 @@ fn an_extension_manifest_wraps_each_kind_and_its_texts_stand_over_the_kind_files
   assert_eq!((record.kind.as_str(), record.title.as_str()), ("app", "Weekly digest"));
   assert_eq!(record.description, "The week in one page.");
   assert_eq!(extension.publisher.as_deref(), Some("team-tools"));
+  assert!(extension.adult);
   assert_eq!(extension.icon_svg.as_deref(), Some("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"));
   assert_eq!(extension.contributes.apps, vec!["tool.toml".to_owned()]);
 
@@ -933,13 +934,14 @@ fn a_preview_reads_a_bundle_as_a_share_would_and_keeps_nothing() {
   let dir = tempfile::tempdir().unwrap();
   let one = extended(
     skill("name: week-notes\ndescription: Reads the week's notes.\n"),
-    "name = \"week-notes\"\ndisplay_name = \"Week notes\"\ndescription = \"The week's notes.\"\npublisher = \"aha\"\nicon_name = \"i-material-symbols-notes\"\n\n[contributes]\nskills = [\"SKILL.md\"]\n",
+    "name = \"week-notes\"\ndisplay_name = \"Week notes\"\ndescription = \"The week's notes.\"\npublisher = \"aha\"\nicon_name = \"i-material-symbols-notes\"\nadult = true\n\n[contributes]\nskills = [\"SKILL.md\"]\n",
   );
   let read = catalogue::preview(dir.path(), &one, None).unwrap();
 
   assert_eq!((read["kind"].as_str(), read["name"].as_str()), (Some("skill"), Some("week-notes")));
   assert_eq!(read["title"], "Week notes", "the manifest's text stands over the kind file's");
   assert_eq!(read["extension"]["publisher"], "aha");
+  assert_eq!(read["extension"]["adult"], true);
   assert_eq!(read["extension"]["contributes"]["skills"][0], "SKILL.md");
 
   assert!(

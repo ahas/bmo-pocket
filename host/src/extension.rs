@@ -213,6 +213,8 @@ struct File {
   #[serde(default)]
   pack: Vec<String>,
   #[serde(default)]
+  adult: bool,
+  #[serde(default)]
   contributes: Contributes,
 }
 
@@ -257,6 +259,9 @@ pub struct Extension {
   /// installed with it and refused with it where one cannot be (docs/catalogue.md, 「The extension manifest」).
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub pack: Vec<String>,
+  /// Whether the maker says the item is for adults.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub adult: bool,
   pub contributes: Contributes,
 }
 
@@ -422,6 +427,7 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     engines: file.engines,
     dependencies: file.dependencies,
     pack: file.pack,
+    adult: file.adult,
     contributes: file.contributes,
   }))
 }

@@ -20,7 +20,9 @@ use crate::registry::{owner_name, version_name};
 
 mod bundle;
 mod foreign;
+pub mod index;
 pub(crate) mod listing;
+pub mod repository;
 mod voice;
 
 pub(crate) use bundle::front_matter_description;

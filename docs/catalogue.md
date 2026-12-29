@@ -127,6 +127,8 @@
     `docs/person-nodes.md`, 「Installing one」);
   - `pack`, the members of a pack: other extensions this one stands in the store for, each `<publisher>.<name>`,
     installed with it and refused with it exactly as a dependency is;
+  - `adult`, `true` where the item is for adults; a screen showing items from strangers marks it and hides it unless
+    asked;
   - `[contributes]`, what it puts into the platform, each a list of the bundle's paths by contribution point:
     `tools` or `apps`, a personal app's `tool.toml`; `skills`, a skill's `SKILL.md`; `mcp_servers`, an MCP server's
     `mcp.toml`; `memory_packs`, the bundle's `memory.toml`; `personas`; `system_prompts`; and `voices`.
