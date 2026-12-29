@@ -1,0 +1,19 @@
+# What this list says of itself. `bmo-pocket catalogue index` reads it; README.md says how.
+title = "BMO community plugins"
+
+# A public repository carrying this topic is listed.
+topic = "bmo-plugin"
+
+# Repositories marked for adults whatever they say of themselves, each "<owner>/<name>".
+adult = []
+
+# Left out of the list, and refused by every installation that reads it. Each entry names a repository or an owner,
+# and a reason: "malicious" or "rules".
+#
+# [[blocked]]
+# repository = "<owner>/<name>"
+# reason = "malicious"
+#
+# [[blocked]]
+# owner = "<owner>"
+# reason = "rules"

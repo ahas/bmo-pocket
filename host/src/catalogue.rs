@@ -22,6 +22,7 @@ mod bundle;
 mod foreign;
 pub mod index;
 pub(crate) mod listing;
+pub mod public;
 pub mod repository;
 mod voice;
 

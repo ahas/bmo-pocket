@@ -89,7 +89,7 @@ pub async fn read(base: &str, owner: &str, name: &str, scratch: &Path) -> Result
   })
 }
 
-fn word(one: &str) -> bool {
+pub(super) fn word(one: &str) -> bool {
   !one.is_empty()
     && !one.starts_with('-')
     && !matches!(one, "." | "..")

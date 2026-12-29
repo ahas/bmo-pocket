@@ -1,0 +1,92 @@
+# Builds the list from the repositories carrying its topic and publishes it on GitHub Pages.
+name: index
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    paths: [index.toml]
+
+concurrency:
+  group: index
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      # The branch as it stands now, so a queued run reads the state the one before it committed.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          path: list
+          persist-credentials: false
+      - name: Clone the builder's sources
+        run: |
+          git clone --depth 1 https://github.com/ahas/bmo-pocket.git services/pocket
+          git clone --depth 1 https://github.com/ahas/bmo-app-sdk.git base/app-sdk
+          git clone --depth 1 https://github.com/ahas/bmo-chat.git base/chat
+          git clone --depth 1 https://github.com/ahas/bmo-text.git base/text
+      - name: Name the commits built
+        id: sources
+        run: |
+          key=$(for one in services/pocket base/app-sdk base/chat base/text; do git -C "$one" rev-parse HEAD; done | sha256sum | cut -d " " -f 1)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: binary
+        with:
+          path: services/pocket/target/release/bmo-pocket
+          key: bmo-pocket-${{ runner.os }}-${{ steps.sources.outputs.key }}
+      - name: Build bmo-pocket
+        if: steps.binary.outputs.cache-hit != 'true'
+        working-directory: services/pocket
+        run: cargo build --release --locked -p mcp-host --bin bmo-pocket
+      - name: Build the list
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          services/pocket/target/release/bmo-pocket catalogue index \
+            --config list/index.toml --state list/listed.json --out site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/upload-artifact@v7
+        with:
+          name: state
+          path: list/listed.json
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: state
+      - name: Commit the state where it changed
+        run: |
+          git add listed.json
+          if ! git diff --cached --quiet; then
+            git config user.name "${{ github.actor }}"
+            git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+            git commit -m "Keep what the index read"
+            git pull --rebase
+            git push
+          fi
+      - uses: actions/deploy-pages@v5
+        id: deploy

@@ -361,3 +361,37 @@
 - **`promote` records the request to make the app a platform app,** by whom, when and with what note, at most one an
   app. `promotions` lists every request of every company for the administrator, who reviews the app's source and, where
   it is to ship, puts it as a platform tool with `put`; nothing of the request moves the record.
+
+## The public index
+
+- **A public index lists plugins anyone published,** apart from every company's catalogue, which it never writes:
+  `catalogue index --config <index.toml> --state <listed.json> --out <folder>` writes `<folder>/index.json`
+  (`docs/publishing.md`). Each installation reads the file and searches it itself.
+- **One entry is one repository,** the head of its default branch: every public repository carrying the list's
+  topic, forks among them, that reads as a source bundle and passes `preview` (「A source bundle」). Nothing of a
+  repository is built or run. Its texts are untrusted data: a screen draws them as text alone, and the file holds no
+  SVG.
+- **`index.toml`** holds `title`, `topic`, `adult`, the repositories marked for adults, and `[[blocked]]` entries,
+  each naming one `repository` or one `owner` and a `reason`, `malicious` or `rules`. Repository and owner names are
+  compared with no regard to case.
+- **`index.json` is one JSON object of at most 16 MiB,** its moments RFC 3339 in UTC:
+  - `format`, 1; `title`; `site`, the list repository's address; `report`, the `https` address of its report form,
+    which takes the reported repository as the query `repository`; `topic`; and `builtAt`;
+  - `plugins`, each:
+    - `repository`, `<owner>/<name>`, and `commit`, the 40 hex digits of the commit read;
+    - `name`, at most 100 characters; `kind`, the one item's, or `plugin` for several;
+    - `titles` and `descriptions`, each a text by locale (`ko`, `en`, `ja`, `zh-CN`), a title at most 200 characters
+      and a description 1,024; `titles` holds at least one, and `descriptions` is empty where the repository describes
+      itself nowhere; `language`, the locale a plain text was written in;
+    - where given, `category` (「The listing」), `developer`, at most 100 characters, and `iconName`;
+    - `kinds`, the count of its items by kind: `app`, `skill`, `mcp`, `persona`, `system-prompt`, `voice` and
+      `memory-pack`, the last counting a memory pack carried beside other items;
+    - `stars`, the repository's stars, the measure of popularity; `updatedAt`, the commit's moment, never past the
+      run's; and `adult`, true where the maker's manifest, the topic `nsfw` or `index.toml` says so;
+  - `blocked`, the entries of `index.toml` as they stand, for a reader to refuse even an address typed by hand.
+- **The state file keeps what was read,** so a run reads only the repositories pushed to since: each repository's
+  entry without its stars, or why it was refused. A refused one is read again after seven days. One that could not be
+  fetched keeps what stood and is tried again. The file is written where it changed, and after thirty days
+  regardless, so the list's repository stays active.
+- **A run that cannot search whole writes nothing.** A repository the search leaves out is dropped only where it is
+  gone, private, blocked or no longer carries the topic.

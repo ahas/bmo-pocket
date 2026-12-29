@@ -9,6 +9,7 @@ mod host;
 mod index;
 mod personal;
 mod plugin;
+mod public;
 mod registry;
 mod removal;
 mod repository;
