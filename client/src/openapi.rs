@@ -137,12 +137,12 @@ type Change = (
   &'static str,
 );
 
-// The changes of a catalogue, each answering the plugin as it then stands.
-fn catalogue_changes(generator: &mut SchemaGenerator) -> Vec<Route> {
+// Each change of a catalogue.
+fn change_table(generator: &mut SchemaGenerator) -> [Change; 15] {
   let app = ("appId", "The plugin's id in the company's catalogue.");
   let unit = ("unit", "A unit's id.");
   let name = ("name", "The built-in extension's name.");
-  let changes: [Change; 15] = [
+  [
     (
       "post",
       "/catalogue/{account}/apps",
@@ -263,9 +263,12 @@ fn catalogue_changes(generator: &mut SchemaGenerator) -> Vec<Route> {
       None,
       "The account's copies kept to what the chain and the catalogue say, answered once that is done.",
     ),
-  ];
+  ]
+}
 
-  changes
+// The changes of a catalogue, each answering the plugin as it then stands.
+fn catalogue_changes(generator: &mut SchemaGenerator) -> Vec<Route> {
+  change_table(generator)
     .into_iter()
     .map(|(method, path, operation, named, request, summary)| {
       let mut parameters = vec![path_parameter("account", "The account, a user's id.")];
