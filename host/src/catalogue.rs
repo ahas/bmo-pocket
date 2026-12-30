@@ -609,6 +609,29 @@ pub struct Share<'a> {
   pub listing: Option<ListingEdit>,
 }
 
+// The app's two settings declared on the chain, named as the record now is.
+fn declare_settings(chain: &Chain, record: &Record, key: &str) -> Result<Vec<String>, String> {
+  let text = |by_locale: &BTreeMap<String, String>, one: &str| {
+    if by_locale.is_empty() { Text::from(one) } else { Text::Locales(by_locale.clone()) }
+  };
+  let shown = text(&record.titles, &record.title);
+  let app = AppPart {
+    key: key.to_owned(),
+    name: shown.clone(),
+    description: if record.descriptions.is_empty() {
+      shown
+    } else {
+      text(&record.descriptions, &record.description)
+    },
+    language: record.language.clone(),
+    icon: None,
+    offered: false,
+    on: false,
+  };
+
+  chain.declare(&app).map_err(|why| format!("the settings of the app {key} could not be declared: {why}"))
+}
+
 /// A version of a maker's plugin shared into the catalogue: the bundle checked, its two settings declared on the
 /// chain, neither offered nor on by default, the bundle kept and the version recorded with its hash. Answers the record as it stands.
 pub fn share(
@@ -722,30 +745,7 @@ pub fn share(
     edit.apply(&mut record, chosen);
   }
 
-  // The settings are named as the record now is.
-  let text = |by_locale: &BTreeMap<String, String>, one: &str| {
-    if by_locale.is_empty() { Text::from(one) } else { Text::Locales(by_locale.clone()) }
-  };
-  let shown = text(&record.titles, &record.title);
-  let app = AppPart {
-    key: key.clone(),
-    name: shown.clone(),
-    description: if record.descriptions.is_empty() {
-      shown
-    } else {
-      text(&record.descriptions, &record.description)
-    },
-    language: record.language.clone(),
-    icon: None,
-    offered: false,
-    on: false,
-  };
-
-  said.extend(
-    chain
-      .declare(&app)
-      .map_err(|why| format!("the settings of the app {key} could not be declared: {why}"))?,
-  );
+  said.extend(declare_settings(chain, &record, &key)?);
 
   let hash = source_hash(&asked.bundle.files);
   // The source is kept as its text alone; the pictures the listing names stand beside it.

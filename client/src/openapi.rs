@@ -210,6 +210,128 @@ fn catalogue_changes(generator: &mut SchemaGenerator) -> Vec<Route> {
     .collect()
 }
 
+// The catalogue's reads, and the two routes another service of the deployment calls.
+fn catalogue_reads(generator: &mut SchemaGenerator) -> Vec<Route> {
+  use ErrorCode::{BadRequest, Failed, Forbidden, Unauthorized};
+
+  vec![
+    Route {
+      method: "get",
+      path: "/catalogue/{account}",
+      operation: "listCatalogue",
+      tag: "catalogue",
+      summary: "The company's catalogue as the account sees it (docs/api.md, 「The catalogue」).",
+      token: Token::Either,
+      parameters: vec![
+        path_parameter("account", "The account, a user's id."),
+        query_parameter("company", "The company an administrator reads.", json!({ "type": "string" })),
+      ],
+      request: None,
+      answer: (200, Answer::Json(schema::<CatalogueList>(generator))),
+      codes: &[Unauthorized],
+    },
+    Route {
+      method: "get",
+      path: "/catalogue/{account}/installed",
+      operation: "listInstalledItems",
+      tag: "catalogue",
+      summary: "The personas and voices installed for the account.",
+      token: Token::Either,
+      parameters: vec![path_parameter("account", "The account, a user's id.")],
+      request: None,
+      answer: (200, Answer::Json(schema::<CatalogueInstalledList>(generator))),
+      codes: &[Unauthorized],
+    },
+    Route {
+      method: "get",
+      path: "/catalogue/{account}/apps/{appId}/source",
+      operation: "readCatalogueSource",
+      tag: "catalogue",
+      summary: "A version's source, for a reader who sees the plugin.",
+      token: Token::Either,
+      parameters: vec![
+        path_parameter("account", "The account, a user's id."),
+        path_parameter("appId", "The plugin's id in the company's catalogue."),
+        query_parameter("company", "The company an administrator reads.", json!({ "type": "string" })),
+        query_parameter("version", "The newest where left out.", json!({ "type": "string" })),
+      ],
+      request: None,
+      answer: (200, Answer::Json(schema::<CatalogueSource>(generator))),
+      codes: &[Unauthorized],
+    },
+    Route {
+      method: "get",
+      path: "/catalogue/{account}/apps/{appId}/pictures/{sha256}",
+      operation: "readCataloguePicture",
+      tag: "catalogue",
+      summary: "One picture of the plugin's listing, for a reader who sees the plugin.",
+      token: Token::Either,
+      parameters: vec![
+        path_parameter("account", "The account, a user's id."),
+        path_parameter("appId", "The plugin's id in the company's catalogue."),
+        path_parameter("sha256", "The picture's hash."),
+        query_parameter("company", "The company an administrator reads.", json!({ "type": "string" })),
+      ],
+      request: None,
+      answer: (200, Answer::Bytes),
+      codes: &[Unauthorized],
+    },
+    Route {
+      method: "post",
+      path: "/catalogue/{account}/seen",
+      operation: "markCatalogueSeen",
+      tag: "catalogue",
+      summary: "The account has looked at what was shared with it.",
+      token: Token::Either,
+      parameters: vec![
+        path_parameter("account", "The account, a user's id."),
+        query_parameter("company", "The company an administrator reads.", json!({ "type": "string" })),
+      ],
+      request: None,
+      answer: (200, Answer::Json(schema::<CatalogueSeen>(generator))),
+      codes: &[Unauthorized],
+    },
+    Route {
+      method: "get",
+      path: "/catalogue-promotions",
+      operation: "listCataloguePromotions",
+      tag: "catalogue",
+      summary: "Every company's requests to make a plugin a platform app, for a platform administrator.",
+      token: Token::Either,
+      parameters: vec![],
+      request: None,
+      answer: (200, Answer::Json(schema::<CataloguePromotions>(generator))),
+      codes: &[Unauthorized],
+    },
+    Route {
+      method: "put",
+      path: "/item-receiver",
+      operation: "writeItemReceiver",
+      tag: "catalogue",
+      summary: "The receiver the host places items into, kept over its restarts (docs/catalogue.md, 「The \
+        receiver」).",
+      token: Token::Issuer,
+      parameters: Vec::new(),
+      request: Some(schema::<ItemReceiver>(generator)),
+      answer: (204, Answer::Empty),
+      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
+    },
+    Route {
+      method: "put",
+      path: "/catalogue-handover",
+      operation: "writeCatalogueHandover",
+      tag: "catalogue",
+      summary: "The catalogue's origins and list setting kept elsewhere, taken into the host's records; nothing is \
+        deleted (docs/catalogue.md, 「The handover」).",
+      token: Token::Issuer,
+      parameters: Vec::new(),
+      request: Some(schema::<CatalogueHandover>(generator)),
+      answer: (200, Answer::Json(schema::<CatalogueHandoverAnswer>(generator))),
+      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
+    },
+  ]
+}
+
 fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
   use ErrorCode::{
     ArgumentsMisfit, BadRequest, Failed, Forbidden, Gone, NotFound, RunnerUnreached, ToolFailed,
@@ -495,120 +617,6 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
     },
     Route {
       method: "get",
-      path: "/catalogue/{account}",
-      operation: "listCatalogue",
-      tag: "catalogue",
-      summary: "The company's catalogue as the account sees it (docs/api.md, 「The catalogue」).",
-      token: Token::Either,
-      parameters: vec![
-        path_parameter("account", "The account, a user's id."),
-        query_parameter("company", "The company an administrator reads.", json!({ "type": "string" })),
-      ],
-      request: None,
-      answer: (200, Answer::Json(schema::<CatalogueList>(generator))),
-      codes: &[Unauthorized],
-    },
-    Route {
-      method: "get",
-      path: "/catalogue/{account}/installed",
-      operation: "listInstalledItems",
-      tag: "catalogue",
-      summary: "The personas and voices installed for the account.",
-      token: Token::Either,
-      parameters: vec![path_parameter("account", "The account, a user's id.")],
-      request: None,
-      answer: (200, Answer::Json(schema::<CatalogueInstalledList>(generator))),
-      codes: &[Unauthorized],
-    },
-    Route {
-      method: "get",
-      path: "/catalogue/{account}/apps/{appId}/source",
-      operation: "readCatalogueSource",
-      tag: "catalogue",
-      summary: "A version's source, for a reader who sees the plugin.",
-      token: Token::Either,
-      parameters: vec![
-        path_parameter("account", "The account, a user's id."),
-        path_parameter("appId", "The plugin's id in the company's catalogue."),
-        query_parameter("company", "The company an administrator reads.", json!({ "type": "string" })),
-        query_parameter("version", "The newest where left out.", json!({ "type": "string" })),
-      ],
-      request: None,
-      answer: (200, Answer::Json(schema::<CatalogueSource>(generator))),
-      codes: &[Unauthorized],
-    },
-    Route {
-      method: "get",
-      path: "/catalogue/{account}/apps/{appId}/pictures/{sha256}",
-      operation: "readCataloguePicture",
-      tag: "catalogue",
-      summary: "One picture of the plugin's listing, for a reader who sees the plugin.",
-      token: Token::Either,
-      parameters: vec![
-        path_parameter("account", "The account, a user's id."),
-        path_parameter("appId", "The plugin's id in the company's catalogue."),
-        path_parameter("sha256", "The picture's hash."),
-        query_parameter("company", "The company an administrator reads.", json!({ "type": "string" })),
-      ],
-      request: None,
-      answer: (200, Answer::Bytes),
-      codes: &[Unauthorized],
-    },
-    Route {
-      method: "post",
-      path: "/catalogue/{account}/seen",
-      operation: "markCatalogueSeen",
-      tag: "catalogue",
-      summary: "The account has looked at what was shared with it.",
-      token: Token::Either,
-      parameters: vec![
-        path_parameter("account", "The account, a user's id."),
-        query_parameter("company", "The company an administrator reads.", json!({ "type": "string" })),
-      ],
-      request: None,
-      answer: (200, Answer::Json(schema::<CatalogueSeen>(generator))),
-      codes: &[Unauthorized],
-    },
-    Route {
-      method: "get",
-      path: "/catalogue-promotions",
-      operation: "listCataloguePromotions",
-      tag: "catalogue",
-      summary: "Every company's requests to make a plugin a platform app, for a platform administrator.",
-      token: Token::Either,
-      parameters: vec![],
-      request: None,
-      answer: (200, Answer::Json(schema::<CataloguePromotions>(generator))),
-      codes: &[Unauthorized],
-    },
-    Route {
-      method: "put",
-      path: "/item-receiver",
-      operation: "writeItemReceiver",
-      tag: "catalogue",
-      summary: "The receiver the host places items into, kept over its restarts (docs/catalogue.md, 「The \
-        receiver」).",
-      token: Token::Issuer,
-      parameters: Vec::new(),
-      request: Some(schema::<ItemReceiver>(generator)),
-      answer: (204, Answer::Empty),
-      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
-    },
-    Route {
-      method: "put",
-      path: "/catalogue-handover",
-      operation: "writeCatalogueHandover",
-      tag: "catalogue",
-      summary: "The catalogue's origins and list setting kept elsewhere, taken into the host's records; nothing is \
-        deleted (docs/catalogue.md, 「The handover」).",
-      token: Token::Issuer,
-      parameters: Vec::new(),
-      request: Some(schema::<CatalogueHandover>(generator)),
-      answer: (200, Answer::Json(schema::<CatalogueHandoverAnswer>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
-    },
-    Route {
-      method: "get",
       path: "/screens",
       operation: "listScreens",
       tag: "screens",
@@ -823,7 +831,9 @@ pub fn openapi() -> Value {
   let error = generator.subschema_for::<WireError>();
   let mut paths = Map::new();
 
-  for route in routes(&mut generator).into_iter().chain(catalogue_changes(&mut generator)) {
+  let catalogue = catalogue_reads(&mut generator).into_iter().chain(catalogue_changes(&mut generator));
+
+  for route in routes(&mut generator).into_iter().chain(catalogue) {
     if let Some(item) = paths.entry(route.path).or_insert_with(|| json!({})).as_object_mut() {
       item.insert(route.method.to_owned(), route.operation(&error));
     }
