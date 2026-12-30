@@ -172,6 +172,6 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 "$brain" holder withdraw pocket
 '''
 
-# The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the host's binaries, its tools, the built console bundle, the plugin and the prompts.
+# The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the host's binaries, its tools, the built console bundle and the plugin.
 [artifact]
-keep = ["console-bundle", "plugin", "prompts"]
+keep = ["console-bundle", "plugin"]
