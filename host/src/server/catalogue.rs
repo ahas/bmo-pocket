@@ -71,24 +71,25 @@ fn named(headers: &HeaderMap) -> Option<&str> {
 
 // A unit's key asked for what the route takes on the host and, where the path names an account, whether the unit
 // acts for that person.
-async fn admitted(host: &Host, key: &str, relation: &str, account: Option<&str>) -> Result<(), Response> {
+async fn admitted(host: &Host, key: &str, relation: &str, account: Option<&str>) -> Option<Response> {
   let held = |admission: Option<Admission>, asked: String| match admission {
-    None | Some(Admission::Unknown) => Err(HostError::UnknownToken.into_response()),
-    Some(Admission::Held(_)) => Ok(()),
-    Some(Admission::Refused) => Err(HostError::KeyNotHeld(asked).into_response()),
+    None | Some(Admission::Unknown) => Some(HostError::UnknownToken.into_response()),
+    Some(Admission::Held(_)) => None,
+    Some(Admission::Refused) => Some(HostError::KeyNotHeld(asked).into_response()),
     Some(Admission::Unchecked(why)) => {
       eprintln!("catalogue: a caller's key was not checked: {why}");
-      Err(Refused::unchecked().into_response())
+      Some(Refused::unchecked().into_response())
     }
   };
 
-  held(host.account.admit(key, relation, HOST, None).await, relation.to_owned())?;
+  if let Some(refused) = held(host.account.admit(key, relation, HOST, None).await, relation.to_owned()) {
+    return Some(refused);
+  }
 
-  let Some(account) = account else {
-    return Ok(());
+  let account = account?;
+  let Some(person) = subject_of(account) else {
+    return Some(Refused::bad(format!("{account:?} is no account")).into_response());
   };
-  let person = subject_of(account)
-    .ok_or_else(|| Refused::bad(format!("{account:?} is no account")).into_response())?;
   let object = format!("pocket/session:{account}");
   let asked = host.account.admit(key, "member", &object, Some(&person)).await;
 
@@ -122,7 +123,7 @@ async fn authorise(State(gate): State<Gate>, mut request: Request, next: Next) -
   } else {
     let relation = relation_for(request.method());
 
-    if let Err(refused) = admitted(&gate.host, token, relation, account.as_deref()).await {
+    if let Some(refused) = admitted(&gate.host, token, relation, account.as_deref()).await {
       return refused;
     }
 

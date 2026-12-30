@@ -1,6 +1,7 @@
 //! An item as one reader sees it, the list of those they see and what stands installed for an account
 //! (docs/catalogue.md, 「Who sees what」).
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -438,14 +439,15 @@ async fn pass_departed(judge: Judge<'_>, catalogue: &Catalogue, records: &mut [R
   for record in records.iter().filter(|record| record.owner == record.maker) {
     let of = (unit_of(record), record.owner.clone());
 
-    if !asked.contains_key(&of) {
-      let found = heir(judge, of.0, &of.1).await;
+    if let Entry::Vacant(slot) = asked.entry(of) {
+      let (unit, owner) = slot.key().clone();
+      let found = heir(judge, unit, &owner).await;
 
       if let Some(Some(head)) = &found {
-        leavers.insert(of.1.clone(), head.clone());
+        leavers.insert(owner, head.clone());
       }
 
-      asked.insert(of, found);
+      slot.insert(found);
     }
   }
 
