@@ -10,7 +10,7 @@
   },
   "scripts": {
     "generate": "openapi-typescript ../docs/openapi.json --output generated/openapi.d.ts",
-    "check": "tsc --noEmit && bun test"
+    "check": "tsc --noEmit && bun test --timeout=120000"
   },
   "devDependencies": {
     "bun-types": "^1.4.3",

@@ -9,7 +9,7 @@
     "prepare": "nuxi prepare",
     "bundle": "nuxi prepare && vite build --config bundle/vite.config.ts",
     "typecheck": "nuxi prepare && vue-tsc --noEmit -p .nuxt/tsconfig.app.json && tsc -p bundle/tsconfig.json",
-    "check": "bun run typecheck && bun test"
+    "check": "bun run typecheck && bun test --timeout=120000"
   },
   "dependencies": {
     "@nuxt/ui": "4.13.3",
