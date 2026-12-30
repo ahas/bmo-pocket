@@ -213,16 +213,17 @@ pub(super) enum CatalogueVerb {
   },
 }
 
+fn listing_of(file: &Path) -> Result<mcp_host::catalogue::ListingEdit, String> {
+  std::fs::read_to_string(file)
+    .map_err(|why| format!("{}: {why}", file.display()))
+    .and_then(|text| mcp_host::catalogue::ListingEdit::read(&text))
+}
+
 // One catalogue verb: what it keeps printed as JSON, or why it refused.
 pub(super) fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode {
-  use mcp_host::catalogue::{self as kept, Bundle, Catalogue, ListingEdit, LocaleText, Share};
+  use mcp_host::catalogue::{self as kept, Bundle, Catalogue, LocaleText, Share};
 
   let of = |company: &str| Catalogue::of(data_root, company);
-  let listing_of = |file: &Path| {
-    std::fs::read_to_string(file)
-      .map_err(|why| format!("{}: {why}", file.display()))
-      .and_then(|text| ListingEdit::read(&text))
-  };
   let record = |done: Result<kept::Record, String>| {
     done.and_then(|record| serde_json::to_value(record).map_err(|why| why.to_string()))
   };
