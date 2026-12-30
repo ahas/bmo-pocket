@@ -29,6 +29,7 @@ use bmo_tool::SessionRequest;
 use clap::{Args, Parser, Subcommand};
 use mcp_host::account::Account;
 use mcp_host::async_calls::{AsyncCalls, WakeTries};
+use mcp_host::catalogue::upstreams::Upstreams;
 use mcp_host::console::{self, bundle_beside_binary};
 use mcp_host::drain::Drain;
 use mcp_host::handler::Host;
@@ -204,6 +205,7 @@ impl Reach {
       pass_env: self.pass_env,
       drain: Drain::default(),
       account,
+      upstreams: Upstreams::from_env(),
       earlier: Earlier::default(),
     }
   }

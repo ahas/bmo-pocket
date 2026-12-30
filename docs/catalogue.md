@@ -461,6 +461,37 @@ through the receiver.
   the copy away. A clone makes the items the person's own and drops the copy.
 - One account's copy of one plugin changes one at a time.
 
+## Installing from outside
+
+- **A repository** is named by a `github.com` address and, optionally, a ref. A preview reads it and keeps nothing.
+  An install reads it again, refuses where the ref no longer stands on the commit shown, shares it into the
+  installer's company as their own item aimed at them alone, installs it and pins what it came from to its commit.
+  One a public list blocks is not read; one a public list names is installed only where the review of every item
+  ends on `Verdict: install`, and stays reviewed at every update. Any other is reviewed once installed. The road of
+  a review is named by the calling service or a platform administrator alone.
+- **A registry's skill** is shown with its version, source hash and the registry's verdict, and installed by the
+  version and hash shown: every file is held to the registry's hash, a version flagged `malicious` is refused, and
+  the review must end on `Verdict: install`. A registry is attached or detached by
+  `catalogue.registry.<id>.attached`.
+- **An update** reads the repository or registry again first and shares what stands now as a new version. A read of
+  the catalogue looks upstream in the background where the last look is more than six hours old, a commit being
+  followed nowhere.
+- The addresses read are the public ones unless `BMO_CATALOGUE_GITHUB_BASE`, `BMO_CATALOGUE_INDEX_BASE`,
+  `BMO_CATALOGUE_PICTURE_BASE` or `BMO_CATALOGUE_CLAWHUB_BASE` names another.
+
+## The public lists
+
+The setting names at most ten lists, on or off, and the owners and repositories left out; `GET` and
+`PUT /catalogue-lists` read and write it, a platform administrator's or the calling service's own, `null` returning
+to the default. A list's file is kept as last read and looked at again after six hours; a list's blocks and the
+setting's are honoured by every search, icon and install.
+
+## The settings
+
+The host declares `personal-apps.share-scope`, `personal-apps.share-review`, `personal-apps.install` and each
+registry's `catalogue.registry.<id>.attached` as it starts. A kind another unit still declares is left as it is and
+declared at a later start.
+
 ## Keeping the copies
 
 `POST /catalogue/{account}/keep` brings an account's copies to what the chain and the records say, and answers once

@@ -206,6 +206,7 @@ fn lists_of(
 
   if held.as_ref() != Some(&next) {
     store::keep_lists(data_root, &next)?;
+    super::public_lists::forget_spots();
   }
 
   let stands = next.value.as_ref() == Some(asked);

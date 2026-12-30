@@ -438,7 +438,7 @@ struct PreviewExtension {
 // One repository read as the entry it is listed by.
 async fn entry(run: &Run<'_>, scratch: &Path, found: &Found) -> Result<Entry, Unread> {
   let (owner, name) = found.repository.split_once('/').unwrap_or_default();
-  let checkout = repository::read(run.git, owner, name, scratch).await?;
+  let checkout = repository::read(run.git, owner, name, None, scratch).await?;
   let previewed = preview(scratch, &checkout.bundle, Some(name)).map_err(Unread::Refused)?;
   let read: Preview = serde_json::from_value(previewed)
     .map_err(|why| Unread::Failed(format!("its preview does not read: {why}")))?;

@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 
 use crate::account::Account;
 use crate::caller;
+use crate::catalogue::upstreams::Upstreams;
 use crate::drain::Drain;
 use crate::placed::{Placed, PlacedTool};
 use crate::records::Reach;
@@ -40,6 +41,8 @@ pub struct Host {
   pub drain: Drain,
   /// How the host judges a session's person and the units that call it: by the account service in console mode.
   pub account: Account,
+  /// Where the catalogue reads repositories, public lists and registries.
+  pub upstreams: Upstreams,
   /// The hosts that stopped before this one, still ending their calls.
   pub earlier: Earlier,
 }

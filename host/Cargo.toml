@@ -43,6 +43,8 @@ futures-util.workspace = true
 http.workspace = true
 http-body-util.workspace = true
 dotenvy.workspace = true
+# A public list served compressed.
+flate2.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 # A shared plugin's pictures (docs/catalogue.md, 「The listing」).

@@ -15,7 +15,7 @@ use super::judge::{Asked, Judge, Reader};
 use super::refused::Refused;
 use super::shop::Shop;
 use super::view::{self, CONTENT, INSTALL, approved, on_pc, part_wire, setting};
-use super::{Catalogue, Part, Record, Version};
+use super::{Catalogue, Part, Record, Version, github, registries};
 
 // One change of an account's copy of one plugin at a time.
 static HELD: LazyLock<Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>> =
@@ -461,6 +461,13 @@ pub async fn update(shop: &Shop, reader: &Reader, id: &str) -> Result<CatalogueA
   member_of(reader, "holds no copy")?;
 
   let judge = shop.judge()?;
+  // A plugin that came from a repository or a registry is read there again first: what stands now is shared as a
+  // new version, which the copy then moves onto as any copy does.
+  let (record, _) = view::seen_app(judge, shop.data_root(), reader, id).await?;
+
+  github::share_newest(shop, reader, &record).await?;
+  registries::share_newest(shop, reader, &record).await?;
+
   let (record, _) = view::seen_app(judge, shop.data_root(), reader, id).await?;
   let account = reader.account();
   let copy = record

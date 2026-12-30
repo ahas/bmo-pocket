@@ -34,11 +34,14 @@ use crate::error::HostError;
 use crate::handler::Host;
 use crate::records::Records;
 
+#[path = "catalogue_sources.rs"]
+mod sources;
+
 /// The most bytes a catalogue's body holds: a bundle with its pictures.
 pub(super) const BODY_MOST: usize = 128 * 1024 * 1024;
 
 #[derive(Clone)]
-struct Gate {
+pub(super) struct Gate {
   records: Arc<Records>,
   host: Arc<Host>,
   token: Arc<str>,
@@ -78,6 +81,7 @@ pub(super) fn routes(records: Arc<Records>, host: Arc<Host>, token: &str) -> Rou
     .route("/catalogue/{account}/apps/{appId}/translate", post(translate))
     .route("/catalogue/{account}/builtins/{name}", post(builtin))
     .route("/catalogue-promotions", get(requests))
+    .merge(sources::routes())
     .route_layer(middleware::from_fn_with_state(gate.clone(), authorise))
     .layer(DefaultBodyLimit::max(BODY_MOST))
     .method_not_allowed_fallback(method_not_allowed)
@@ -206,7 +210,10 @@ async fn list(
 ) -> Result<Json<CatalogueList>, Refused> {
   let (judge, root, reader, _) = reading(&gate, &account, asked).await?;
 
-  view::list(judge, &root, &reader).await.map(Json)
+  let listed = view::list(judge, &root, &reader).await?;
+
+  sources::look_behind(&gate, &root, &reader);
+  Ok(Json(listed))
 }
 
 async fn installed(
@@ -244,8 +251,17 @@ async fn picture(
 
   let (judge, root, reader, _) = reading(&gate, &account, asked).await?;
   let (kind, bytes) = view::picture(judge, &root, &reader, &app, &sha256).await?;
-  let kind =
-    HeaderValue::from_str(&kind).map_err(|_| Refused::failed("the picture's type does not read"))?;
+  picture_answer(&kind, bytes)
+}
+
+// A picture's bytes under its type, one of those a picture is served as. An SVG opened by its own address runs
+// nothing under these headers.
+fn picture_answer(kind: &str, bytes: Vec<u8>) -> Result<Response, Refused> {
+  let kind = ["image/png", "image/jpeg", "image/svg+xml"]
+    .into_iter()
+    .find(|one| *one == kind)
+    .map(HeaderValue::from_static)
+    .ok_or_else(|| Refused::failed("the picture's type does not read"))?;
   let headers = [
     (header::CONTENT_TYPE, kind),
     (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),

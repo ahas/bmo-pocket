@@ -485,32 +485,36 @@ async fn bundle(
   })
 }
 
-// The maker's version kept in the catalogue, its settings declared on the chain.
-async fn kept(
-  shop: &Shop,
-  maker: &Place,
-  asked: Asking<'_>,
-  targets: Vec<Value>,
-  bundle: Bundle,
-) -> Result<Record, Refused> {
+/// What a version is kept from, beside its maker.
+pub(super) struct Filing {
+  pub version: String,
+  pub language: String,
+  pub targets: Vec<Value>,
+  pub bundle: Bundle,
+  pub listing: Option<ListingEdit>,
+  /// The name of the repository the bundle came from, which names a plugin that names none itself.
+  pub repository_name: Option<String>,
+}
+
+/// The maker's version kept in the catalogue, its settings declared on the chain.
+pub(super) async fn kept(shop: &Shop, maker: &Place, filing: Filing) -> Result<Record, Refused> {
   let judge = shop.judge()?;
   let review_required = Asked::default().flag(judge, maker.person, SHARE_REVIEW, false).await;
   let chain = judge.relations().clone();
   let catalogue = shop.catalogue(&Reader::Person(maker.clone()))?;
   let (account, unit) = (maker.person.to_string(), maker.home().to_string());
-  let (language, listing) = (asked.language.to_owned(), asked.listing);
 
   view::blocking(move || {
     let asked = Share {
       maker: &account,
       unit: &unit,
-      version: &fresh_version(),
-      targets: Value::Array(targets),
-      bundle,
+      version: &filing.version,
+      targets: Value::Array(filing.targets),
+      bundle: filing.bundle,
       review_required,
-      language: Some(&language),
-      repository_name: None,
-      listing,
+      language: Some(&filing.language),
+      repository_name: filing.repository_name.as_deref(),
+      listing: filing.listing,
     };
 
     super::share(&catalogue, &chain, &asked, &mut Vec::new()).map_err(Refused::picture)
@@ -569,7 +573,15 @@ pub async fn share(shop: &Shop, reader: &Reader, asked: &CatalogueShare) -> Resu
   };
   let account = reader.account();
   let bundle = bundle(shop, &records, &account, &asked_for).await?;
-  let record = kept(shop, maker, asked_for, targets, bundle).await?;
+  let filing = Filing {
+    version: fresh_version(),
+    language: asked_for.language.to_owned(),
+    targets,
+    bundle,
+    listing: asked_for.listing,
+    repository_name: None,
+  };
+  let record = kept(shop, maker, filing).await?;
   let company = maker.company.to_string();
   let version = record.versions.last().map(|one| one.version.clone()).unwrap_or_default();
 

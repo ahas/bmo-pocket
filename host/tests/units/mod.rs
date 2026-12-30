@@ -3,6 +3,7 @@
 
 mod account;
 mod catalogue_changes;
+mod catalogue_outside;
 mod catalogue_service;
 mod console;
 mod error;

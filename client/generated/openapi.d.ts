@@ -38,6 +38,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalogue-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The public plugin lists read, a platform administrator's. */
+        get: operations["readCatalogueLists"];
+        /** The public plugin lists written whole, null returning to the default. */
+        put: operations["writeCatalogueLists"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalogue-promotions": {
         parameters: {
             query?: never;
@@ -328,6 +346,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalogue/{account}/github/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An item of a GitHub repository installed for the account. */
+        post: operations["installCatalogueRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/github/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An item read off a GitHub repository, nothing kept. */
+        post: operations["previewCatalogueRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalogue/{account}/installed": {
         parameters: {
             query?: never;
@@ -356,6 +408,108 @@ export interface paths {
         put?: never;
         /** The account's copies kept to what the chain and the catalogue say, answered once that is done. */
         post: operations["keepCatalogueCopies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/public": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The plugins the public lists name, searched, sorted and paged. */
+        get: operations["searchCataloguePublic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/public/pictures/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A picture kept of what was read off a repository, or a public list's icon. */
+        get: operations["readCataloguePublicPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/registries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The outside registries attached for the account. */
+        get: operations["listCatalogueRegistries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/registries/{registry}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A registry's skill installed for the account. */
+        post: operations["installCatalogueRegistry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/registries/{registry}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A registry's skill read and shown, nothing kept. */
+        post: operations["previewCatalogueRegistry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/registries/{registry}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A registry's skills for a query, or its most downloaded ones for none. */
+        get: operations["searchCatalogueRegistry"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -971,6 +1125,26 @@ export interface components {
             version: string | null;
         };
         /**
+         * @description CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to
+         *     pin where the address names none, and the language its plain text is written in where the item names none.
+         */
+        CatalogueGithub: {
+            /**
+             * @description The commit an install was shown, refused where the ref stands elsewhere now.
+             * @default null
+             */
+            commit: string | null;
+            /** @default null */
+            language: string | null;
+            /**
+             * @description The road an install is reviewed on where no registered supervisor can review it; the administrator's and the
+             *     service's alone to name. A preview reads it not.
+             */
+            reviewRoad?: components["schemas"]["CatalogueReviewRoad"] | null;
+            /** @description `https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`. */
+            url: string;
+        };
+        /**
          * @description CatalogueHandover: `PUT /catalogue-handover`: the origins and the list setting kept elsewhere so far, handed to
          *     the host; `indexes` is left out where no setting is kept.
          */
@@ -1289,6 +1463,46 @@ export interface components {
             data?: string | null;
             sha256?: string | null;
         };
+        /**
+         * @description CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest
+         *     gives it, what it contributes and asks for, the publisher and icon, the commit it would be pinned to, and its
+         *     README where the repository carries one.
+         */
+        CataloguePreview: {
+            commit: string;
+            description: unknown;
+            /** @default null */
+            extension: components["schemas"]["CatalogueExtension"] | null;
+            /** Format: int64 */
+            fileCount: number;
+            /** @default null */
+            gitRef: string | null;
+            kind: string;
+            language: unknown;
+            /** @default [] */
+            leftOut: components["schemas"]["CatalogueLeftOut"][];
+            /**
+             * @default {
+             *       "category": null,
+             *       "details": {},
+             *       "developer": null,
+             *       "icon": null,
+             *       "links": {},
+             *       "pictures": []
+             *     }
+             */
+            listing: components["schemas"]["CatalogueListing"];
+            memories: components["schemas"]["CatalogueLesson"][];
+            name: string;
+            /** @default [] */
+            parts: components["schemas"]["CataloguePart"][];
+            permissions: components["schemas"]["PersonalAppPermissions"];
+            /** @default null */
+            readme: string | null;
+            repository: string;
+            /** @description The texts as the item writes them: one string, or the text of each locale it is written in. */
+            title: unknown;
+        };
         /** @description CataloguePromote: the request to make a shared app a platform app, with a note for the administrator. */
         CataloguePromote: {
             /** @default  */
@@ -1309,6 +1523,83 @@ export interface components {
         CataloguePromotions: {
             items: components["schemas"]["CataloguePromotion"][];
         };
+        /** @description CataloguePublicIcon: a public plugin's icon file in its repository, at the listed commit, with its hash and type. */
+        CataloguePublicIcon: {
+            path: string;
+            sha256: string;
+            type: string;
+        };
+        /** @description CataloguePublicPage: a page of the public plugins found, with how many there are and the next page's cursor. */
+        CataloguePublicPage: {
+            items: components["schemas"]["CataloguePublicPlugin"][];
+            /** @default null */
+            nextCursor: string | null;
+            sources: components["schemas"]["CataloguePublicSource"][];
+            /** Format: uint64 */
+            total: number;
+        };
+        /**
+         * @description CataloguePublicPlugin: one repository a public list names, as the list states it, with the address of the list it
+         *     came from. Its texts are the repository's own and are drawn as text alone.
+         */
+        CataloguePublicPlugin: {
+            adult: boolean;
+            /** @default null */
+            category: string | null;
+            commit: string;
+            descriptions: {
+                [key: string]: string;
+            };
+            /** @default null */
+            developer: string | null;
+            icon?: components["schemas"]["CataloguePublicIcon"] | null;
+            /** @default null */
+            iconName: string | null;
+            /** @description The one item's kind, or `plugin` for several. */
+            kind: string;
+            /** @description The count of its items by kind. */
+            kinds: {
+                [key: string]: number;
+            };
+            /** @description The locale a plain text was written in. */
+            language: string;
+            name: string;
+            repository: string;
+            /** @default  */
+            source: string;
+            /** Format: uint64 */
+            stars: number;
+            titles: {
+                [key: string]: string;
+            };
+            /** @description The commit's moment, RFC 3339. */
+            updatedAt: string;
+        };
+        /**
+         * @description CataloguePublicSource: one list read: its address, what its file says of itself where one was ever read, when it
+         *     was last read in epoch milliseconds, and why the latest look failed.
+         */
+        CataloguePublicSource: {
+            address: string;
+            /** @default null */
+            failure: string | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            readAt: number | null;
+            /**
+             * @description The report form's address, which takes the reported repository as the query `repository`.
+             * @default null
+             */
+            report: string | null;
+            /** @default null */
+            site: string | null;
+            /** @default null */
+            title: string | null;
+            /** @default null */
+            topic: string | null;
+        };
         /** @description CatalogueRecall: the unit a head recalls a shared app at; none for the administrator's recall at the platform. */
         CatalogueRecall: {
             /**
@@ -1316,6 +1607,35 @@ export interface components {
              * @default null
              */
             unit: number | null;
+        };
+        /** @description CatalogueRegistries: the registries attached to the store for a reader. */
+        CatalogueRegistries: {
+            items: components["schemas"]["CatalogueRegistry"][];
+        };
+        /** @description CatalogueRegistry: an outside skill registry the store is attached to: its id, its name and its site. */
+        CatalogueRegistry: {
+            id: string;
+            site: string;
+            title: string;
+        };
+        /** @description CatalogueRegistryHit: one skill a registry lists, under its publisher, with its canonical page. */
+        CatalogueRegistryHit: {
+            page: string;
+            publisher: string;
+            slug: string;
+            summary: string;
+            title: string;
+            /**
+             * @description The newest version, where the registry's listing says it.
+             * @default null
+             */
+            version: string | null;
+        };
+        /** @description CatalogueRegistryHits: a page of a registry's skills, with the cursor of the next where one stands. */
+        CatalogueRegistryHits: {
+            items: components["schemas"]["CatalogueRegistryHit"][];
+            /** @default null */
+            nextCursor: string | null;
         };
         /**
          * @description CatalogueRegistryOrigin: what the store installed of a company from an outside registry: the pinned version and
@@ -1333,6 +1653,56 @@ export interface components {
             /** @default false */
             waiting: boolean;
         };
+        /**
+         * @description CatalogueRegistryPick: a skill of a registry the store is asked to show or install. An install names the
+         *     publisher, version and source hash its reader was shown.
+         */
+        CatalogueRegistryPick: {
+            /** @default null */
+            language: string | null;
+            publisher: string;
+            slug: string;
+            /** @default null */
+            sourceHash: string | null;
+            /** @default null */
+            version: string | null;
+        };
+        /**
+         * @description CatalogueRegistryPreview: what the store shows of a registry's skill before it installs anything: the item as
+         *     its own manifest gives it, the version and source hash it would be pinned to, and the registry's verdict.
+         */
+        CatalogueRegistryPreview: {
+            description: unknown;
+            /** @default null */
+            extension: components["schemas"]["CatalogueExtension"] | null;
+            /** Format: int64 */
+            fileCount: number;
+            kind: string;
+            language: unknown;
+            memories: components["schemas"]["CatalogueLesson"][];
+            name: string;
+            page: string;
+            permissions: components["schemas"]["PersonalAppPermissions"];
+            publisher: string;
+            /** @default null */
+            readme: string | null;
+            registry: string;
+            slug: string;
+            sourceHash: string;
+            /** @description The texts as the item writes them: one string, or the text of each locale it is written in. */
+            title: unknown;
+            verdict: components["schemas"]["CatalogueRegistryVerdict"];
+            version: string;
+        };
+        /**
+         * @description CatalogueRegistryVerdict: what the registry's own scan says of a version: `clean`, `suspicious`, `malicious`
+         *     or `unscanned`, with its words and the page they stand on.
+         */
+        CatalogueRegistryVerdict: {
+            page: string;
+            state: string;
+            summary: string;
+        };
         /** @description CatalogueReview: a version's review report: `pending`, `written` with its text, or `failed` with why. */
         CatalogueReview: {
             /**
@@ -1343,6 +1713,12 @@ export interface components {
             /** @default null */
             report: string | null;
             state: string;
+        };
+        /** @description CatalogueReviewRoad: the provider and model a review is asked of, and the effort it takes. */
+        CatalogueReviewRoad: {
+            effort?: string | null;
+            model: string;
+            provider: string;
         };
         /** @description CatalogueSeen: when the reader last looked at what was shared with them. */
         CatalogueSeen: {
@@ -2186,6 +2562,273 @@ export interface operations {
             };
         };
     };
+    readCatalogueLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueIndexes"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "bad-request";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    writeCatalogueLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueIndexes"] | null;
+            };
+        };
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueIndexes"];
+                };
+            };
+            /** @description Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
     listCataloguePromotions: {
         parameters: {
             query?: never;
@@ -2264,6 +2907,19 @@ export interface operations {
                     "application/json": {
                         /** @enum {unknown} */
                         code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
                         error: string;
                     };
                 };
@@ -2384,6 +3040,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed. */
             500: {
                 headers: {
@@ -2464,7 +3133,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2488,7 +3157,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2512,6 +3181,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -2524,7 +3205,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2604,7 +3285,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2628,7 +3309,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2652,6 +3333,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -2664,7 +3357,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2740,7 +3433,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2764,7 +3457,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2788,6 +3481,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -2800,7 +3505,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2876,7 +3581,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2900,7 +3605,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2924,6 +3629,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -2936,7 +3653,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3012,7 +3729,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3036,7 +3753,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3060,6 +3777,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -3072,7 +3801,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3152,7 +3881,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3176,7 +3905,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3200,6 +3929,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -3212,7 +3953,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3330,6 +4071,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed. */
             500: {
                 headers: {
@@ -3412,7 +4166,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3436,7 +4190,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3460,6 +4214,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -3472,7 +4238,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3552,7 +4318,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3576,7 +4342,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3600,6 +4366,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -3612,7 +4390,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3730,6 +4508,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed. */
             500: {
                 headers: {
@@ -3812,7 +4603,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3836,7 +4627,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3860,6 +4651,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -3872,7 +4675,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3948,7 +4751,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3972,7 +4775,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3996,6 +4799,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -4008,7 +4823,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4090,7 +4905,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4114,7 +4929,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4138,6 +4953,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -4150,7 +4977,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4226,7 +5053,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4250,7 +5077,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4274,6 +5101,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -4286,7 +5125,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4362,7 +5201,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4386,7 +5225,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4410,6 +5249,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -4422,7 +5273,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4502,7 +5353,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4526,7 +5377,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4550,6 +5401,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -4562,7 +5425,307 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    installCatalogueRepository: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueGithub"];
+            };
+        };
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueApp"];
+                };
+            };
+            /** @description Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    previewCatalogueRepository: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueGithub"];
+            };
+        };
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CataloguePreview"];
+                };
+            };
+            /** @description Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4673,6 +5836,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed. */
             500: {
                 headers: {
@@ -4744,7 +5920,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4768,7 +5944,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4792,6 +5968,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
             /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
             500: {
                 headers: {
@@ -4804,7 +5992,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4824,6 +6012,846 @@ export interface operations {
                 content: {
                     "application/json": {
                         code: string;
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    searchCataloguePublic: {
+        parameters: {
+            query?: {
+                /** @description Words every one of which an entry holds. */
+                q?: string;
+                /** @description One category. */
+                category?: string;
+                /** @description One kind of item the plugin holds. */
+                contents?: string;
+                /** @description popular, newest or name. */
+                sort?: string;
+                /** @description true to list what is marked for adults. */
+                adult?: string;
+                /** @description The one a page answered. */
+                cursor?: string;
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CataloguePublicPage"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "bad-request";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    readCataloguePublicPicture: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+                /** @description The picture's hash. */
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file's bytes, of the media type its extension names. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "bad-request";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    listCatalogueRegistries: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueRegistries"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "bad-request";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    installCatalogueRegistry: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+                /** @description The registry's id. */
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueRegistryPick"];
+            };
+        };
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueApp"];
+                };
+            };
+            /** @description Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    previewCatalogueRegistry: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+                /** @description The registry's id. */
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueRegistryPick"];
+            };
+        };
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueRegistryPreview"];
+                };
+            };
+            /** @description Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed; or the receiver's own refusal, passed through as it was said. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    searchCatalogueRegistry: {
+        parameters: {
+            query?: {
+                /** @description What is searched for. */
+                q?: string;
+                /** @description The one a page answered. */
+                cursor?: string;
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+                /** @description The registry's id. */
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueRegistryHits"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "bad-request";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden, other-company. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
                         error: string;
                     };
                 };
@@ -4914,6 +6942,19 @@ export interface operations {
                     "application/json": {
                         /** @enum {unknown} */
                         code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "rate-limited";
                         error: string;
                     };
                 };

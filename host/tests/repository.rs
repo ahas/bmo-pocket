@@ -63,7 +63,7 @@ async fn a_repository_reads_as_its_text_files_alone() {
     true,
   );
 
-  let read = read(&base, "maker", "notes", &scratch).await.unwrap();
+  let read = read(&base, "maker", "notes", None, &scratch).await.unwrap();
 
   assert_eq!(read.bundle.files.keys().collect::<Vec<_>>(), ["SKILL.md", "reference/a.md"]);
   assert_eq!(read.bundle.files["reference/a.md"], "a\n");
@@ -83,7 +83,7 @@ async fn a_large_file_stands_only_where_a_voice_names_it() {
   for (name, filters) in [("filtered", true), ("unfiltered", false)] {
     published(dir.path(), name, &[("voice.toml", voice), ("other.bin", &large)], filters);
 
-    let Err(Unread::Refused(why)) = read(&base, "maker", name, &scratch).await else {
+    let Err(Unread::Refused(why)) = read(&base, "maker", name, None, &scratch).await else {
       panic!("{name}: a file no voice names is refused");
     };
 
@@ -92,13 +92,13 @@ async fn a_large_file_stands_only_where_a_voice_names_it() {
 
   published(dir.path(), "voice", &[("voice.toml", voice), ("model.bin", &large)], true);
 
-  let read_voice = read(&base, "maker", "voice", &scratch).await.unwrap();
+  let read_voice = read(&base, "maker", "voice", None, &scratch).await.unwrap();
   let file = &read_voice.bundle.files["voice.toml"];
 
   assert!(!read_voice.bundle.files.contains_key("model.bin"));
   assert!(file.contains("repository = \"https://github.com/maker/voice\""), "{file}");
   assert!(file.contains(&read_voice.commit));
-  assert!(matches!(read(&base, "maker", "absent", &scratch).await, Err(Unread::Failed(_))));
+  assert!(matches!(read(&base, "maker", "absent", None, &scratch).await, Err(Unread::Failed(_))));
 }
 
 #[tokio::test]
@@ -112,7 +112,7 @@ async fn a_picture_is_taken_in_up_to_its_own_size() {
 
   published(dir.path(), "shown", &[("SKILL.md", b"notes\n"), ("art/Cover.PNG", &picture)], true);
 
-  let shown = read(&base, "maker", "shown", &scratch).await.unwrap().bundle;
+  let shown = read(&base, "maker", "shown", None, &scratch).await.unwrap().bundle;
 
   assert_eq!(shown.files.keys().collect::<Vec<_>>(), ["SKILL.md"]);
   assert_eq!(shown.pictures.unwrap().keys().collect::<Vec<_>>(), ["art/Cover.PNG"]);
@@ -124,7 +124,7 @@ async fn a_picture_is_taken_in_up_to_its_own_size() {
   ] {
     published(dir.path(), name, &[(file, content)], filters);
 
-    let Err(Unread::Refused(why)) = read(&base, "maker", name, &scratch).await else {
+    let Err(Unread::Refused(why)) = read(&base, "maker", name, None, &scratch).await else {
       panic!("{name}: a file past its size is refused");
     };
 

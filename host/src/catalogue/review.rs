@@ -164,23 +164,63 @@ async fn reviewed(shop: &Shop, catalogue: &Catalogue, asked: &Asked) -> Result<S
     .find(|one| one.version == asked.version)
     .ok_or_else(|| format!("the app {} has no version {}", asked.id, asked.version))?;
   let inputs = review_inputs(&shared.parts, &shared.permissions, shared.memories.len(), &files);
-  let receiver = shop.receiver().map_err(said)?;
-  let receiver = &receiver;
-  let reports = stream::iter(inputs)
-    .map(|(heading, input)| async move {
-      let run = ReviewRunRequest {
-        account: Some(asked.account.clone()),
-        road: asked.road.clone(),
-        input,
-      };
-
-      (heading, receiver.review_run(&run).await.map(|run| run.report).map_err(said))
-    })
-    .buffered(REVIEWS_AT_ONCE)
-    .collect()
-    .await;
+  let reports = run(shop, &asked.account, asked.road.as_ref(), inputs).await.map_err(said)?;
 
   joined(reports)
+}
+
+/// Each input reviewed by the receiver, its report or why none came back under its heading.
+pub(super) async fn run(
+  shop: &Shop,
+  account: &str,
+  road: Option<&CatalogueReviewRoad>,
+  inputs: Vec<(String, String)>,
+) -> Result<Vec<(String, Result<String, String>)>, Refused> {
+  let receiver = shop.receiver()?;
+  let receiver = &receiver;
+
+  Ok(
+    stream::iter(inputs)
+      .map(|(heading, input)| async move {
+        let asked = ReviewRunRequest {
+          account: Some(account.to_owned()),
+          road: road.cloned(),
+          input,
+        };
+        let report = receiver.review_run(&asked).await;
+
+        (heading, report.map(|run| run.report).map_err(|why| why.message))
+      })
+      .buffered(REVIEWS_AT_ONCE)
+      .collect()
+      .await,
+  )
+}
+
+/// Whether a report's last line says the item is installed.
+pub(super) fn installs(report: &str) -> bool {
+  let last = report.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or_default();
+
+  last.replace(['*', '_', '`'], "").trim().eq_ignore_ascii_case("verdict: install")
+}
+
+/// A report written onto a version; a failure is said, and the install it stands beside goes on.
+pub(super) async fn write(
+  catalogue: &Catalogue,
+  id: &str,
+  version: &str,
+  state: &'static str,
+  report: String,
+) {
+  let (catalogue, app, held) = (catalogue.clone(), id.to_owned(), version.to_owned());
+  let written = view::blocking(move || {
+    super::review(&catalogue, &app, &held, state, &report).map_err(Refused::app).map(|_| ())
+  })
+  .await;
+
+  if let Err(why) = written {
+    eprintln!("catalogue: the review of {id} {version} was not written: {}", why.message);
+  }
 }
 
 /// The review asked once a version is kept, in the background, its report written onto the version: each item it
@@ -203,27 +243,15 @@ pub(super) fn spawn_review(
   };
 
   tokio::spawn(async move {
-    let written = async {
-      let catalogue = Catalogue::of(shop.data_root(), &asked.company.to_string()).map_err(Refused::bad)?;
-      let (state, report) = match reviewed(&shop, &catalogue, &asked).await {
-        Ok(report) => ("written", report),
-        Err(why) => ("failed", why),
-      };
-      let (id, version) = (asked.id.clone(), asked.version.clone());
-
-      view::blocking(move || {
-        super::review(&catalogue, &id, &version, state, &report)
-          .map_err(Refused::app)
-          .map(|_| ())
-      })
-      .await
+    let catalogue = match Catalogue::of(shop.data_root(), &asked.company.to_string()) {
+      Ok(catalogue) => catalogue,
+      Err(why) => return eprintln!("catalogue: {why}"),
+    };
+    let (state, report) = match reviewed(&shop, &catalogue, &asked).await {
+      Ok(report) => ("written", report),
+      Err(why) => ("failed", why),
     };
 
-    if let Err(why) = written.await {
-      eprintln!(
-        "catalogue: the review of {} {} was not written: {}",
-        asked.id, asked.version, why.message
-      );
-    }
+    write(&catalogue, &asked.id, &asked.version, state, report).await;
   });
 }

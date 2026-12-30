@@ -8,6 +8,7 @@ use super::Catalogue;
 use super::judge::{Judge, Reader};
 use super::receiver::Receiver;
 use super::refused::Refused;
+use super::upstreams::Upstreams;
 use super::view;
 use crate::handler::Host;
 
@@ -33,6 +34,10 @@ impl Shop {
 
   pub fn data_root(&self) -> &Path {
     &self.data_root
+  }
+
+  pub fn upstreams(&self) -> &Upstreams {
+    &self.host.upstreams
   }
 
   pub fn catalogue(&self, reader: &Reader) -> Result<Catalogue, Refused> {

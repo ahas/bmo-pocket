@@ -1,4 +1,4 @@
-//! One commit of a GitHub repository read as a source bundle, the head of its default branch: a shallow partial
+//! One commit of a GitHub repository read as a source bundle, the one a ref stands on: a shallow partial
 //! clone read object by object, so no file is written into a working tree and nothing of the repository runs.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -42,11 +42,16 @@ impl fmt::Display for Unread {
   }
 }
 
-/// The head of `<base>/<owner>/<name>.git` read, cloned into a folder under `scratch` that is gone again on return.
-pub async fn read(base: &str, owner: &str, name: &str, scratch: &Path) -> Result<Checkout, Unread> {
-  if base.is_empty() || base.starts_with('-') || !word(owner) || !word(name) {
-    return Err(Unread::Refused(format!("{owner}/{name} names no repository")));
-  }
+/// `<base>/<owner>/<name>.git` read at `git_ref`, its default branch's head where none is named, cloned into a
+/// folder under `scratch` that is gone again on return.
+pub async fn read(
+  base: &str,
+  owner: &str,
+  name: &str,
+  git_ref: Option<&str>,
+  scratch: &Path,
+) -> Result<Checkout, Unread> {
+  let address = address(base, owner, name)?;
 
   static CLONES: AtomicU64 = AtomicU64::new(0);
   let count = CLONES.fetch_add(1, Ordering::Relaxed);
@@ -54,24 +59,7 @@ pub async fn read(base: &str, owner: &str, name: &str, scratch: &Path) -> Result
 
   std::fs::create_dir_all(&folder.0)
     .map_err(|why| Unread::Failed(format!("{}: {why}", folder.0.display())))?;
-
-  let address = format!("{}/{owner}/{name}.git", base.trim_end_matches('/'));
-  let filter = format!("--filter=blob:limit={}", INTRODUCTION_RASTER_MOST + 1);
-  let clone = [
-    "clone",
-    "-q",
-    "--bare",
-    "--depth",
-    "1",
-    "--no-tags",
-    "--single-branch",
-    &filter,
-    "--",
-    &address,
-    ".",
-  ];
-
-  git(&folder.0, &clone, Vec::new()).await?;
+  cloned(&folder.0, &address, git_ref).await?;
 
   let head = git(&folder.0, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], Vec::new())
     .await
@@ -90,6 +78,89 @@ pub async fn read(base: &str, owner: &str, name: &str, scratch: &Path) -> Result
     commit,
     committed_at,
   })
+}
+
+// Where the repository is cloned from, refused where a name or the base would read as an option of git's.
+fn address(base: &str, owner: &str, name: &str) -> Result<String, Unread> {
+  if base.is_empty() || base.starts_with('-') || !word(owner) || !word(name) {
+    return Err(Unread::Refused(format!("{owner}/{name} names no repository")));
+  }
+
+  Ok(format!("{}/{owner}/{name}.git", base.trim_end_matches('/')))
+}
+
+// The one commit asked brought into the folder, its large files left out.
+async fn cloned(folder: &Path, address: &str, git_ref: Option<&str>) -> Result<(), Unread> {
+  let filter = format!("--filter=blob:limit={}", INTRODUCTION_RASTER_MOST + 1);
+  let mut clone = vec!["clone", "-q", "--bare", "--depth", "1", "--no-tags", "--single-branch", &filter];
+
+  match git_ref {
+    // A commit is no branch a clone can name, so it alone is fetched.
+    Some(commit) if is_commit(commit) => {
+      git(folder, &["init", "-q", "--bare"], Vec::new()).await?;
+      git(folder, &["remote", "add", "--", "origin", address], Vec::new()).await?;
+
+      let fetch = ["fetch", "-q", "--depth", "1", &filter, "origin", commit];
+
+      git(folder, &fetch, Vec::new()).await?;
+      git(folder, &["update-ref", "--no-deref", "HEAD", "FETCH_HEAD^{commit}"], Vec::new()).await?;
+    }
+    named => {
+      if let Some(branch) = named {
+        clone.extend(["--branch", branch]);
+      }
+
+      clone.extend(["--", address, "."]);
+      git(folder, &clone, Vec::new()).await?;
+    }
+  }
+
+  Ok(())
+}
+
+/// Whether a ref names a commit rather than a tag or a branch.
+pub(super) fn is_commit(one: &str) -> bool {
+  (7..=40).contains(&one.len()) && one.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// What the repository's ref stands on now, without its files: a branch, else a tag, an annotated one by the commit
+/// it stands on, which is what files are read at.
+pub(super) async fn looked(
+  base: &str,
+  owner: &str,
+  name: &str,
+  git_ref: Option<&str>,
+  scratch: &Path,
+) -> Result<String, Unread> {
+  let address = address(base, owner, name)?;
+  let wanted = git_ref.unwrap_or("HEAD");
+  // git matches a pattern against the end of a ref's name, so the ref asked is picked out by its whole name.
+  let peeled = format!("{wanted}^{{}}");
+
+  std::fs::create_dir_all(scratch)
+    .map_err(|why| Unread::Failed(format!("{}: {why}", scratch.display())))?;
+
+  let asked = ["ls-remote", "--", &address, wanted, &peeled];
+  let said = git(scratch, &asked, Vec::new()).await?;
+  let said = String::from_utf8_lossy(&said);
+  let names = match wanted {
+    "HEAD" => vec!["HEAD".to_owned()],
+    wanted => vec![
+      format!("refs/heads/{wanted}"),
+      format!("refs/tags/{peeled}"),
+      format!("refs/tags/{wanted}"),
+      wanted.to_owned(),
+    ],
+  };
+  let answered: Vec<(&str, &str)> = said.lines().filter_map(|line| line.split_once('\t')).collect();
+
+  names
+    .iter()
+    .find_map(|name| answered.iter().find(|(_, held)| held == name))
+    .map(|(commit, _)| *commit)
+    .filter(|commit| is_commit(commit))
+    .map(str::to_owned)
+    .ok_or_else(|| Unread::Failed(format!("{owner}/{name} answers no commit of {wanted}")))
 }
 
 pub(super) fn word(one: &str) -> bool {

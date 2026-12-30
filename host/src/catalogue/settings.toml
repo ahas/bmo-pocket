@@ -1,0 +1,36 @@
+# The organisation's settings the catalogue judges by, each declared on the delegation chain as it stands here.
+[[kind]]
+key = "personal-apps.share-scope"
+description = "Whom a person here may share a personal app with: their team (their home unit and every unit under it), the heads of the units on their line, and anyone of their company. A link below only narrows it."
+shape = "keys"
+choices = ["team", "heads", "company"]
+mode = "narrowing"
+rules = true
+levels = ["platform", "unit"]
+unitPermission = "manage"
+personWriter = "heads"
+default = ["team", "heads"]
+
+[[kind]]
+key = "personal-apps.share-review"
+description = "Whether a head of the maker's home unit approves each version of a personal app shared here before anybody installs it. The nearest link decides; off until a link turns it on."
+shape = "flag"
+choices = []
+mode = "nearest"
+rules = true
+levels = ["platform", "unit"]
+unitPermission = "manage"
+personWriter = "heads"
+default = false
+
+[[kind]]
+key = "personal-apps.install"
+description = "Whether a person here may install a personal app a colleague shared with them. A link turns it off for everyone below it; none turns it back on."
+shape = "flag"
+choices = []
+mode = "narrowing"
+rules = true
+levels = ["platform", "unit", "person"]
+unitPermission = "manage"
+personWriter = "heads"
+default = true

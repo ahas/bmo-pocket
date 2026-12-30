@@ -25,23 +25,29 @@ mod builtins_view;
 mod bundle;
 pub mod copies;
 mod foreign;
+pub mod github;
 pub mod handover;
 pub mod index;
 pub mod judge;
 pub mod keep;
 pub(crate) mod listing;
+mod outside;
 pub(crate) mod owners;
 pub(crate) mod picture;
 pub mod public;
+pub mod public_lists;
 pub mod publish;
 pub mod receiver;
 pub mod refused;
+pub mod registries;
 pub mod repository;
 pub mod review;
+pub(crate) mod settings;
 pub mod sharing;
 pub mod shop;
 pub mod store;
 pub mod texts;
+pub mod upstreams;
 pub mod view;
 mod voice;
 
@@ -441,7 +447,10 @@ impl Catalogue {
 
   fn put(&self, record: &mut Record) -> Result<(), String> {
     record.updated_at = now_ms();
+    self.write(record)
+  }
 
+  fn write(&self, record: &Record) -> Result<(), String> {
     let mut kept = record.clone();
 
     for version in kept.versions.iter_mut().filter(|version| version.filled) {
@@ -469,6 +478,14 @@ impl Catalogue {
 
     files.sort();
     files.iter().filter_map(|file| read_record(file)).collect()
+  }
+
+  // What the host noted of an app, written without counting as a change to it, where `note` says it noted anything.
+  fn note(&self, id: &str, note: impl FnOnce(&mut Record) -> bool) -> Result<(), String> {
+    let _locked = self.lock().map_err(|why| format!("the catalogue could not be locked: {why}"))?;
+    let mut record = self.must(id)?;
+
+    if note(&mut record) { self.write(&record) } else { Ok(()) }
   }
 
   // One change to an app's record, made under the lock and written whole.

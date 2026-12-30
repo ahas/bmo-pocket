@@ -509,6 +509,47 @@
         ],
         "type": "object"
       },
+      "CatalogueGithub": {
+        "description": "CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to\npin where the address names none, and the language its plain text is written in where the item names none.",
+        "properties": {
+          "commit": {
+            "default": null,
+            "description": "The commit an install was shown, refused where the ref stands elsewhere now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewRoad": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueReviewRoad"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The road an install is reviewed on where no registered supervisor can review it; the administrator's and the\nservice's alone to name. A preview reads it not."
+          },
+          "url": {
+            "description": "`https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "commit",
+          "language"
+        ],
+        "type": "object"
+      },
       "CatalogueHandover": {
         "description": "CatalogueHandover: `PUT /catalogue-handover`: the origins and the list setting kept elsewhere so far, handed to\nthe host; `indexes` is left out where no setting is kept.",
         "properties": {
@@ -1377,6 +1418,110 @@
         },
         "type": "object"
       },
+      "CataloguePreview": {
+        "description": "CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest\ngives it, what it contributes and asks for, the publisher and icon, the commit it would be pinned to, and its\nREADME where the repository carries one.",
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "description": true,
+          "extension": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueExtension"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "fileCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gitRef": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "language": true,
+          "leftOut": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLeftOut"
+            },
+            "type": "array"
+          },
+          "listing": {
+            "$ref": "#/components/schemas/CatalogueListing",
+            "default": {
+              "category": null,
+              "details": {},
+              "developer": null,
+              "icon": null,
+              "links": {},
+              "pictures": []
+            }
+          },
+          "memories": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLesson"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CataloguePart"
+            },
+            "type": "array"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PersonalAppPermissions"
+          },
+          "readme": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repository": {
+            "type": "string"
+          },
+          "title": {
+            "description": "The texts as the item writes them: one string, or the text of each locale it is written in."
+          }
+        },
+        "required": [
+          "repository",
+          "gitRef",
+          "commit",
+          "fileCount",
+          "readme",
+          "kind",
+          "name",
+          "title",
+          "description",
+          "language",
+          "permissions",
+          "memories",
+          "extension",
+          "parts",
+          "leftOut",
+          "listing"
+        ],
+        "type": "object"
+      },
       "CataloguePromote": {
         "description": "CataloguePromote: the request to make a shared app a platform app, with a note for the administrator.",
         "properties": {
@@ -1442,6 +1587,232 @@
         ],
         "type": "object"
       },
+      "CataloguePublicIcon": {
+        "description": "CataloguePublicIcon: a public plugin's icon file in its repository, at the listed commit, with its hash and type.",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "type"
+        ],
+        "type": "object"
+      },
+      "CataloguePublicPage": {
+        "description": "CataloguePublicPage: a page of the public plugins found, with how many there are and the next page's cursor.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CataloguePublicPlugin"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CataloguePublicSource"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "nextCursor",
+          "sources"
+        ],
+        "type": "object"
+      },
+      "CataloguePublicPlugin": {
+        "description": "CataloguePublicPlugin: one repository a public list names, as the list states it, with the address of the list it\ncame from. Its texts are the repository's own and are drawn as text alone.",
+        "properties": {
+          "adult": {
+            "type": "boolean"
+          },
+          "category": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commit": {
+            "type": "string"
+          },
+          "descriptions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "developer": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CataloguePublicIcon"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "iconName": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "The one item's kind, or `plugin` for several.",
+            "type": "string"
+          },
+          "kinds": {
+            "additionalProperties": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "The count of its items by kind.",
+            "type": "object"
+          },
+          "language": {
+            "description": "The locale a plain text was written in.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "type": "string"
+          },
+          "stars": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "titles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "updatedAt": {
+            "description": "The commit's moment, RFC 3339.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "commit",
+          "name",
+          "kind",
+          "titles",
+          "descriptions",
+          "language",
+          "category",
+          "developer",
+          "iconName",
+          "kinds",
+          "stars",
+          "updatedAt",
+          "adult",
+          "source"
+        ],
+        "type": "object"
+      },
+      "CataloguePublicSource": {
+        "description": "CataloguePublicSource: one list read: its address, what its file says of itself where one was ever read, when it\nwas last read in epoch milliseconds, and why the latest look failed.",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "failure": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "readAt": {
+            "default": null,
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "report": {
+            "default": null,
+            "description": "The report form's address, which takes the reported repository as the query `repository`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "site": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "topic": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "address",
+          "title",
+          "site",
+          "report",
+          "topic",
+          "readAt",
+          "failure"
+        ],
+        "type": "object"
+      },
       "CatalogueRecall": {
         "description": "CatalogueRecall: the unit a head recalls a shared app at; none for the administrator's recall at the platform.",
         "properties": {
@@ -1456,6 +1827,101 @@
         },
         "required": [
           "unit"
+        ],
+        "type": "object"
+      },
+      "CatalogueRegistries": {
+        "description": "CatalogueRegistries: the registries attached to the store for a reader.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueRegistry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CatalogueRegistry": {
+        "description": "CatalogueRegistry: an outside skill registry the store is attached to: its id, its name and its site.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "site"
+        ],
+        "type": "object"
+      },
+      "CatalogueRegistryHit": {
+        "description": "CatalogueRegistryHit: one skill a registry lists, under its publisher, with its canonical page.",
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "default": null,
+            "description": "The newest version, where the registry's listing says it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "publisher",
+          "slug",
+          "title",
+          "summary",
+          "version",
+          "page"
+        ],
+        "type": "object"
+      },
+      "CatalogueRegistryHits": {
+        "description": "CatalogueRegistryHits: a page of a registry's skills, with the cursor of the next where one stands.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueRegistryHit"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ],
         "type": "object"
       },
@@ -1504,6 +1970,154 @@
         ],
         "type": "object"
       },
+      "CatalogueRegistryPick": {
+        "description": "CatalogueRegistryPick: a skill of a registry the store is asked to show or install. An install names the\npublisher, version and source hash its reader was shown.",
+        "properties": {
+          "language": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sourceHash": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "publisher",
+          "slug",
+          "version",
+          "sourceHash",
+          "language"
+        ],
+        "type": "object"
+      },
+      "CatalogueRegistryPreview": {
+        "description": "CatalogueRegistryPreview: what the store shows of a registry's skill before it installs anything: the item as\nits own manifest gives it, the version and source hash it would be pinned to, and the registry's verdict.",
+        "properties": {
+          "description": true,
+          "extension": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueExtension"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "fileCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "language": true,
+          "memories": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLesson"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PersonalAppPermissions"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "readme": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registry": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sourceHash": {
+            "type": "string"
+          },
+          "title": {
+            "description": "The texts as the item writes them: one string, or the text of each locale it is written in."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/CatalogueRegistryVerdict"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "registry",
+          "publisher",
+          "slug",
+          "version",
+          "sourceHash",
+          "page",
+          "verdict",
+          "fileCount",
+          "readme",
+          "kind",
+          "name",
+          "title",
+          "description",
+          "language",
+          "permissions",
+          "memories",
+          "extension"
+        ],
+        "type": "object"
+      },
+      "CatalogueRegistryVerdict": {
+        "description": "CatalogueRegistryVerdict: what the registry's own scan says of a version: `clean`, `suspicious`, `malicious`\nor `unscanned`, with its words and the page they stand on.",
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "summary",
+          "page"
+        ],
+        "type": "object"
+      },
       "CatalogueReview": {
         "description": "CatalogueReview: a version's review report: `pending`, `written` with its text, or `failed` with why.",
         "properties": {
@@ -1530,6 +2144,28 @@
           "state",
           "report",
           "at"
+        ],
+        "type": "object"
+      },
+      "CatalogueReviewRoad": {
+        "description": "CatalogueReviewRoad: the provider and model a review is asked of, and the effort it takes.",
+        "properties": {
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
         ],
         "type": "object"
       },
@@ -3814,6 +4450,488 @@
         "x-token": "issuer"
       }
     },
+    "/catalogue-lists": {
+      "get": {
+        "operationId": "readCatalogueLists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueIndexes"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
+          }
+        },
+        "summary": "The public plugin lists read, a platform administrator's.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      },
+      "put": {
+        "operationId": "writeCatalogueLists",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CatalogueIndexes"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueIndexes"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed; or the receiver's own refusal, passed through as it was said."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said."
+          }
+        },
+        "summary": "The public plugin lists written whole, null returning to the default.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      }
+    },
     "/catalogue-promotions": {
       "get": {
         "operationId": "listCataloguePromotions",
@@ -3950,6 +5068,30 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
           },
           "500": {
             "content": {
@@ -4168,6 +5310,30 @@
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
+          },
           "500": {
             "content": {
               "application/json": {
@@ -4337,7 +5503,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -4381,7 +5547,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -4404,6 +5570,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -4447,7 +5635,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -4600,7 +5788,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -4644,7 +5832,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -4667,6 +5855,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -4710,7 +5920,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -4853,7 +6063,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -4897,7 +6107,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -4920,6 +6130,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -4963,7 +6195,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -5106,7 +6338,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -5150,7 +6382,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -5173,6 +6405,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -5216,7 +6470,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -5357,7 +6611,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -5401,7 +6655,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -5424,6 +6678,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -5467,7 +6743,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -5620,7 +6896,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -5664,7 +6940,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -5687,6 +6963,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -5730,7 +7028,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -5941,6 +7239,30 @@
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
+          },
           "500": {
             "content": {
               "application/json": {
@@ -6119,7 +7441,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -6163,7 +7485,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -6186,6 +7508,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -6229,7 +7573,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -6382,7 +7726,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -6426,7 +7770,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -6449,6 +7793,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -6492,7 +7858,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -6702,6 +8068,30 @@
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
+          },
           "500": {
             "content": {
               "application/json": {
@@ -6880,7 +8270,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -6924,7 +8314,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -6947,6 +8337,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -6990,7 +8402,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -7133,7 +8545,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -7177,7 +8589,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -7200,6 +8612,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -7243,7 +8677,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -7405,7 +8839,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -7449,7 +8883,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -7472,6 +8906,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -7515,7 +8971,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -7658,7 +9114,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -7702,7 +9158,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -7725,6 +9181,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -7768,7 +9246,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -7911,7 +9389,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -7955,7 +9433,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -7978,6 +9456,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -8021,7 +9521,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -8174,7 +9674,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -8218,7 +9718,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -8241,6 +9741,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -8284,7 +9806,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -8310,6 +9832,558 @@
           }
         },
         "summary": "A built-in extension switched off or on, for the account or a unit it heads.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      }
+    },
+    "/catalogue/{account}/github/install": {
+      "post": {
+        "operationId": "installCatalogueRepository",
+        "parameters": [
+          {
+            "description": "The account, a user's id.",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The company an administrator reads.",
+            "in": "query",
+            "name": "company",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueGithub"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueApp"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed; or the receiver's own refusal, passed through as it was said."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said."
+          }
+        },
+        "summary": "An item of a GitHub repository installed for the account.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      }
+    },
+    "/catalogue/{account}/github/preview": {
+      "post": {
+        "operationId": "previewCatalogueRepository",
+        "parameters": [
+          {
+            "description": "The account, a user's id.",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The company an administrator reads.",
+            "in": "query",
+            "name": "company",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueGithub"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CataloguePreview"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed; or the receiver's own refusal, passed through as it was said."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said."
+          }
+        },
+        "summary": "An item read off a GitHub repository, nothing kept.",
         "tags": [
           "catalogue"
         ],
@@ -8467,6 +10541,30 @@
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
+          },
           "500": {
             "content": {
               "application/json": {
@@ -8610,7 +10708,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -8654,7 +10752,7 @@
                 }
               }
             },
-            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
           },
           "422": {
             "content": {
@@ -8677,6 +10775,28 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
           },
           "500": {
             "content": {
@@ -8720,7 +10840,7 @@
                 }
               }
             },
-            "description": "Refused or failed: upstream-failed; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
           },
           "503": {
             "content": {
@@ -8746,6 +10866,1631 @@
           }
         },
         "summary": "The account's copies kept to what the chain and the catalogue say, answered once that is done.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      }
+    },
+    "/catalogue/{account}/public": {
+      "get": {
+        "operationId": "searchCataloguePublic",
+        "parameters": [
+          {
+            "description": "The account, a user's id.",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words every one of which an entry holds.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One category.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One kind of item the plugin holds.",
+            "in": "query",
+            "name": "contents",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "popular, newest or name.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "true to list what is marked for adults.",
+            "in": "query",
+            "name": "adult",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The one a page answered.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The company an administrator reads.",
+            "in": "query",
+            "name": "company",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CataloguePublicPage"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
+          }
+        },
+        "summary": "The plugins the public lists name, searched, sorted and paged.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      }
+    },
+    "/catalogue/{account}/public/pictures/{sha256}": {
+      "get": {
+        "operationId": "readCataloguePublicPicture",
+        "parameters": [
+          {
+            "description": "The account, a user's id.",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The picture's hash.",
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The company an administrator reads.",
+            "in": "query",
+            "name": "company",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file's bytes, of the media type its extension names."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
+          }
+        },
+        "summary": "A picture kept of what was read off a repository, or a public list's icon.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      }
+    },
+    "/catalogue/{account}/registries": {
+      "get": {
+        "operationId": "listCatalogueRegistries",
+        "parameters": [
+          {
+            "description": "The account, a user's id.",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The company an administrator reads.",
+            "in": "query",
+            "name": "company",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueRegistries"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
+          }
+        },
+        "summary": "The outside registries attached for the account.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      }
+    },
+    "/catalogue/{account}/registries/{registry}/install": {
+      "post": {
+        "operationId": "installCatalogueRegistry",
+        "parameters": [
+          {
+            "description": "The account, a user's id.",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The registry's id.",
+            "in": "path",
+            "name": "registry",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The company an administrator reads.",
+            "in": "query",
+            "name": "company",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueRegistryPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueApp"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed; or the receiver's own refusal, passed through as it was said."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said."
+          }
+        },
+        "summary": "A registry's skill installed for the account.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      }
+    },
+    "/catalogue/{account}/registries/{registry}/preview": {
+      "post": {
+        "operationId": "previewCatalogueRegistry",
+        "parameters": [
+          {
+            "description": "The account, a user's id.",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The registry's id.",
+            "in": "path",
+            "name": "registry",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The company an administrator reads.",
+            "in": "query",
+            "name": "company",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueRegistryPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueRegistryPreview"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request; or the receiver's own refusal, passed through as it was said."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: withdrawn, awaiting-approval, dependency-missing, dependency-cycle, locked, recalled, repository-moved, name-taken; or the receiver's own refusal, passed through as it was said."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many; or the receiver's own refusal, passed through as it was said."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited; or the receiver's own refusal, passed through as it was said."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed; or the receiver's own refusal, passed through as it was said."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: upstream-failed, review-unavailable; or the receiver's own refusal, passed through as it was said."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said."
+          }
+        },
+        "summary": "A registry's skill read and shown, nothing kept.",
+        "tags": [
+          "catalogue"
+        ],
+        "x-codes": [
+          "unauthorized"
+        ],
+        "x-token": "either"
+      }
+    },
+    "/catalogue/{account}/registries/{registry}/search": {
+      "get": {
+        "operationId": "searchCatalogueRegistry",
+        "parameters": [
+          {
+            "description": "The account, a user's id.",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The registry's id.",
+            "in": "path",
+            "name": "registry",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What is searched for.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The one a page answered.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The company an administrator reads.",
+            "in": "query",
+            "name": "company",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueRegistryHits"
+                }
+              }
+            },
+            "description": "The route's answer."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: bad-request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WireError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Refused or failed: unauthorized."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
+          }
+        },
+        "summary": "A registry's skills for a query, or its most downloaded ones for none.",
         "tags": [
           "catalogue"
         ],
@@ -8911,6 +12656,30 @@
               }
             },
             "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate-limited"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: rate-limited."
           },
           "500": {
             "content": {

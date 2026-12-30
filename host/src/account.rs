@@ -193,6 +193,13 @@ impl Account {
       if let Err(why) = judging.callers.declare_when_answered(&key, &judging.designed, PAUSE).await {
         eprintln!("mcp-host: {why}");
       }
+
+      // Each on its own, so one another unit still declares holds no other back; it is asked again next start.
+      for kind in crate::catalogue::settings::kinds() {
+        if let Err(why) = judging.callers.declare(std::slice::from_ref(&kind)).await {
+          eprintln!("mcp-host: {why}");
+        }
+      }
     });
   }
 

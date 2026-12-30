@@ -10,6 +10,7 @@ use bmo_tool::manifest::{MANIFEST, PLACED};
 use bmo_tool::{Granted, Session};
 use mcp_host::account::Account;
 use mcp_host::async_calls::{AsyncCalls, WakeTries};
+use mcp_host::catalogue::upstreams::Upstreams;
 use mcp_host::handler::Host;
 use mcp_host::placed::Placed;
 use mcp_host::records::Records;
@@ -124,6 +125,12 @@ impl Fixture {
     Self::standing(MANIFEST_TEXT, account, true)
   }
 
+  /// The same host reading repositories, lists and registries at `upstreams`.
+  pub fn reading(mut self, upstreams: Upstreams) -> Self {
+    Arc::get_mut(&mut self.host).expect("a fixture nothing serves yet").upstreams = upstreams;
+    self
+  }
+
   /// The data root of a `rooted` host.
   pub fn data_root(&self) -> PathBuf {
     self.dir.path().join("data")
@@ -151,6 +158,7 @@ impl Fixture {
       placed: Arc::new(placed),
       pass_env: Vec::new(),
       drain: mcp_host::drain::Drain::default(),
+      upstreams: Default::default(),
       earlier: mcp_host::standing::Earlier::default(),
       account,
     });

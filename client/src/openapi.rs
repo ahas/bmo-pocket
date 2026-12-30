@@ -13,10 +13,11 @@ use serde_json::{Map, Value, json};
 use crate::error::{ErrorCode, WireError};
 use crate::harness::{ENTRY, MCP_COMMAND, PLUGIN, harness_tools};
 use crate::wire::catalogue::{
-  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueHandover, CatalogueHandoverAnswer,
-  CatalogueInstalledList, CatalogueList, CatalogueListingEdit, CataloguePromote, CataloguePromotions,
-  CatalogueRecall, CatalogueSeen, CatalogueShare, CatalogueSource, CatalogueText, CatalogueUnitSwitch,
-  ItemReceiver,
+  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CatalogueHandover,
+  CatalogueHandoverAnswer, CatalogueIndexes, CatalogueInstalledList, CatalogueList, CatalogueListingEdit,
+  CataloguePreview, CataloguePromote, CataloguePromotions, CataloguePublicPage, CatalogueRecall,
+  CatalogueRegistries, CatalogueRegistryHits, CatalogueRegistryPick, CatalogueRegistryPreview,
+  CatalogueSeen, CatalogueShare, CatalogueSource, CatalogueText, CatalogueUnitSwitch, ItemReceiver,
 };
 use crate::wire::{
   CallInHand, CancelRequest, Claim, ClaimRequest, Event, EventPage, Health, KeptCall, Line, Namespace,
@@ -300,6 +301,188 @@ fn catalogue_changes(generator: &mut SchemaGenerator) -> Vec<Route> {
       }
     })
     .collect()
+}
+
+// One route of what stands outside a company's catalogue: its method, path and operation, what it takes beside the
+// account and the company, its body, what it answers and what it does.
+type Outside = (
+  &'static str,
+  &'static str,
+  &'static str,
+  Vec<Value>,
+  Option<Schema>,
+  Answer,
+  &'static str,
+);
+
+fn registry_named() -> Value {
+  path_parameter("registry", "The registry's id.")
+}
+
+// Repositories and the public lists.
+fn repository_table(generator: &mut SchemaGenerator) -> [Outside; 4] {
+  let word = |name, what| query_parameter(name, what, json!({ "type": "string" }));
+
+  [
+    (
+      "post",
+      "/catalogue/{account}/github/preview",
+      "previewCatalogueRepository",
+      vec![],
+      Some(schema::<CatalogueGithub>(generator)),
+      Answer::Json(schema::<CataloguePreview>(generator)),
+      "An item read off a GitHub repository, nothing kept.",
+    ),
+    (
+      "post",
+      "/catalogue/{account}/github/install",
+      "installCatalogueRepository",
+      vec![],
+      Some(schema::<CatalogueGithub>(generator)),
+      Answer::Json(schema::<CatalogueApp>(generator)),
+      "An item of a GitHub repository installed for the account.",
+    ),
+    (
+      "get",
+      "/catalogue/{account}/public",
+      "searchCataloguePublic",
+      vec![
+        word("q", "Words every one of which an entry holds."),
+        word("category", "One category."),
+        word("contents", "One kind of item the plugin holds."),
+        word("sort", "popular, newest or name."),
+        word("adult", "true to list what is marked for adults."),
+        word("cursor", "The one a page answered."),
+      ],
+      None,
+      Answer::Json(schema::<CataloguePublicPage>(generator)),
+      "The plugins the public lists name, searched, sorted and paged.",
+    ),
+    (
+      "get",
+      "/catalogue/{account}/public/pictures/{sha256}",
+      "readCataloguePublicPicture",
+      vec![path_parameter("sha256", "The picture's hash.")],
+      None,
+      Answer::Bytes,
+      "A picture kept of what was read off a repository, or a public list's icon.",
+    ),
+  ]
+}
+
+// The outside registries.
+fn registry_table(generator: &mut SchemaGenerator) -> [Outside; 4] {
+  let word = |name, what| query_parameter(name, what, json!({ "type": "string" }));
+
+  [
+    (
+      "get",
+      "/catalogue/{account}/registries",
+      "listCatalogueRegistries",
+      vec![],
+      None,
+      Answer::Json(schema::<CatalogueRegistries>(generator)),
+      "The outside registries attached for the account.",
+    ),
+    (
+      "get",
+      "/catalogue/{account}/registries/{registry}/search",
+      "searchCatalogueRegistry",
+      vec![
+        registry_named(),
+        word("q", "What is searched for."),
+        word("cursor", "The one a page answered."),
+      ],
+      None,
+      Answer::Json(schema::<CatalogueRegistryHits>(generator)),
+      "A registry's skills for a query, or its most downloaded ones for none.",
+    ),
+    (
+      "post",
+      "/catalogue/{account}/registries/{registry}/preview",
+      "previewCatalogueRegistry",
+      vec![registry_named()],
+      Some(schema::<CatalogueRegistryPick>(generator)),
+      Answer::Json(schema::<CatalogueRegistryPreview>(generator)),
+      "A registry's skill read and shown, nothing kept.",
+    ),
+    (
+      "post",
+      "/catalogue/{account}/registries/{registry}/install",
+      "installCatalogueRegistry",
+      vec![registry_named()],
+      Some(schema::<CatalogueRegistryPick>(generator)),
+      Answer::Json(schema::<CatalogueApp>(generator)),
+      "A registry's skill installed for the account.",
+    ),
+  ]
+}
+
+fn catalogue_outside(generator: &mut SchemaGenerator) -> Vec<Route> {
+  let table = repository_table(generator).into_iter().chain(registry_table(generator));
+  let mut routes: Vec<Route> = table
+    .map(|(method, path, operation, more, request, answer, summary)| {
+      let mut parameters = vec![path_parameter("account", "The account, a user's id.")];
+
+      parameters.extend(more);
+      parameters.push(query_parameter(
+        "company",
+        "The company an administrator reads.",
+        json!({ "type": "string" }),
+      ));
+
+      Route {
+        method,
+        path,
+        operation,
+        tag: "catalogue",
+        summary,
+        token: Token::Either,
+        parameters,
+        request,
+        answer: (200, answer),
+        codes: &[ErrorCode::Unauthorized],
+      }
+    })
+    .collect();
+
+  routes.extend(list_setting(generator));
+  routes
+}
+
+// The setting of the public lists.
+fn list_setting(generator: &mut SchemaGenerator) -> [Route; 2] {
+  let answered =
+    |generator: &mut SchemaGenerator| (200, Answer::Json(schema::<CatalogueIndexes>(generator)));
+  let route = |method, operation, summary, request, answer| Route {
+    method,
+    path: "/catalogue-lists",
+    operation,
+    tag: "catalogue",
+    summary,
+    token: Token::Either,
+    parameters: vec![],
+    request,
+    answer,
+    codes: &[ErrorCode::Unauthorized],
+  };
+
+  [
+    route(
+      "get",
+      "readCatalogueLists",
+      "The public plugin lists read, a platform administrator's.",
+      None,
+      answered(generator),
+    ),
+    route(
+      "put",
+      "writeCatalogueLists",
+      "The public plugin lists written whole, null returning to the default.",
+      Some(schema::<Option<CatalogueIndexes>>(generator)),
+      answered(generator),
+    ),
+  ]
 }
 
 // The catalogue's reads, and the two routes another service of the deployment calls.
@@ -844,15 +1027,16 @@ impl Route {
 // stated on its routes apart from the host's table. A change also answers the receiver's own refusals, so its code
 // is any string, the host's own named beside it.
 fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
-  const READ: [(&str, &[&str]); 6] = [
+  const READ: [(&str, &[&str]); 7] = [
     ("400", &["bad-request"]),
     ("403", &["forbidden", "other-company"]),
     ("404", &["not-found"]),
     ("422", &["app-refused", "picture-unreadable", "picture-too-large", "picture-too-many"]),
+    ("429", &["rate-limited"]),
     ("500", &["failed"]),
     ("503", &["access-unchecked", "no-receiver"]),
   ];
-  const CHANGE: [(&str, &[&str]); 8] = [
+  const CHANGE: [(&str, &[&str]); 9] = [
     ("400", &["bad-request"]),
     (
       "403",
@@ -864,6 +1048,8 @@ fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
         "install-withheld",
         "not-offered",
         "dependency-withheld",
+        "repository-blocked",
+        "review-refused",
       ],
     ),
     ("404", &["not-found"]),
@@ -876,11 +1062,14 @@ fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
         "dependency-cycle",
         "locked",
         "recalled",
+        "repository-moved",
+        "name-taken",
       ],
     ),
     ("422", &["app-refused", "picture-unreadable", "picture-too-large", "picture-too-many"]),
+    ("429", &["rate-limited"]),
     ("500", &["failed"]),
-    ("502", &["upstream-failed"]),
+    ("502", &["upstream-failed", "review-unavailable"]),
     ("503", &["access-unchecked", "no-receiver"]),
   ];
 
@@ -931,6 +1120,7 @@ pub fn openapi() -> Value {
   let mut paths = Map::new();
 
   let catalogue = catalogue_reads(&mut generator).into_iter().chain(catalogue_changes(&mut generator));
+  let catalogue = catalogue.chain(catalogue_outside(&mut generator));
 
   for route in routes(&mut generator).into_iter().chain(catalogue) {
     if let Some(item) = paths.entry(route.path).or_insert_with(|| json!({})).as_object_mut() {

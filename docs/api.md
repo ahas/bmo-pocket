@@ -690,7 +690,9 @@ A session the host issues and keeps standing itself, for a process that calls en
 
 `GET /catalogue/{account}`, `/installed`, `/apps/{appId}/source`, `/apps/{appId}/pictures/{sha256}`,
 `GET /catalogue-promotions` and the changes stand on the control socket and under the console face alike;
-`PUT /item-receiver` and `PUT /catalogue-handover` on the control socket, the issuer's alone (`docs/catalogue.md`,
+`github/preview`, `github/install`, `public`, `public/pictures/{sha256}` and `registries` under
+`/catalogue/{account}`, and `GET` and `PUT /catalogue-lists`, stand on both alike (`docs/catalogue.md`, 「Installing
+from outside」 and 「The public lists」). `PUT /item-receiver` and `PUT /catalogue-handover` on the control socket, the issuer's alone (`docs/catalogue.md`,
 「The receiver」 and 「The handover」).
 
 The changes, under `/catalogue/{account}`: `POST seen`, `keep`, `apps` (share), `builtins/{name}`, and under
@@ -705,7 +707,9 @@ The changes, under `/catalogue/{account}`: `POST seen`, `keep`, `apps` (share), 
   `access-unchecked` (503, the account service did not answer) and `no-receiver` (503). A change adds
   `scope-withheld`, `personal-apps-withheld`, `install-withheld`, `not-offered`, `dependency-withheld` (403),
   `withdrawn`, `awaiting-approval`, `dependency-missing`, `dependency-cycle`, `locked`, `recalled` (409) and
-  `upstream-failed` (502, the receiver was not reached); the receiver's own refusal keeps its status, code and
+  `upstream-failed` (502, the receiver was not reached); what comes from outside adds `repository-blocked`,
+  `review-refused` (403), `repository-moved`, `name-taken` (409), `rate-limited` (429) and `review-unavailable`
+  (502); the receiver's own refusal keeps its status, code and
   sentence.
 - **`no-receiver`** says the host cannot serve the catalogue yet, and a caller goes on where it was served before:
   no receiver is registered, or the account service does not yet let this host act for the person
@@ -725,6 +729,7 @@ The changes, under `/catalogue/{account}`: `POST seen`, `keep`, `apps` (share), 
 | `BMO_TOOL_START` | a server tool | Its start object (「The call protocol」) |
 | `BMO_SCHEDULED_AT` | a scheduled call | The time it was due, in epoch milliseconds (「Schedules」) |
 | `BMO_POCKET_SOURCE` | `bmo-pocket` | The source template a bare tool name is put from (「The CLI」) |
+| `BMO_CATALOGUE_GITHUB_BASE`, `BMO_CATALOGUE_INDEX_BASE`, `BMO_CATALOGUE_PICTURE_BASE`, `BMO_CATALOGUE_CLAWHUB_BASE` | the host | Where repositories, public lists, their icons and the ClawHub registry are read in place of their public addresses (`docs/catalogue.md`, 「Installing from outside」) |
 
 - **The deployed host reads its variables from `env/pocket.env` under the data root,** where the deployment writes
   them; its user unit names that file.

@@ -24,12 +24,14 @@ use crate::registry::AccountService;
 use crate::support::bundle;
 
 #[derive(Default)]
-struct Received {
-  asked: Vec<String>,
+pub(super) struct Received {
+  pub(super) asked: Vec<String>,
   refusing: Option<&'static str>,
+  /// The last line of the reports to come, `Verdict: install` where none is set.
+  pub(super) verdict: Option<&'static str>,
 }
 
-type Shelf = Arc<Mutex<Received>>;
+pub(super) type Shelf = Arc<Mutex<Received>>;
 
 async fn installed(
   State(shelf): State<Shelf>,
@@ -49,11 +51,18 @@ async fn installed(
 }
 
 // A host whose registered receiver is the stand-in answered with.
-async fn shelved(stand: &StandIn) -> (Fixture, Shelf) {
+async fn review(State(shelf): State<Shelf>) -> Json<Value> {
+  let mut shelf = shelf.lock().unwrap();
+
+  shelf.asked.push("review".to_owned());
+  Json(json!({ "report": shelf.verdict.unwrap_or("Verdict: install") }))
+}
+
+pub(super) async fn shelved(stand: &StandIn) -> (Fixture, Shelf) {
   let shelf = Shelf::default();
   let router = Router::new()
     .route("/installed-items/{account}/{app}/{verb}", post(installed))
-    .route("/review-runs", post(|| async { Json(json!({ "report": "Verdict: install" })) }))
+    .route("/review-runs", post(review))
     .route("/own-items/{account}/{kind}/{name}", get(|| async { StatusCode::NOT_FOUND }))
     .with_state(shelf.clone());
   let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -70,7 +79,12 @@ async fn shelved(stand: &StandIn) -> (Fixture, Shelf) {
   (fixture, shelf)
 }
 
-async fn posted(socket: &std::path::Path, path: &str, person: &str, body: Value) -> (u16, Value) {
+pub(super) async fn posted(
+  socket: &std::path::Path,
+  path: &str,
+  person: &str,
+  body: Value,
+) -> (u16, Value) {
   let headers: &[(&str, &str)] = &[("owner-key", person)];
   let reply = request_with(socket, Method::POST, path, Some("console-key"), Some(&body), headers)
     .await
