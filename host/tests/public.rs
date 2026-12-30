@@ -218,7 +218,6 @@ async fn a_repository_is_read_again_once_pushed_to_and_a_failed_read_keeps_what_
 #[tokio::test]
 async fn an_icon_file_is_listed_and_an_older_reading_is_made_once_more() {
   let list = List::new("title = \"Plugins\"\ntopic = \"plug\"\n").await;
-  let start = Utc::now();
   let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
   let mut png = Cursor::new(Vec::new());
 
@@ -247,6 +246,8 @@ async fn an_icon_file_is_listed_and_an_older_reading_is_made_once_more() {
     .map(|name| found(name, "2026-01-01T00:00:00Z", &["plug"]))
     .to_vec();
 
+  // Read after the commits, since a listed time is never later than the run's.
+  let start = Utc::now();
   let (index, mut state) = list.run(start).await;
   let icon = |path: &str, content: &[u8], kind: &str| json!({ "path": path, "sha256": format!("{:x}", Sha256::digest(content)), "type": kind });
 
