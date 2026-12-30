@@ -15,6 +15,7 @@ use bmo_pocket_client::catalogue::{
   CatalogueHandover, CatalogueIndexList, CatalogueIndexes, Handed, RepositoryRow,
 };
 use bmo_pocket_client::transport::request_with;
+use bmo_pocket_client::{Pocket, SessionRequest};
 use mcp_host::catalogue::upstreams::Upstreams;
 use mcp_host::catalogue::{Catalogue, handover, store};
 use mcp_host::records::sha256_hex;
@@ -23,7 +24,7 @@ use serde_json::{Value, json};
 
 use super::catalogue_changes::{Shelf, posted, shelved};
 use super::catalogue_service::StandIn;
-use super::fixture::Fixture;
+use super::fixture::{Fixture, ISSUER};
 
 const SKILL: &str = "---\nname: notes\ndescription: Takes notes.\n---\nWrite what was said.\n";
 const LIST: &str = "https://lists.example/index.json";
@@ -104,7 +105,12 @@ fn registry_stand() -> Router {
     } }))
   }
 
+  async fn found() -> Json<Value> {
+    Json(json!({ "results": [{ "ownerHandle": "maker", "slug": "notes" }] }))
+  }
+
   Router::new()
+    .route("/api/v1/search", get(found))
     .route("/api/v1/skills/{slug}", get(skill))
     .route("/api/v1/skills/{slug}/versions/{version}", get(version))
     .route("/api/v1/skills/{slug}/file", get(|| async { SKILL }))
@@ -265,6 +271,92 @@ async fn a_listed_repository_leaves_nothing_unless_the_review_says_install_and_s
 
   assert_eq!((status, said["code"].as_str()), (403, Some("review-refused")), "{said}");
   assert_eq!(held(&root, NOTES).unwrap().commit, host.commit);
+
+  host.shelf.lock().unwrap().verdict = None;
+
+  let (status, said) = posted(&socket, &update, "20", json!({})).await;
+
+  assert_eq!(status, 200, "{said}");
+  assert_ne!(held(&root, NOTES).unwrap().commit, host.commit);
+}
+
+#[tokio::test]
+async fn a_session_neither_sets_the_lists_nor_names_a_review_road_as_an_administrator() {
+  let stand = StandIn::start().await;
+  let host = outside(&stand, &[]).await;
+  let root = host.fixture.data_root();
+  let socket = host.fixture.serve(Arc::new(Schedules::default()));
+  let session = Pocket::at(&socket, ISSUER)
+    .issue(&SessionRequest {
+      holder_name: "tester".to_owned(),
+      owner_account: Some("20".to_owned()),
+      ..SessionRequest::default()
+    })
+    .await
+    .unwrap();
+  let sent = async |method: Method, path: &str, headers: &[(&str, &str)], body: Value| {
+    let reply = request_with(&socket, method, path, Some(&session.token), Some(&body), headers).await;
+
+    reply.unwrap().status.as_u16()
+  };
+  let admin: &[(&str, &str)] = &[("owner-key", "10")];
+  let lists = json!({ "lists": [], "blocked": [] });
+  let road = json!({ "url": "maker/notes", "reviewRoad": { "provider": "local", "model": "small" } });
+
+  stand.hold("user:10", "admin", "platform:root");
+
+  assert_eq!(sent(Method::PUT, "/catalogue-lists", &[], lists.clone()).await, 403);
+  assert_eq!(sent(Method::PUT, "/catalogue-lists", admin, lists).await, 403);
+  assert_eq!(sent(Method::POST, INSTALL, admin, road.clone()).await, 403);
+  assert_eq!(sent(Method::POST, INSTALL, &[], road).await, 403);
+  assert_eq!(store::lists(&root).unwrap().lists[0].address, LIST);
+  assert_eq!(held(&root, NOTES), None);
+}
+
+#[tokio::test]
+async fn the_lists_and_a_registry_are_searched_and_a_clean_skill_installs_as_shown() {
+  let stand = StandIn::start().await;
+  let host = outside(&stand, &["maker/notes"]).await;
+  let root = host.fixture.data_root();
+  let socket = host.fixture.serve(Arc::new(Schedules::default()));
+  let read = async |path: &str| called(&socket, Method::GET, path, "20", Value::Null).await;
+  let (status, said) = read("/catalogue/20/public?q=notes").await;
+
+  assert_eq!((status, said["items"][0]["repository"].as_str()), (200, Some("maker/notes")), "{said}");
+
+  let registry = "/catalogue/20/registries/clawhub";
+  let (status, said) = read(&format!("{registry}/search?q=notes")).await;
+
+  assert_eq!((status, said["items"][0]["slug"].as_str()), (200, Some("notes")), "{said}");
+
+  let pick = json!({ "publisher": "maker", "slug": "notes", "version": "1.0.0", "sourceHash": "x" });
+  let (status, shown) = posted(&socket, &format!("{registry}/preview"), "20", pick.clone()).await;
+
+  assert_eq!(status, 200, "{shown}");
+
+  let install = format!("{registry}/install");
+  let (status, said) = posted(&socket, &install, "20", pick.clone()).await;
+
+  assert_eq!(status, 400, "{said}");
+  assert!(said["error"].as_str().unwrap().contains("no longer what was shown"), "{said}");
+
+  let mut tampered = pick.clone();
+
+  tampered["slug"] = json!("tampered");
+
+  let (status, said) = posted(&socket, &install, "20", tampered).await;
+
+  assert_eq!(status, 400, "{said}");
+  assert!(Catalogue::of(&root, "1").unwrap().list().is_empty());
+
+  let mut asked = pick;
+
+  asked["sourceHash"] = shown["sourceHash"].clone();
+
+  let (status, said) = posted(&socket, &install, "20", asked).await;
+
+  assert_eq!(status, 200, "{said}");
+  assert!(Catalogue::of(&root, "1").unwrap().get(NOTES).is_some());
 }
 
 #[tokio::test]
