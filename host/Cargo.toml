@@ -45,12 +45,15 @@ http-body-util.workspace = true
 dotenvy.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+# A shared plugin's pictures (docs/catalogue.md, 「The listing」).
+image.workspace = true
 jsonschema.workspace = true
 libc.workspace = true
 notify.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 rmcp = { workspace = true, features = ["client", "reqwest", "transport-child-process", "transport-streamable-http-client-reqwest"] }
+roxmltree.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

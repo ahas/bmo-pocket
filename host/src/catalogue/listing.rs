@@ -5,11 +5,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::{FALLBACK_LANGUAGE, Record, language_faults};
+use super::picture::{self, Files, PICTURES_MOST, Picture, Use};
+use super::{BUNDLE_MOST, FALLBACK_LANGUAGE, Record, language_faults};
 use crate::extension::{ICON_NAME_MOST, https_address, icon_name_ok};
-
-/// The most bytes a listing's SVG icon holds.
-pub const ICON_SVG_MOST: usize = 64 * 1024;
 
 /// The categories a plugin is listed under, by what it is used for; one naming none is shown with the rest.
 pub const LISTING_CATEGORIES: [&str; 9] = [
@@ -30,6 +28,7 @@ const DESCRIPTION: &str = "description";
 const DETAILS: &str = "details";
 const CATEGORY: &str = "category";
 const ICON: &str = "icon";
+const PICTURES: &str = "pictures";
 const LINKS: &str = "links";
 const DEVELOPER: &str = "developer";
 
@@ -43,18 +42,33 @@ pub struct Listing {
   pub details: BTreeMap<String, String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub icon: Option<ListingIcon>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub pictures: Vec<Picture>,
   #[serde(default)]
   pub links: Links,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub developer: Option<String>,
 }
 
-/// An SVG text, or an icon a screen draws by name.
+impl Listing {
+  /// Every picture whose bytes are kept for it: a PNG or JPEG icon and the introduction pictures.
+  pub(super) fn kept_pictures(&self) -> impl Iterator<Item = &Picture> {
+    let icon = match &self.icon {
+      Some(ListingIcon::Picture(picture)) => Some(picture),
+      _ => None,
+    };
+
+    icon.into_iter().chain(&self.pictures)
+  }
+}
+
+/// An SVG text, an icon a screen draws by name, or a PNG or JPEG.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ListingIcon {
   Svg(String),
   Name(String),
+  Picture(Picture),
 }
 
 /// The addresses a listing names.
@@ -88,16 +102,52 @@ pub(crate) fn links_fault(links: &Links) -> Result<(), String> {
   }
 }
 
-pub(crate) fn icon_fault(icon: &ListingIcon) -> Result<(), String> {
+fn icon_fault(icon: &IconEdit) -> Result<(), String> {
   match icon {
-    ListingIcon::Svg(svg) if svg.len() > ICON_SVG_MOST => {
-      Err(format!("the SVG icon holds more than {ICON_SVG_MOST} bytes"))
-    }
-    ListingIcon::Name(name) if !icon_name_ok(name) => Err(format!(
+    IconEdit::Svg(svg) => picture::check(svg.clone().into_bytes(), Use::Icon, "the SVG icon").map(drop),
+    IconEdit::Name(name) if !icon_name_ok(name) => Err(format!(
       "the icon name {name:?} is 1 to {ICON_NAME_MOST} lower-case letters, digits and `-`"
     )),
     _ => Ok(()),
   }
+}
+
+// An icon as an edit gives it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum IconEdit {
+  Svg(String),
+  Name(String),
+  Picture(PictureEdit),
+}
+
+// A picture as an edit gives it: new bytes in base64, or the hash of one that stands.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PictureEdit {
+  Data(String),
+  Sha256(String),
+}
+
+/// The pictures of an edit read: what the listing is to name and the bytes of the new ones.
+#[derive(Default)]
+pub(super) struct Chosen {
+  icon: Option<Option<ListingIcon>>,
+  pictures: Option<Vec<Picture>>,
+  pub files: Files,
+}
+
+// The one of `standing` that has the hash an edit keeps.
+fn kept<'a>(
+  standing: impl Iterator<Item = &'a Picture>,
+  sha256: &str,
+  what: &str,
+) -> Result<Picture, String> {
+  standing
+    .into_iter()
+    .find(|one| one.sha256 == sha256)
+    .cloned()
+    .ok_or_else(|| format!("picture-missing: {what} keeps {sha256:?}, which the listing does not hold"))
 }
 
 // A key that stands in the file, `null` included, as against one left out.
@@ -122,7 +172,10 @@ pub struct ListingEdit {
   #[serde(default, deserialize_with = "present")]
   category: Option<Option<String>>,
   #[serde(default, deserialize_with = "present")]
-  icon: Option<Option<ListingIcon>>,
+  icon: Option<Option<IconEdit>>,
+  /// The introduction pictures whole, in order: an empty list takes all away.
+  #[serde(default)]
+  pictures: Option<Vec<PictureEdit>>,
   /// The links whole: one it leaves out is taken away.
   #[serde(default)]
   links: Option<Links>,
@@ -159,12 +212,85 @@ impl ListingEdit {
       icon_fault(icon)?;
     }
 
+    if self.pictures.as_ref().is_some_and(|pictures| pictures.len() > PICTURES_MOST) {
+      return Err(format!("picture-too-many: the listing edit holds more than {PICTURES_MOST} pictures"));
+    }
+
     self.links.as_ref().map_or(Ok(()), links_fault)
+  }
+
+  /// The edit's pictures read and held to their rules, a hash naming one of the listings `standing`; nothing is
+  /// changed, so a refused edit leaves everything as it was.
+  pub(super) fn choose(&self, standing: &[&Listing]) -> Result<Chosen, String> {
+    let mut chosen = Chosen::default();
+    let mut bytes = 0;
+    let mut new = |data: &str, used: Use, what: &str| {
+      let checked = picture::check(picture::decoded(data, what)?, used, what)?;
+
+      bytes += checked.bytes.len();
+
+      if bytes > BUNDLE_MOST {
+        return Err(format!(
+          "picture-too-large: the listing edit's pictures hold more than {BUNDLE_MOST} bytes together"
+        ));
+      }
+
+      Ok(checked)
+    };
+
+    chosen.icon = match &self.icon {
+      None => None,
+      Some(None) => Some(None),
+      Some(Some(IconEdit::Svg(svg))) => Some(Some(ListingIcon::Svg(svg.clone()))),
+      Some(Some(IconEdit::Name(name))) => Some(Some(ListingIcon::Name(name.clone()))),
+      Some(Some(IconEdit::Picture(PictureEdit::Data(data)))) => {
+        let (icon, file) = new(data, Use::Icon, "the icon")?.into_icon("the icon");
+
+        chosen.files.extend([file]);
+        Some(Some(icon))
+      }
+      Some(Some(IconEdit::Picture(PictureEdit::Sha256(sha256)))) => {
+        let icons = standing.iter().filter_map(|listing| match &listing.icon {
+          Some(ListingIcon::Picture(picture)) => Some(picture),
+          _ => None,
+        });
+
+        Some(Some(ListingIcon::Picture(kept(icons, sha256, "the icon")?)))
+      }
+    };
+
+    let Some(edits) = &self.pictures else {
+      return Ok(chosen);
+    };
+    let mut pictures = Vec::new();
+
+    for (at, edit) in edits.iter().enumerate() {
+      let what = format!("picture {}", at + 1);
+
+      pictures.push(match edit {
+        PictureEdit::Data(data) => {
+          let checked = new(data, Use::Introduction, &what)?;
+          let file = picture::File {
+            from: what,
+            bytes: checked.bytes,
+          };
+
+          chosen.files.insert(checked.picture.sha256.clone(), file);
+          checked.picture
+        }
+        PictureEdit::Sha256(sha256) => {
+          kept(standing.iter().flat_map(|listing| &listing.pictures), sha256, &what)?
+        }
+      });
+    }
+
+    chosen.pictures = Some(pictures);
+    Ok(chosen)
   }
 
   /// The edit made on the record: what it sets is the publisher's from here on, and where a text of the record's own
   /// language changes, the translations made of the old one are dropped to be made again.
-  pub(super) fn apply(&self, record: &mut Record) {
+  pub(super) fn apply(&self, record: &mut Record, chosen: &Chosen) {
     let own = record.language.clone().unwrap_or_else(|| FALLBACK_LANGUAGE.to_owned());
     let language = self.language.clone().unwrap_or_else(|| own.clone());
     let differs = |texts: &BTreeMap<String, String>, text: &String| texts.get(&language) != Some(text);
@@ -213,9 +339,14 @@ impl ListingEdit {
       record.listed.insert(CATEGORY.to_owned());
     }
 
-    if let Some(icon) = &self.icon {
+    if let Some(icon) = &chosen.icon {
       record.listing.icon.clone_from(icon);
       record.listed.insert(ICON.to_owned());
+    }
+
+    if let Some(pictures) = &chosen.pictures {
+      record.listing.pictures.clone_from(pictures);
+      record.listed.insert(PICTURES.to_owned());
     }
 
     if let Some(links) = &self.links {
@@ -275,6 +406,10 @@ pub(super) fn fill(
 
     if open(ICON) && listing.icon.is_some() {
       record.listing.icon = listing.icon;
+    }
+
+    if open(PICTURES) && !listing.pictures.is_empty() {
+      record.listing.pictures = listing.pictures;
     }
 
     if open(LINKS) && listing.links != Links::default() {

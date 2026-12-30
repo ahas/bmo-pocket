@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use bmo_tool::manifest::{MANIFEST, Text};
 use serde::{Deserialize, Serialize};
 
-use crate::catalogue::listing::{category_fault, icon_fault, links_fault};
+use crate::catalogue::listing::{category_fault, links_fault};
+use crate::catalogue::picture::{self, Gathered, PICTURES_MOST, Use};
 use crate::catalogue::{
   Bundle, Links, Listing, ListingIcon, MCP, MEMORY_PACK, PERSONA, PROMPT, SKILL, VOICE,
 };
@@ -193,6 +194,8 @@ struct File {
   #[serde(default)]
   icon: Option<String>,
   #[serde(default)]
+  pictures: Vec<String>,
+  #[serde(default)]
   icon_name: Option<String>,
   #[serde(default)]
   categories: Vec<String>,
@@ -231,7 +234,7 @@ pub struct Extension {
   pub publisher: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub version: Option<String>,
-  /// The path of the icon the bundle holds, and its SVG text.
+  /// The path of the icon the bundle holds, and its text where it is an SVG.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub icon: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -266,23 +269,20 @@ pub struct Extension {
 }
 
 impl Extension {
-  /// The listing the manifest gives, plain texts read in `language`; none where it says nothing of one.
-  pub(crate) fn listing(&self, language: &str) -> Option<Listing> {
+  /// The listing the manifest gives with the pictures read of it, plain texts read in `language`; none where it says
+  /// nothing of one.
+  pub(crate) fn listing(&self, language: &str, gathered: &Gathered) -> Option<Listing> {
+    let named = || self.icon_name.clone().map(ListingIcon::Name);
     let listing = Listing {
       category: self.category.clone(),
       details: self.details.as_ref().map(|text| text.by_locale(language)).unwrap_or_default(),
-      icon: self.drawn(),
+      icon: gathered.icon.clone().or_else(named),
+      pictures: gathered.pictures.clone(),
       links: self.links.clone(),
       developer: self.developer.clone(),
     };
 
     (listing != Listing::default()).then_some(listing)
-  }
-
-  fn drawn(&self) -> Option<ListingIcon> {
-    let named = || self.icon_name.clone().map(ListingIcon::Name);
-
-    self.icon_svg.clone().map(ListingIcon::Svg).or_else(named)
   }
 }
 
@@ -336,7 +336,11 @@ pub fn declared(bundle: &Bundle) -> Result<Option<Declared>, String> {
 
 /// The bundle's extension manifest read and checked against the item of `kind` named `name` it carries, or the plugin
 /// of that name where it files its items in folders, none where it carries none (docs/catalogue.md, 「The extension manifest」).
-pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>, String> {
+pub(crate) fn read(
+  bundle: &Bundle,
+  kind: &str,
+  name: &str,
+) -> Result<Option<(Extension, Gathered)>, String> {
   let Some(text) = bundle.files.get(EXTENSION) else {
     return Ok(None);
   };
@@ -388,20 +392,11 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
   listing_faults(file.category.as_deref(), file.details.as_ref(), &file.links)
     .map_err(|why| format!("its {EXTENSION}: {why}"))?;
 
-  let icon_svg =
-    match file.icon.as_deref() {
-      None => None,
-      Some(icon) if !icon.ends_with(".svg") => {
-        return Err(format!("its {EXTENSION} names the icon {icon:?}, which is no SVG file"));
-      }
-      Some(icon) => Some(bundle.files.get(icon).cloned().ok_or_else(|| {
-        format!("its {EXTENSION} names the icon {icon:?}, which the bundle does not hold")
-      })?),
-    };
-
-  if let Some(svg) = &icon_svg {
-    icon_fault(&ListingIcon::Svg(svg.clone())).map_err(|why| format!("its {EXTENSION}: {why}"))?;
-  }
+  let gathered = pictures_of(bundle, file.icon.as_deref(), &file.pictures)?;
+  let icon_svg = match &gathered.icon {
+    Some(ListingIcon::Svg(svg)) => Some(svg.clone()),
+    _ => None,
+  };
 
   if file.contributes.folders().is_empty() {
     contributions_faults(bundle, kind, &file.contributes)?;
@@ -409,7 +404,7 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     folder_faults(bundle, &file.contributes)?;
   }
 
-  Ok(Some(Extension {
+  let extension = Extension {
     name: file.name,
     display_name: file.display_name,
     description: file.description,
@@ -429,7 +424,36 @@ pub fn read(bundle: &Bundle, kind: &str, name: &str) -> Result<Option<Extension>
     pack: file.pack,
     adult: file.adult,
     contributes: file.contributes,
-  }))
+  };
+
+  Ok(Some((extension, gathered)))
+}
+
+// The icon and introduction pictures the manifest names, read from the bundle.
+fn pictures_of(bundle: &Bundle, icon: Option<&str>, pictures: &[String]) -> Result<Gathered, String> {
+  let mut gathered = Gathered::default();
+
+  if let Some(path) = icon {
+    let what = format!("the icon {path:?} of {EXTENSION}");
+
+    if let Some(bytes) = picture::named(bundle, path, &what)? {
+      gathered.set_icon(picture::check(bytes, Use::Icon, &what)?, path);
+    }
+  }
+
+  if pictures.len() > PICTURES_MOST {
+    return Err(format!("picture-too-many: {EXTENSION} names more than {PICTURES_MOST} pictures"));
+  }
+
+  for path in pictures {
+    let what = format!("the picture {path:?} of {EXTENSION}");
+
+    if let Some(bytes) = picture::named(bundle, path, &what)? {
+      gathered.add(picture::check(bytes, Use::Introduction, &what)?, path);
+    }
+  }
+
+  Ok(gathered)
 }
 
 // The file at `path` is one `point` takes.

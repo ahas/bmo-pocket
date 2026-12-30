@@ -288,7 +288,10 @@ async fn files(folder: &Path) -> Result<Bundle, Unread> {
     Some(path) => Err(Unread::Refused(format!(
       "{path} is past the {FILE_MOST} bytes one file of an item may hold"
     ))),
-    None => Ok(Bundle { files }),
+    None => Ok(Bundle {
+      files,
+      pictures: None,
+    }),
   }
 }
 

@@ -9,6 +9,7 @@ use bmo_tool::manifest::{LOCALES, MANIFEST, Manifest, PermissionsPart, Text};
 use serde::{Deserialize, Serialize};
 
 use super::listing::Listing;
+use super::picture::{Files, Gathered};
 use super::voice::{PartVoice, VoiceFile};
 use super::{
   BUNDLE_MOST, Bundle, FALLBACK_LANGUAGE, KIND_FILES, MCP, MEMORY_PACK, MEMORY_PACK_KIND, PERSONA, PROMPT,
@@ -260,6 +261,8 @@ pub(super) struct Plugin {
   pub left_out: Vec<LeftOut>,
   pub listing: Option<Listing>,
   pub extension: Option<Extension>,
+  /// The bytes of the pictures its listing names.
+  pub files: Files,
 }
 
 // A skill's front matter: what a share reads of it. Every other key stays the program's.
@@ -666,6 +669,7 @@ fn folder_of(bundle: &Bundle, folder: &str) -> Bundle {
       .filter_map(|(path, text)| Some((path.strip_prefix(folder)?.strip_prefix('/')?, text)))
       .map(|(path, text)| (path.to_owned(), text.clone()))
       .collect(),
+    pictures: None,
   }
 }
 
@@ -765,6 +769,7 @@ pub(super) fn plugin_of(
     left_out: Vec::new(),
     listing: None,
     extension: None,
+    files: Files::new(),
   })
 }
 
@@ -795,12 +800,16 @@ fn read_single(
   Ok(plugin)
 }
 
-// The manifest kept with the version, and the listing it gives.
-fn describe(plugin: &mut Plugin, extension: Option<Extension>) {
+// The manifest kept with the version, and the listing and pictures it gives.
+fn describe(plugin: &mut Plugin, read: Option<(Extension, Gathered)>) {
+  let Some((extension, gathered)) = read else {
+    return;
+  };
   let language = plugin.language.as_deref().unwrap_or(FALLBACK_LANGUAGE);
 
-  plugin.listing = extension.as_ref().and_then(|one| one.listing(language));
-  plugin.extension = extension;
+  plugin.listing = extension.listing(language, &gathered);
+  plugin.extension = Some(extension);
+  plugin.files = gathered.files;
 }
 
 // The plugin of the items the manifest files in folders, named and described by the manifest; one item alone lends it
@@ -910,7 +919,17 @@ pub(super) fn read_plugin(
     return Err(format!("the bundle holds a file {path:?} outside the {whose}'s folder"));
   }
 
-  if bundle.files.values().map(String::len).sum::<usize>() > BUNDLE_MOST {
+  let pictures = bundle.pictures.iter().flatten();
+
+  if let Some((path, _)) = pictures.clone().find(|(path, _)| !inside(path)) {
+    return Err(format!("the bundle holds a picture {path:?} outside the {whose}'s folder"));
+  }
+
+  let texts = bundle.files.values().map(String::len).sum::<usize>();
+
+  // Base64 writes three bytes as four characters, the last of them padded with `=`.
+  if texts + pictures.map(|(_, data)| data.trim_end_matches('=').len() * 3 / 4).sum::<usize>() > BUNDLE_MOST
+  {
     return Err(format!("the bundle holds more than {BUNDLE_MOST} bytes"));
   }
 

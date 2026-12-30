@@ -74,6 +74,14 @@ pub(super) enum CatalogueVerb {
     #[arg(long)]
     listing: PathBuf,
   },
+  /// One picture of an app's listing, `{type, data}`.
+  Picture {
+    #[arg(long)]
+    company: String,
+    id: String,
+    #[arg(long)]
+    sha256: String,
+  },
   /// A bundle read as an item and nothing kept: what a share of it would say it is.
   Preview {
     /// The source bundle's file, `{"files": {<path>: <text>}}`.
@@ -288,9 +296,13 @@ pub(super) fn catalogue_verb(data_root: &Path, verb: CatalogueVerb) -> ExitCode 
       company,
       id,
       listing,
-    } => {
-      of(&company).and_then(|catalogue| record(kept::set_listing(&catalogue, &id, &listing_of(&listing)?)))
-    }
+    } => of(&company)
+      .and_then(|catalogue| record(kept::set_listing(&catalogue, &id, &listing_of(&listing)?, &mut said))),
+    CatalogueVerb::Picture {
+      company,
+      id,
+      sha256,
+    } => of(&company).and_then(|catalogue| catalogue.picture(&id, &sha256)),
     CatalogueVerb::List { company, reader } => of(&company).map(|catalogue| {
       let apps = catalogue.list();
       let seen = reader.as_deref().and_then(|reader| catalogue.seen_at(reader));

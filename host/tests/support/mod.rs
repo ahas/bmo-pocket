@@ -158,6 +158,7 @@ pub fn bundle(name: &str, entry: &str, more: &str) -> Bundle {
   );
 
   Bundle {
+    pictures: None,
     files: BTreeMap::from([
       ("tool.toml".to_owned(), manifest),
       ("input.json".to_owned(), SCHEMA.to_owned()),

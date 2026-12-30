@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::{fs, io};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use bmo_tool::manifest::{APP_KEY_MOST, AppPart, LOCALES, MANIFEST, Text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -22,6 +24,7 @@ mod bundle;
 mod foreign;
 pub mod index;
 pub(crate) mod listing;
+pub(crate) mod picture;
 pub mod public;
 pub mod repository;
 mod voice;
@@ -30,6 +33,8 @@ pub(crate) use bundle::front_matter_description;
 pub use bundle::{LeftOut, McpFile, PackedMemory, Part, PartTool, ServerPart, read_memory_pack};
 use bundle::{Plugin, language_faults, read_plugin};
 pub use listing::{LISTING_CATEGORIES, Links, Listing, ListingEdit, ListingIcon};
+use picture::Files;
+pub use picture::{Picture, PictureType};
 pub use voice::{PartVoice, PartVoiceFile};
 
 /// The folder under the host's own the companies' catalogues stand in, one each.
@@ -38,11 +43,15 @@ const CATALOGUE: &str = "catalogue";
 /// The most bytes a source bundle's files hold together.
 pub const BUNDLE_MOST: usize = 8 * 1024 * 1024;
 
-/// A source bundle: every file of the app's folder by its path, as text (docs/catalogue.md, 「A source bundle」).
+/// A source bundle: every file of the app's folder by its path, as text, and beside them the PNG and JPEG files a
+/// manifest may name, each in base64 (docs/catalogue.md, 「A source bundle」).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bundle {
   pub files: BTreeMap<String, String>,
+  /// None where the bundle was kept as text alone.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub pictures: Option<BTreeMap<String, String>>,
 }
 
 /// What a version's manifest asks for beyond the app's own folders.
@@ -380,6 +389,10 @@ impl Catalogue {
     self.root.join("sources").join(id).join(format!("{version}.json"))
   }
 
+  fn pictures_folder(&self, id: &str) -> PathBuf {
+    self.root.join("pictures").join(id)
+  }
+
   fn seen_file(&self, account: &str) -> PathBuf {
     self.root.join("seen").join(format!("{account}.json"))
   }
@@ -483,6 +496,58 @@ impl Catalogue {
     Ok(at)
   }
 
+  /// One picture of an app's listing, `{type, data}`, its bytes in base64; a hash the listing does not name is
+  /// refused.
+  pub fn picture(&self, id: &str, sha256: &str) -> Result<Value, String> {
+    let record = self.must(id)?;
+    let named = record
+      .listing
+      .kept_pictures()
+      .find(|picture| picture.sha256 == sha256)
+      .ok_or_else(|| format!("picture-missing: the listing of {id} holds no picture {sha256:?}"))?;
+    let bytes = fs::read(self.pictures_folder(id).join(&named.sha256))
+      .map_err(|why| format!("the picture {sha256} of {id} could not be read: {why}"))?;
+
+    Ok(json!({ "type": named.kind, "data": STANDARD.encode(bytes) }))
+  }
+
+  // The new bytes among `read` that the record's listing names, written before the record that names them.
+  fn keep_pictures(&self, record: &Record, read: &[&Files]) -> Result<(), String> {
+    for picture in record.listing.kept_pictures() {
+      let Some(file) = read.iter().find_map(|files| files.get(&picture.sha256)) else {
+        continue;
+      };
+
+      files::write_whole(&self.pictures_folder(&record.id).join(&picture.sha256), &file.bytes)
+        .map_err(|why| format!("a picture of {} could not be kept: {why}", record.id))?;
+    }
+
+    Ok(())
+  }
+
+  // The files of the app's pictures its listing no longer names, removed once the record stands; one that stays is
+  // said, since the change is made already.
+  fn drop_pictures(&self, record: &Record, said: &mut Vec<String>) {
+    let named: BTreeSet<&str> =
+      record.listing.kept_pictures().map(|picture| picture.sha256.as_str()).collect();
+    let held = match fs::read_dir(self.pictures_folder(&record.id)) {
+      Ok(held) => held,
+      Err(why) if why.kind() == io::ErrorKind::NotFound => return,
+      Err(why) => {
+        said.push(format!("the old pictures of {} stay: {why}", record.id));
+        return;
+      }
+    };
+
+    for entry in held.flatten() {
+      let unnamed = entry.file_name().to_str().is_none_or(|name| !named.contains(name));
+
+      if unnamed && let Err(why) = fs::remove_file(entry.path()) {
+        said.push(format!("an old picture of {} stays: {why}", record.id));
+      }
+    }
+  }
+
   /// A version's bundle as kept, its hash reckoned again and refused where it is not the one recorded.
   pub fn source(&self, id: &str, version: Option<&str>) -> Result<Value, String> {
     let record = self.must(id)?;
@@ -580,6 +645,11 @@ pub fn share(
     }
   }
 
+  // The edit's pictures are read before anything is declared or written; a hash it keeps is one that stands or one
+  // the version brings.
+  let standing = kept.as_ref().map(|record| record.listing.clone()).unwrap_or_default();
+  let brought = read.listing.clone().unwrap_or_default();
+  let chosen = asked.listing.as_ref().map(|edit| edit.choose(&[&standing, &brought])).transpose()?;
   let now = now_ms();
   let mut record = kept.unwrap_or_else(|| Record {
     id: id.clone(),
@@ -624,8 +694,8 @@ pub fn share(
 
   record.settle_text();
 
-  if let Some(edit) = &asked.listing {
-    edit.apply(&mut record);
+  if let Some((edit, chosen)) = asked.listing.as_ref().zip(chosen.as_ref()) {
+    edit.apply(&mut record, chosen);
   }
 
   // The settings are named as the record now is.
@@ -654,7 +724,10 @@ pub fn share(
   );
 
   let hash = source_hash(&asked.bundle.files);
-  let bundle = serde_json::to_string(&asked.bundle).map_err(|why| why.to_string())?;
+  // The source is kept as its text alone; the pictures the listing names stand beside it.
+  let bundle =
+    serde_json::to_string(&json!({ "files": asked.bundle.files })).map_err(|why| why.to_string())?;
+  let edited = chosen.map(|chosen| chosen.files).unwrap_or_default();
 
   files::write_whole(&catalogue.source_file(&id, asked.version), bundle.as_bytes())
     .map_err(|why| format!("the source of {id} could not be kept: {why}"))?;
@@ -683,7 +756,9 @@ pub fn share(
       at: None,
     },
   });
+  catalogue.keep_pictures(&record, &[&edited, &read.files])?;
   catalogue.put(&mut record)?;
+  catalogue.drop_pictures(&record, said);
   said.push(format!("shared {id} version {} as {hash}", asked.version));
   Ok(record)
 }
@@ -710,7 +785,10 @@ pub fn preview(data_root: &Path, bundle: &Bundle, repository_name: Option<&str>)
     left_out,
     listing,
     extension,
+    files,
   } = read?;
+  let picture_files: BTreeMap<String, String> =
+    files.into_iter().map(|(sha256, file)| (sha256, file.from)).collect();
 
   Ok(json!({
     "kind": kind,
@@ -722,6 +800,7 @@ pub fn preview(data_root: &Path, bundle: &Bundle, repository_name: Option<&str>)
     "parts": parts,
     "leftOut": left_out,
     "listing": listing,
+    "pictureFiles": picture_files,
     "memories": read_memory_pack(bundle)?,
     "extension": extension,
   }))
@@ -802,11 +881,21 @@ pub fn set_text(
 }
 
 /// The publisher's words for a plugin's listing set, with no new version.
-pub fn set_listing(catalogue: &Catalogue, id: &str, edit: &ListingEdit) -> Result<Record, String> {
-  catalogue.change(id, |record| {
-    edit.apply(record);
-    Ok(())
-  })
+pub fn set_listing(
+  catalogue: &Catalogue,
+  id: &str,
+  edit: &ListingEdit,
+  said: &mut Vec<String>,
+) -> Result<Record, String> {
+  let _locked = catalogue.lock().map_err(|why| format!("the catalogue could not be locked: {why}"))?;
+  let mut record = catalogue.must(id)?;
+  let chosen = edit.choose(&[&record.listing])?;
+
+  edit.apply(&mut record, &chosen);
+  catalogue.keep_pictures(&record, &[&chosen.files])?;
+  catalogue.put(&mut record)?;
+  catalogue.drop_pictures(&record, said);
+  Ok(record)
 }
 
 /// The app withdrawn: no new install from now; every copy goes on.

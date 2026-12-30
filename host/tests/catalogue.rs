@@ -3,12 +3,16 @@
 //! the copies, the review, the approval, the withdrawal, an owner's passing and a promotion kept; a received tool
 //! put with the app its pointer names and read as of that app; a skill and an MCP server shared as kinds of their own,
 //! a bundle naming no kind or several refused; several items in one bundle, a repository written for another tool, and
-//! a plugin's parts from version to version; its listing; the text by locale, a plain string in the maker's language, one locale
+//! a plugin's parts from version to version; its listing and its pictures; the text by locale, a plain string in the maker's language, one locale
 //! set, marked and cleared; and the CLI's words.
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Cursor;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use image::{ImageFormat, Rgb, RgbImage};
 use mcp_host::catalogue::{self, Bundle, Catalogue, Listing, ListingEdit, Share, app_key, source_hash};
 use mcp_host::chain::Chain;
 use mcp_host::install;
@@ -37,6 +41,7 @@ fn share_of<'a>(version: &'a str, bundle: Bundle) -> Share<'a> {
 // A skill's bundle: `SKILL.md` with the front matter given, and a reference file.
 fn skill(front: &str) -> Bundle {
   Bundle {
+    pictures: None,
     files: BTreeMap::from([
       (
         "SKILL.md".to_owned(),
@@ -50,6 +55,7 @@ fn skill(front: &str) -> Bundle {
 // An MCP server's bundle: `mcp.toml` holding the `[server]` table given and what `more` adds.
 fn mcp(server: &str, more: &str) -> Bundle {
   Bundle {
+    pictures: None,
     files: BTreeMap::from([(
       "mcp.toml".to_owned(),
       format!(
@@ -424,6 +430,7 @@ fn a_bundle_naming_no_kind_or_several_is_refused_and_an_apps_or_servers_name_kee
   assert!(shared(&kept, &service, &share_of("v1", both)).unwrap_err().contains("more than one"));
 
   let none = Bundle {
+    pictures: None,
     files: BTreeMap::from([("readme.md".to_owned(), "hi".to_owned())]),
   };
 
@@ -469,7 +476,10 @@ fn plugin(name: &str, parts: &[(&str, Bundle)]) -> Bundle {
     "bmo-extension.toml".to_owned(),
     format!("name = \"{name}\"\ndescription = \"A week's kit.\"\n[contributes]\n{contributes}"),
   );
-  Bundle { files }
+  Bundle {
+    files,
+    pictures: None,
+  }
 }
 
 fn note(name: &str) -> Bundle {
@@ -915,6 +925,7 @@ fn a_pack_names_its_members_kept_on_the_version_and_an_out_of_shape_member_is_re
 // A persona's or a system prompt's bundle: the markdown `file` with the front matter given and the body.
 fn piece(file: &str, front: &str, body: &str) -> Bundle {
   Bundle {
+    pictures: None,
     files: BTreeMap::from([(file.to_owned(), format!("---\n{front}---\n\n{body}\n"))]),
   }
 }
@@ -922,6 +933,7 @@ fn piece(file: &str, front: &str, body: &str) -> Bundle {
 // A memory pack standing with no kind file beside it.
 fn pack() -> Bundle {
   Bundle {
+    pictures: None,
     files: BTreeMap::from([(
       "memory.toml".to_owned(),
       "[[memory]]\nkey = \"night\"\ntype = \"tip\"\ntext = \"Close the room at ten.\"\nrecall_condition = \"the room at ten\"\n".to_owned(),
@@ -1088,8 +1100,8 @@ fn an_extension_manifest_out_of_shape_or_contributing_what_the_bundle_does_not_c
     .contains("no publisher's name")
   );
   assert!(
-    refused("v11", &format!("{named}icon = \"icon.png\"\n[contributes]\nskills = [\"SKILL.md\"]\n"))
-      .contains("no SVG")
+    refused("v11", &format!("{named}icon = \"icon.gif\"\n[contributes]\nskills = [\"SKILL.md\"]\n"))
+      .contains("no PNG, JPG or SVG")
   );
   assert!(
     refused("v12", &format!("{named}icon = \"icon.svg\"\n[contributes]\nskills = [\"SKILL.md\"]\n"))
@@ -1142,7 +1154,7 @@ fn what_the_publisher_set_of_a_listing_stands_over_a_later_versions_manifest() {
   catalogue::set_text(&kept, "17-week-kit", "ko", Some(text("Machine week", "Translated.")), true).unwrap();
 
   let edit = ListingEdit::read(r#"{"title": "Mine", "category": "productivity"}"#).unwrap();
-  let record = catalogue::set_listing(&kept, "17-week-kit", &edit).unwrap();
+  let record = catalogue::set_listing(&kept, "17-week-kit", &edit, &mut Vec::new()).unwrap();
 
   assert_eq!((record.title.as_str(), record.versions.len()), ("Mine", 1));
   assert!(
@@ -1191,7 +1203,7 @@ fn a_translation_put_right_loses_no_other_text_and_holds_no_later_version_back()
   assert_eq!(record.title, "Weekly");
 
   let edit = ListingEdit::read(r#"{"language": "ko", "title": "Mine"}"#).unwrap();
-  let record = catalogue::set_listing(&kept, "17-week-kit", &edit).unwrap();
+  let record = catalogue::set_listing(&kept, "17-week-kit", &edit, &mut Vec::new()).unwrap();
 
   assert_eq!(record.descriptions["ko"], "Translated.");
   assert_eq!(record.titles["ja"], "Put right");
@@ -1265,6 +1277,7 @@ commit = "1111111111111111111111111111111111111111"
 
 fn voice(text: &str) -> Bundle {
   Bundle {
+    pictures: None,
     files: BTreeMap::from([("voice.toml".to_owned(), text.to_owned())]),
   }
 }
@@ -1347,4 +1360,258 @@ fn a_voice_without_its_source_or_terms_or_naming_what_it_may_not_is_refused() {
 
     assert!(said.contains(why), "{from} -> {to}: {said}");
   }
+}
+
+const SVG: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>";
+
+// A PNG or JPEG of one colour, made here so no binary file is kept.
+fn raster(format: ImageFormat, width: u32, shade: u8) -> Vec<u8> {
+  let mut bytes = Cursor::new(Vec::new());
+
+  RgbImage::from_pixel(width, 2, Rgb([shade; 3])).write_to(&mut bytes, format).unwrap();
+  bytes.into_inner()
+}
+
+fn png(shade: u8) -> Vec<u8> {
+  raster(ImageFormat::Png, 2, shade)
+}
+
+// The bundle with the raster files given beside its texts.
+fn with_pictures(mut one: Bundle, pictures: &[(&str, Vec<u8>)]) -> Bundle {
+  one.pictures = Some(
+    pictures
+      .iter()
+      .map(|(path, bytes)| ((*path).to_owned(), STANDARD.encode(bytes)))
+      .collect(),
+  );
+  one
+}
+
+fn previewed(bundle: &Bundle) -> Result<Value, String> {
+  let dir = tempfile::tempdir().unwrap();
+
+  catalogue::preview(dir.path(), bundle, None)
+}
+
+#[test]
+fn each_picture_format_is_read_and_one_that_does_not_hold_is_refused_with_its_code() {
+  let jpeg = raster(ImageFormat::Jpeg, 2, 9);
+
+  for (path, bytes, kind) in [("icon.png", png(1), "image/png"), ("icon.jpg", jpeg, "image/jpeg")] {
+    let read =
+      previewed(&with_pictures(described(&format!("icon = \"{path}\"")), &[(path, bytes.clone())]))
+        .unwrap();
+    let icon = &read["listing"]["icon"]["picture"];
+
+    assert_eq!((icon["type"].as_str(), icon["width"].as_u64()), (Some(kind), Some(2)));
+    assert_eq!(read["pictureFiles"][icon["sha256"].as_str().unwrap()], path);
+  }
+
+  let mut drawn = described("icon = \"icon.svg\"");
+
+  drawn.files.insert("icon.svg".to_owned(), SVG.to_owned());
+
+  let read = previewed(&drawn).unwrap();
+
+  assert_eq!(read["listing"]["icon"]["svg"], SVG);
+  assert_eq!(read["pictureFiles"].as_object().unwrap().values().collect::<Vec<_>>(), ["icon.svg"]);
+
+  let whole = png(1);
+  let mut padded = whole.clone();
+
+  padded.resize(512 * 1024 + 1, 0);
+
+  let entities = format!("<!DOCTYPE svg [<!ENTITY a \"a\">]><svg>{}</svg>", "&a;".repeat(17));
+
+  for (bytes, code) in [
+    (whole[..whole.len() / 2].to_vec(), "picture-unreadable: "),
+    (b"a note, not a picture".to_vec(), "picture-unreadable: "),
+    (entities.into_bytes(), "picture-unreadable: "),
+    (padded, "picture-too-large: "),
+    ([0xfe; 70 * 1024].to_vec(), "picture-unreadable: "),
+    (raster(ImageFormat::Png, 4097, 1), "picture-too-large: "),
+  ] {
+    let one = with_pictures(described("icon = \"icon.png\""), &[("icon.png", bytes)]);
+    let why = previewed(&one).unwrap_err();
+
+    assert!(why.starts_with(code) && why.contains("icon.png"), "{why}");
+  }
+
+  let absent = with_pictures(described("pictures = [\"gone.png\"]"), &[]);
+
+  assert!(previewed(&absent).unwrap_err().starts_with("picture-missing: "));
+
+  let nine = format!("pictures = [{}]", ["\"a.png\""; 9].join(", "));
+
+  assert!(previewed(&described(&nine)).unwrap_err().starts_with("picture-too-many: "));
+
+  // A source kept as text alone holds no raster file to name, and shares all the same.
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+  let alone = described("icon = \"icon.png\"\nicon_name = \"calendar\"\npictures = [\"a.png\"]");
+  let record = shared(&kept, &service, &share_of("v1", alone)).unwrap();
+
+  assert_eq!(serde_json::to_value(&record.listing).unwrap()["icon"], json!({ "name": "calendar" }));
+  assert!(record.listing.pictures.is_empty());
+}
+
+#[test]
+fn every_kind_of_plugin_reads_its_icon_and_pictures_the_same_way() {
+  let lines = "icon = \"art/icon.png\"\npictures = [\"art/a.png\"]";
+  let art = [("art/icon.png", png(1)), ("art/a.png", png(2))];
+  let manifest = |name: &str, point: &str, file: &str| {
+    format!("name = \"{name}\"\n{lines}\n[contributes]\n{point} = [\"{file}\"]\n")
+  };
+  let persona = extended(
+    piece("persona.md", "name: guide\ndescription: Guides.\n", "Be kind."),
+    &manifest("guide", "personas", "persona.md"),
+  );
+  let skilled = described(lines);
+  let mut several = plugin("kit", &[("skills/one", note("one")), ("skills/two", note("two"))]);
+  let extension =
+    several.files["bmo-extension.toml"].replace("name = \"kit\"", &format!("name = \"kit\"\n{lines}"));
+
+  several.files.insert("bmo-extension.toml".to_owned(), extension);
+
+  let listings =
+    [persona, skilled, several].map(|one| previewed(&with_pictures(one, &art)).unwrap()["listing"].clone());
+
+  assert_eq!(listings[0]["pictures"].as_array().unwrap().len(), 1);
+  assert!(
+    listings
+      .iter()
+      .all(|one| one["icon"] == listings[0]["icon"] && one["pictures"] == listings[0]["pictures"])
+  );
+
+  // A repository written for another tool leaves out what does not hold.
+  let mut theirs = note("week-kit");
+
+  theirs.files = BTreeMap::from([
+    ("skills/week-kit/SKILL.md".to_owned(), theirs.files["SKILL.md"].clone()),
+    (
+      ".codex-plugin/plugin.json".to_owned(),
+      json!({ "name": "week-kit", "interface": { "composerIcon": "./art/icon.png", "screenshots": ["./art/a.png", "gone.png", 3] } })
+        .to_string(),
+    ),
+  ]);
+
+  let read = previewed(&with_pictures(theirs, &art)).unwrap();
+
+  assert_eq!(read["listing"]["icon"], listings[0]["icon"]);
+  assert_eq!(read["listing"]["pictures"], listings[0]["pictures"]);
+}
+
+#[test]
+fn a_shared_picture_is_kept_and_handed_out_only_for_the_listing_that_names_it() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+  let drawn = |shade: u8| with_pictures(described("pictures = [\"a.png\"]"), &[("a.png", png(shade))]);
+  let first = shared(&kept, &service, &share_of("v1", drawn(1))).unwrap();
+  let old = first.listing.pictures[0].sha256.clone();
+  let read = kept.picture("17-week-kit", &old).unwrap();
+
+  assert_eq!(read, json!({ "type": "image/png", "data": STANDARD.encode(png(1)) }));
+
+  let source = kept.source("17-week-kit", None).unwrap();
+
+  assert_eq!(source["sourceHash"], source_hash(&drawn(1).files));
+  assert_eq!(source["files"], json!(drawn(1).files));
+
+  let second = shared(&kept, &service, &share_of("v2", drawn(2))).unwrap();
+  let new = &second.listing.pictures[0].sha256;
+  let held = dir.path().join("tool-host/catalogue/3/pictures/17-week-kit");
+
+  assert!(!held.join(&old).exists() && held.join(new).exists());
+  assert!(kept.picture("17-week-kit", &old).unwrap_err().starts_with("picture-missing: "));
+
+  let other = with_pictures(
+    extended(
+      note("other"),
+      "name = \"other\"\npictures = [\"a.png\"]\n[contributes]\nskills = [\"SKILL.md\"]\n",
+    ),
+    &[("a.png", png(3))],
+  );
+  let other = shared(&kept, &service, &share_of("v1", other)).unwrap();
+
+  for hash in [other.listing.pictures[0].sha256.as_str(), "../../apps/17-week-kit.json"] {
+    let words = ["catalogue", "picture", "--company", "3", "17-week-kit", "--sha256", hash];
+    let done = pocket_command(dir.path()).args(words).output().unwrap();
+
+    assert_eq!(done.status.code(), Some(1), "{hash}");
+  }
+}
+
+#[test]
+fn a_listing_edit_sets_reorders_and_removes_pictures_and_a_refused_one_changes_nothing() {
+  let dir = tempfile::tempdir().unwrap();
+  let service = AccountService::start(false);
+  let kept = Catalogue::of(dir.path(), "3").unwrap();
+  let held = dir.path().join("tool-host/catalogue/3/pictures/17-week-kit");
+  let set = |edit: Value| {
+    let edit = ListingEdit::read(&edit.to_string())?;
+
+    catalogue::set_listing(&kept, "17-week-kit", &edit, &mut Vec::new())
+  };
+  let hashes = |record: &catalogue::Record| -> Vec<String> {
+    record.listing.pictures.iter().map(|one| one.sha256.clone()).collect()
+  };
+  let files = || fs::read_dir(&held).map_or(0, Iterator::count);
+  let data = |shade: u8| json!({ "data": STANDARD.encode(png(shade)) });
+
+  shared(&kept, &service, &share_of("v1", note("week-kit"))).unwrap();
+
+  let record = set(json!({ "icon": { "picture": data(1) }, "pictures": [data(2), data(3)] })).unwrap();
+  let both = hashes(&record);
+
+  assert_eq!((both.len(), files()), (2, 3));
+
+  let record = set(json!({ "pictures": [{ "sha256": both[1] }, { "sha256": both[0] }] })).unwrap();
+
+  assert_eq!(hashes(&record), [both[1].clone(), both[0].clone()]);
+
+  let record = set(json!({ "pictures": [{ "sha256": both[0] }] })).unwrap();
+
+  assert_eq!((hashes(&record), files()), (vec![both[0].clone()], 2));
+
+  let stood = kept.get("17-week-kit").unwrap();
+
+  for (edit, code) in [
+    (
+      json!({ "title": "Mine", "pictures": [data(4), { "sha256": both[1] }] }),
+      "picture-missing: ",
+    ),
+    (json!({ "pictures": [data(4), { "data": "bm90IG9uZQ==" }] }), "picture-unreadable: "),
+    (json!({ "pictures": (0..9).map(|_| data(4)).collect::<Vec<_>>() }), "picture-too-many: "),
+  ] {
+    let why = set(edit).unwrap_err();
+
+    assert!(why.starts_with(code), "{why}");
+  }
+
+  assert_eq!((kept.get("17-week-kit").unwrap(), files()), (stood, 2));
+
+  let declared = service.kept().len();
+  let mut refused = share_of("v2", note("week-kit"));
+
+  refused.listing =
+    Some(ListingEdit::read(&json!({ "pictures": [{ "sha256": both[1] }] }).to_string()).unwrap());
+  assert!(shared(&kept, &service, &refused).unwrap_err().starts_with("picture-missing: "));
+  assert_eq!(service.kept().len(), declared);
+
+  // The publisher keeps a picture as the version's manifest brings others.
+  let mut third = share_of("v3", with_pictures(described("pictures = [\"a.png\"]"), &[("a.png", png(5))]));
+
+  third.listing =
+    Some(ListingEdit::read(&json!({ "pictures": [{ "sha256": both[0] }] }).to_string()).unwrap());
+
+  let record = shared(&kept, &service, &third).unwrap();
+
+  assert_eq!((hashes(&record), files()), (vec![both[0].clone()], 2));
+
+  let record = set(json!({ "icon": null, "pictures": [] })).unwrap();
+
+  assert!(record.listing.icon.is_none() && record.listing.pictures.is_empty());
+  assert_eq!(files(), 0);
 }

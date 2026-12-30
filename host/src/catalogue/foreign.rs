@@ -12,7 +12,8 @@ use serde_json::{Map, Value};
 
 use super::Bundle;
 use super::bundle::{LeftOut, Plugin, plugin_name, plugin_of, read_foldered};
-use super::listing::{Links, Listing, ListingIcon, icon_fault};
+use super::listing::{Links, Listing};
+use super::picture::{self, Gathered, PICTURES_MOST, Use};
 use super::{FALLBACK_LANGUAGE, KIND_FILES, MEMORY_PACK, SKILL};
 use crate::extension::https_address;
 
@@ -58,6 +59,9 @@ struct Interface {
   #[serde(rename = "privacyPolicyURL")]
   privacy: Option<String>,
   composer_icon: Option<String>,
+  /// Read leniently: what is not a path is left out, never a reason to refuse the repository.
+  #[serde(default)]
+  screenshots: Value,
 }
 
 #[derive(Default, Deserialize)]
@@ -130,8 +134,31 @@ fn said(text: Option<String>) -> Option<String> {
   text.filter(|one| !one.trim().is_empty())
 }
 
-// The listing an `interface` gives; what does not hold to a listing's rules is left out of it.
-fn listing(bundle: &Bundle, interface: Interface, language: &str) -> Option<Listing> {
+// The icon and screenshots an `interface` names; each that does not hold to a picture's rules is left out.
+fn pictures(bundle: &Bundle, interface: &Interface) -> Gathered {
+  let read = |path: &str, used: Use| {
+    let path = path.trim_start_matches("./");
+    let bytes = picture::named(bundle, path, path).ok().flatten()?;
+
+    Some((picture::check(bytes, used, path).ok()?, path.to_owned()))
+  };
+  let mut gathered = Gathered::default();
+
+  if let Some((icon, path)) = interface.composer_icon.as_deref().and_then(|path| read(path, Use::Icon)) {
+    gathered.set_icon(icon, &path);
+  }
+
+  let screenshots = interface.screenshots.as_array().into_iter().flatten().filter_map(Value::as_str);
+
+  for (checked, path) in screenshots.filter_map(|path| read(path, Use::Introduction)).take(PICTURES_MOST) {
+    gathered.add(checked, &path);
+  }
+
+  gathered
+}
+
+// The listing an `interface` gives with its pictures; what does not hold to a listing's rules is left out of it.
+fn listing(interface: Interface, gathered: &Gathered, language: &str) -> Option<Listing> {
   let link = |address: Option<String>| address.filter(|one| https_address(one));
   let category = interface.category.and_then(|written| {
     let written = written.to_lowercase();
@@ -141,19 +168,13 @@ fn listing(bundle: &Bundle, interface: Interface, language: &str) -> Option<List
       .find(|(theirs, ours)| written == *theirs || written == *ours)
       .map(|(_, ours)| (*ours).to_owned())
   });
-  let icon = interface
-    .composer_icon
-    .map(|path| path.trim_start_matches("./").to_owned())
-    .filter(|path| path.ends_with(".svg"))
-    .and_then(|path| bundle.files.get(&path))
-    .map(|svg| ListingIcon::Svg(svg.clone()))
-    .filter(|icon| icon_fault(icon).is_ok());
   let listing = Listing {
     category,
     details: said(interface.long_description)
       .map(|text| BTreeMap::from([(language.to_owned(), text)]))
       .unwrap_or_default(),
-    icon,
+    icon: gathered.icon.clone(),
+    pictures: gathered.pictures.clone(),
     links: Links {
       documentation: None,
       support: link(interface.support),
@@ -219,7 +240,10 @@ pub(super) fn read(
 
   let mut plugin = plugin_of(name, Text::from(title), Text::from(description), items, language)?;
 
-  plugin.listing = listing(bundle, interface, language.unwrap_or(FALLBACK_LANGUAGE));
+  let gathered = pictures(bundle, &interface);
+
+  plugin.listing = listing(interface, &gathered, language.unwrap_or(FALLBACK_LANGUAGE));
+  plugin.files = gathered.files;
   plugin.left_out = left_out(bundle);
   Ok(plugin)
 }
