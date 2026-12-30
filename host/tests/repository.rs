@@ -1,5 +1,6 @@
-//! A repository read as a source bundle: links and submodules left out, a file past the size one may hold refused
-//! unless a voice names it, whether or not the server keeps to the clone's filter.
+//! A repository read as a source bundle: links and submodules left out, PNG and JPEG files taken as its pictures, a
+//! file past the size one may hold refused unless a voice names it, whether or not the server keeps to the clone's
+//! filter.
 
 use std::fs;
 use std::path::Path;
@@ -98,4 +99,35 @@ async fn a_large_file_stands_only_where_a_voice_names_it() {
   assert!(file.contains("repository = \"https://github.com/maker/voice\""), "{file}");
   assert!(file.contains(&read_voice.commit));
   assert!(matches!(read(&base, "maker", "absent", &scratch).await, Err(Unread::Failed(_))));
+}
+
+#[tokio::test]
+async fn a_picture_is_taken_in_up_to_its_own_size() {
+  let dir = tempfile::tempdir().unwrap();
+  let scratch = dir.path().join("scratch");
+  let base = format!("file://{}", dir.path().display());
+  let picture = vec![0x89; 1024 * 1024];
+  let huge = vec![0x89; 3 * 1024 * 1024];
+  let text = vec![b'a'; 1024 * 1024];
+
+  published(dir.path(), "shown", &[("SKILL.md", b"notes\n"), ("art/Cover.PNG", &picture)], true);
+
+  let shown = read(&base, "maker", "shown", &scratch).await.unwrap().bundle;
+
+  assert_eq!(shown.files.keys().collect::<Vec<_>>(), ["SKILL.md"]);
+  assert_eq!(shown.pictures.unwrap().keys().collect::<Vec<_>>(), ["art/Cover.PNG"]);
+
+  for (name, file, content, filters, refusal) in [
+    ("huge", "cover.png", &huge, true, "picture-too-large: cover.png"),
+    ("sent-whole", "cover.jpg", &huge, false, "picture-too-large: cover.jpg"),
+    ("wordy", "long.md", &text, true, "long.md is past"),
+  ] {
+    published(dir.path(), name, &[(file, content)], filters);
+
+    let Err(Unread::Refused(why)) = read(&base, "maker", name, &scratch).await else {
+      panic!("{name}: a file past its size is refused");
+    };
+
+    assert!(why.starts_with(refusal), "{why}");
+  }
 }

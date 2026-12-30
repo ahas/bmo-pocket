@@ -10,6 +10,7 @@ GitHub Pages。每个 BMO 获取该文件后在本地搜索。
 1. 创建一个只放一个插件的公开仓库：在根目录放置 `SKILL.md`、`tool.toml`、`mcp.toml`、`persona.md`、`prompt.md` 或
    `voice.toml`，或者用 `bmo-extension.toml` 组织多个项目。
 2. 需要时在 `bmo-extension.toml` 中填写类别和开发者；成人内容请加上 `adult = true`。
+   PNG、JPG、SVG 图标和介绍图片用 `icon` 和 `pictures` 指定。
 3. 给仓库添加主题 `bmo-plugin`。
 4. 大约 6 小时内会出现在列表中。热门程度按星标数计算。
 

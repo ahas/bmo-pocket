@@ -10,6 +10,7 @@
 1. プラグインを 1 つ入れた公開リポジトリを作ります。ルートに `SKILL.md`、`tool.toml`、`mcp.toml`、`persona.md`、
    `prompt.md`、`voice.toml` のいずれかを置くか、複数の項目を `bmo-extension.toml` でまとめます。
 2. 必要に応じて `bmo-extension.toml` にカテゴリと開発者を書きます。成人向けなら `adult = true` も書きます。
+   PNG、JPG、SVG のアイコンと紹介画像は `icon` と `pictures` に指定します。
 3. リポジトリにトピック `bmo-plugin` を付けます。
 4. 6 時間ほどで一覧に表示されます。人気順はスターの数で決まります。
 

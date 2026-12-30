@@ -15,14 +15,18 @@ use serde::{Deserialize, Serialize};
 
 use super::index::{Found, Github};
 use super::repository::{self, Unread, word};
-use super::{FALLBACK_LANGUAGE, ListingIcon, MEMORY_PACK_KIND, preview};
+use super::{FALLBACK_LANGUAGE, ListingIcon, MEMORY_PACK_KIND, PictureType, preview};
 use crate::files;
+use crate::records::sha256_hex;
 
 /// The format of `index.json` and of the state file.
 const FORMAT: u32 = 1;
 
 /// The most bytes an index holds.
 pub const INDEX_MOST: usize = 16 * 1024 * 1024;
+
+// Raised where an entry is read differently, so a repository read under a lower number is read once more.
+const READ_AS: u32 = 1;
 
 // The most repositories one run reads; the rest wait for the next.
 const READ_MOST: usize = 500;
@@ -125,10 +129,21 @@ struct Entry {
   developer: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   icon_name: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  icon: Option<Icon>,
   kinds: BTreeMap<String, usize>,
   updated_at: String,
   /// In the state file, the maker's own mark; in the index, whether anything marks it.
   adult: bool,
+}
+
+/// The icon file of the commit read, which a reader fetches from the repository and holds to its hash.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Icon {
+  path: String,
+  sha256: String,
+  #[serde(rename = "type")]
+  kind: PictureType,
 }
 
 /// What the state file keeps of one repository.
@@ -144,6 +159,9 @@ struct Kept {
   /// The push that reading saw.
   #[serde(default)]
   pushed_at: Option<String>,
+  /// The `READ_AS` that reading was made under.
+  #[serde(default)]
+  read_as: u32,
   #[serde(default)]
   plugin: Option<Entry>,
   #[serde(default)]
@@ -158,7 +176,7 @@ impl Kept {
     let aged = DateTime::parse_from_rfc3339(read_at)
       .map_or(true, |at| now.signed_duration_since(at) >= REFUSAL_STANDS);
 
-    self.pushed_at != found.pushed_at || (self.refused.is_some() && aged)
+    self.read_as < READ_AS || self.pushed_at != found.pushed_at || (self.refused.is_some() && aged)
   }
 }
 
@@ -271,6 +289,7 @@ pub async fn build(run: &Run<'_>, said: &mut Vec<String>) -> Result<(), String> 
         queued_at: now.clone(),
         read_at: None,
         pushed_at: None,
+        read_as: 0,
         plugin: None,
         refused: None,
       });
@@ -363,6 +382,7 @@ async fn read_due(
     kept.queued_at.clone_from(&now);
     kept.read_at = Some(now.clone());
     kept.pushed_at.clone_from(&one.pushed_at);
+    kept.read_as = READ_AS;
     kept.plugin = plugin;
     kept.refused = refused;
   }
@@ -391,6 +411,8 @@ struct Preview {
   listing: Option<PreviewListing>,
   memories: Vec<IgnoredAny>,
   extension: Option<PreviewExtension>,
+  #[serde(rename = "pictureFiles")]
+  picture_files: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -426,10 +448,17 @@ async fn entry(run: &Run<'_>, scratch: &Path, found: &Found) -> Result<Entry, Un
   let (category, developer, icon) =
     read.listing.map_or((None, None, None), |one| (one.category, one.developer, one.icon));
   let (adult, icon_name) = read.extension.map_or((false, None), |one| (one.adult, one.icon_name));
-  let icon_name = match icon {
-    Some(ListingIcon::Name(named)) => Some(named),
-    _ => icon_name,
+  let (icon_name, file) = match icon {
+    Some(ListingIcon::Name(named)) => (Some(named), None),
+    Some(ListingIcon::Svg(svg)) => (icon_name, Some((sha256_hex(svg.as_bytes()), PictureType::Svg))),
+    Some(ListingIcon::Picture(picture)) => (icon_name, Some((picture.sha256, picture.kind))),
+    None => (icon_name, None),
   };
+  let icon = file.and_then(|(sha256, kind)| {
+    let path = read.picture_files.get(&sha256)?.clone();
+
+    Some(Icon { path, sha256, kind })
+  });
 
   // An entry a reader refuses would cost it the whole file.
   let past = |most: usize, text: &str| text.chars().count() > most;
@@ -476,6 +505,7 @@ async fn entry(run: &Run<'_>, scratch: &Path, found: &Found) -> Result<Entry, Un
     category,
     developer,
     icon_name,
+    icon,
     kinds,
     updated_at: instant(committed.min(run.now)),
     adult,

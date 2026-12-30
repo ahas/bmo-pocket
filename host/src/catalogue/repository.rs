@@ -8,8 +8,11 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use super::picture::{INTRODUCTION_RASTER_MOST, raster_path};
 use super::{BUNDLE_MOST, Bundle, VOICE};
 
 const FILES_MOST: usize = 500;
@@ -53,7 +56,7 @@ pub async fn read(base: &str, owner: &str, name: &str, scratch: &Path) -> Result
     .map_err(|why| Unread::Failed(format!("{}: {why}", folder.0.display())))?;
 
   let address = format!("{}/{owner}/{name}.git", base.trim_end_matches('/'));
-  let filter = format!("--filter=blob:limit={}", FILE_MOST + 1);
+  let filter = format!("--filter=blob:limit={}", INTRODUCTION_RASTER_MOST + 1);
   let clone = [
     "clone",
     "-q",
@@ -233,20 +236,26 @@ async fn sizes(folder: &Path, entries: &[Entry]) -> Result<HashMap<String, usize
   )
 }
 
-// The bundle's files: every text file by its path, binaries left out. A file past the size one may hold is never
-// taken in, and stands only where a voice names it, since its receiver fetches it from the repository itself.
+// The most bytes the file at `path` may hold and be taken in.
+fn most(path: &str) -> usize {
+  if raster_path(path) { INTRODUCTION_RASTER_MOST } else { FILE_MOST }
+}
+
+// The bundle's files: every text file by its path and every PNG or JPEG among its pictures, other binaries left out.
+// A file past the size one may hold is never taken in, and stands only where a voice names it, since its receiver
+// fetches it from the repository itself.
 async fn files(folder: &Path) -> Result<Bundle, Unread> {
   let entries = entries(folder).await?;
   let sizes = sizes(folder, &entries).await?;
   let mut large = Vec::new();
-  let mut small = Vec::new();
+  let mut taken = Vec::new();
   let mut bytes = 0;
 
   for entry in entries {
     match sizes.get(&entry.object) {
-      Some(&size) if size <= FILE_MOST => {
+      Some(&size) if size <= most(&entry.path) => {
         bytes += size;
-        small.push(entry);
+        taken.push(entry);
       }
       _ => large.push(entry.path),
     }
@@ -256,13 +265,14 @@ async fn files(folder: &Path) -> Result<Bundle, Unread> {
     return Err(Unread::Refused(format!("the repository holds more than {BUNDLE_MOST} bytes")));
   }
 
-  let asked: String = small.iter().map(|entry| format!("{}\n", entry.object)).collect();
+  let asked: String = taken.iter().map(|entry| format!("{}\n", entry.object)).collect();
   let said = git(folder, &["cat-file", "--batch"], asked.into_bytes()).await?;
   let mut rest = said.as_slice();
   let mut files = BTreeMap::new();
+  let mut pictures = BTreeMap::new();
 
   // Each answer is `<object> blob <size>`, a line break, the content and a line break.
-  for entry in small {
+  for entry in taken {
     let size = sizes[&entry.object];
     let content = rest
       .iter()
@@ -271,7 +281,9 @@ async fn files(folder: &Path) -> Result<Bundle, Unread> {
       .filter(|content| content.len() > size)
       .ok_or_else(|| Unread::Failed("git cat-file answered short".to_owned()))?;
 
-    if let Ok(text) = std::str::from_utf8(&content[..size]) {
+    if raster_path(&entry.path) {
+      pictures.insert(entry.path, STANDARD.encode(&content[..size]));
+    } else if let Ok(text) = std::str::from_utf8(&content[..size]) {
       if files.len() >= FILES_MOST {
         return Err(Unread::Refused(format!("the repository holds more than {FILES_MOST} files")));
       }
@@ -285,12 +297,15 @@ async fn files(folder: &Path) -> Result<Bundle, Unread> {
   let named = voice_paths(&files);
 
   match large.iter().find(|path| !named.contains(*path)) {
+    Some(path) if raster_path(path) => Err(Unread::Refused(format!(
+      "picture-too-large: {path} holds more than {INTRODUCTION_RASTER_MOST} bytes"
+    ))),
     Some(path) => Err(Unread::Refused(format!(
       "{path} is past the {FILE_MOST} bytes one file of an item may hold"
     ))),
     None => Ok(Bundle {
       files,
-      pictures: None,
+      pictures: Some(pictures),
     }),
   }
 }

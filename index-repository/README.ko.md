@@ -10,6 +10,7 @@ GitHub Pages에 올립니다. 각 BMO는 그 파일을 받아 자기 안에서 �
 1. 플러그인 하나를 담은 공개 저장소를 만듭니다. 루트에 `SKILL.md`, `tool.toml`, `mcp.toml`, `persona.md`,
    `prompt.md`, `voice.toml` 중 하나를 두거나, 여러 항목을 `bmo-extension.toml`로 묶습니다.
 2. 필요하면 `bmo-extension.toml`에 카테고리와 개발자를 적고, 성인물이면 `adult = true`를 적습니다.
+   PNG, JPG, SVG 아이콘과 소개 이미지는 `icon`과 `pictures`에 적습니다.
 3. 저장소에 토픽 `bmo-plugin`을 붙입니다.
 4. 6시간 안팎이면 목록에 나옵니다. 인기순은 별 수를 따릅니다.
 

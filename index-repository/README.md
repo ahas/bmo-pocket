@@ -10,6 +10,7 @@ A public list of BMO plugins. Every six hours GitHub Actions reads the public re
 1. Make a public repository holding one plugin: `SKILL.md`, `tool.toml`, `mcp.toml`, `persona.md`, `prompt.md` or
    `voice.toml` at its root, or several items filed by `bmo-extension.toml`.
 2. Optionally add `bmo-extension.toml` to set its category and developer, and `adult = true` where it is for adults.
+   Its `icon` and `pictures` keys name a PNG, JPG or SVG icon and introduction pictures.
 3. Add the topic `bmo-plugin` to the repository.
 4. It appears within about six hours. Stars decide its popularity.
 

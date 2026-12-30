@@ -11,13 +11,15 @@ topic `bmo-plugin`.
    takes (`docs/catalogue.md`, 「Kinds」): one item at the root, by its kind file; several items in folders, filed by
    `bmo-extension.toml`; or a repository of skills written for another coding tool.
 2. Add `bmo-extension.toml` to say how it is listed: its category, its developer, its texts in several languages,
-   whether it is for adults (`docs/catalogue.md`, 「The extension manifest」). One item at the root needs none. For a
-   skill named `notes`:
+   whether it is for adults and its pictures (`docs/catalogue.md`, 「The extension manifest」). One item at the root
+   needs none unless it has something of these to say. For a skill named `notes`:
 
    ```toml
    name = "notes"
    category = "productivity"
    developer = "A maker"
+   icon = "art/icon.png"
+   pictures = ["art/first.png", "art/second.jpg"]
 
    [contributes]
    skills = ["SKILL.md"]
@@ -33,11 +35,32 @@ installs the commit it showed, and tells its owner of a newer one.
   such a plugin unless asked.
 - **Taking it down:** remove the topic, make the repository private or delete it. The next run drops it. Copies
   already installed stay.
-- **Limits:** at most 500 files, 512 KiB a file and 8 MiB together. Links, submodules and binary files are left out;
-  a larger file stands only where a `voice.toml` names it. A name holds at most 100 characters, a title 200, a
-  description 1,024 and a developer 100.
+- **Limits:** at most 500 text files and 8 MiB together with the PNG and JPEG files, which hold at most 2 MiB each;
+  every other file holds at most 512 KiB, and a larger one stands only where a `voice.toml` names it. Links,
+  submodules and other binary files are left out. A name holds at most 100 characters, a title 200, a description
+  1,024 and a developer 100.
 - **Not listed:** `listed.json` in the list's repository holds why each refused repository was refused. A refused one
   is read again once pushed to, or after seven days.
+
+## Pictures
+
+`icon` in `bmo-extension.toml` names the plugin's icon and `pictures` its introduction pictures, shown in that
+order: each the path of a PNG, JPG or SVG file of the repository. A side holds at most 4096 pixels.
+
+| Picture | PNG, JPG | SVG |
+|---|---|---|
+| Icon | 512 KiB | 64 KiB |
+| Introduction picture, at most 8 | 2 MiB each | 512 KiB each |
+
+A picture that does not hold refuses the plugin, the reason starting with its code:
+
+- `picture-unreadable`: the file is no PNG, JPG or SVG picture, or does not decode;
+- `picture-too-large`: it holds more bytes or pixels than it may;
+- `picture-too-many`: more than 8 introduction pictures;
+- `picture-missing`: the named file is not there.
+
+A plugin shared from the console gets its pictures in the share dialog. An app folder on a PC that holds a binary
+file, a PNG or JPG among them, cannot be shared.
 
 ## Running a list
 

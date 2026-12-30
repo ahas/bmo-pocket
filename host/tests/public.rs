@@ -2,6 +2,7 @@
 //! refused with why, a repository read again only once pushed to, and what a failed read keeps.
 
 use std::fs;
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -10,9 +11,11 @@ use axum::Router;
 use axum::extract::State;
 use axum::routing::get;
 use chrono::{DateTime, TimeDelta, Utc};
+use image::{ImageFormat, RgbImage};
 use mcp_host::catalogue::index::Github;
 use mcp_host::catalogue::public::{Run, build};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 type Listing = Arc<Mutex<Vec<Value>>>;
 
@@ -31,16 +34,25 @@ fn git(folder: &Path, words: &[&str]) {
   assert!(ran.success(), "git {words:?}");
 }
 
-// Replaces the bare repository `<root>/<name>.git` by one commit of the one file given.
 fn publish(root: &Path, name: &str, file: &str, content: &str) {
+  publish_files(root, name, &[(file, content.as_bytes())]);
+}
+
+// Replaces the bare repository `<root>/<name>.git` by one commit of the files given.
+fn publish_files(root: &Path, name: &str, files: &[(&str, &[u8])]) {
   let work = root.join("work").join(name);
   let bare = root.join(format!("{name}.git"));
   let _ = fs::remove_dir_all(&work);
   let _ = fs::remove_dir_all(&bare);
 
-  fs::create_dir_all(work.join(file).parent().unwrap()).unwrap();
+  fs::create_dir_all(&work).unwrap();
   git(&work, &["init", "-q", "-b", "main"]);
-  fs::write(work.join(file), content).unwrap();
+
+  for (file, content) in files {
+    fs::create_dir_all(work.join(file).parent().unwrap()).unwrap();
+    fs::write(work.join(file), content).unwrap();
+  }
+
   git(&work, &["add", "-A"]);
   git(&work, &["commit", "-q", "-m", "one"]);
   git(&work, &["clone", "-q", "--bare", ".", bare.to_str().unwrap()]);
@@ -200,6 +212,65 @@ async fn a_repository_is_read_again_once_pushed_to_and_a_failed_read_keeps_what_
 
   assert_eq!(failed["plugins"][0]["commit"], second["plugins"][0]["commit"]);
   assert_eq!(state["repositories"]["maker/notes"]["pushedAt"], "2026-02-01T00:00:00Z");
+  assert_eq!(fs::read_to_string(list.state()).unwrap(), written);
+}
+
+#[tokio::test]
+async fn an_icon_file_is_listed_and_an_older_reading_is_made_once_more() {
+  let list = List::new("title = \"Plugins\"\ntopic = \"plug\"\n").await;
+  let start = Utc::now();
+  let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
+  let mut png = Cursor::new(Vec::new());
+
+  RgbImage::new(2, 2).write_to(&mut png, ImageFormat::Png).unwrap();
+
+  let png = png.into_inner();
+  let described = skill("notes", "Takes notes.");
+
+  for (name, file, content) in
+    [("maker/drawn", "icon.svg", svg.as_bytes()), ("maker/shot", "art/i.png", &png)]
+  {
+    let manifest = format!("name = \"notes\"\nicon = \"{file}\"\n[contributes]\nskills = [\"SKILL.md\"]\n");
+
+    publish_files(
+      list.dir.path(),
+      name,
+      &[
+        ("SKILL.md", described.as_bytes()),
+        ("bmo-extension.toml", manifest.as_bytes()),
+        (file, content),
+      ],
+    );
+  }
+
+  *list.listing.lock().unwrap() = ["maker/drawn", "maker/shot"]
+    .map(|name| found(name, "2026-01-01T00:00:00Z", &["plug"]))
+    .to_vec();
+
+  let (index, mut state) = list.run(start).await;
+  let icon = |path: &str, content: &[u8], kind: &str| json!({ "path": path, "sha256": format!("{:x}", Sha256::digest(content)), "type": kind });
+
+  assert_eq!(index["plugins"][0]["icon"], icon("icon.svg", svg.as_bytes(), "image/svg+xml"));
+  assert_eq!(index["plugins"][1]["icon"], icon("art/i.png", &png, "image/png"));
+
+  for kept in state["repositories"].as_object_mut().unwrap().values_mut() {
+    kept.as_object_mut().unwrap().remove("readAs");
+    kept["plugin"].as_object_mut().unwrap().remove("icon");
+  }
+
+  fs::write(list.state(), state.to_string()).unwrap();
+
+  let (again, _) = list.run(start + TimeDelta::days(1)).await;
+
+  assert_eq!(again["plugins"], index["plugins"]);
+
+  let written = fs::read_to_string(list.state()).unwrap();
+
+  publish(list.dir.path(), "maker/drawn", "SKILL.md", &described);
+
+  let (rested, _) = list.run(start + TimeDelta::days(2)).await;
+
+  assert_eq!(rested["plugins"], index["plugins"]);
   assert_eq!(fs::read_to_string(list.state()).unwrap(), written);
 }
 

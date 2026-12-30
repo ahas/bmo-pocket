@@ -13,6 +13,7 @@
   its unit's id:
   - `apps/<id>.json`, one record an app (「An app's record」);
   - `sources/<id>/<version>.json`, the source bundle each shared version was shared with (「A source bundle」);
+  - `pictures/<id>/<sha256>`, the pictures an app's listing names, but an SVG icon (「The listing」);
   - `seen/<account>.json`, the moment a reader last looked at what was shared with them;
   - `catalogue.lock`, the lock every change to the company's catalogue is made under.
 - **Only `bmo-pocket` reads or writes it,** through its `catalogue` verbs (`docs/api.md`, 「The CLI」), and the host's
@@ -39,7 +40,8 @@
   - a repository written for another coding tool, with no manifest and no item at its root: every
     `skills/<name>/SKILL.md` is a skill of one plugin. It is named by `.claude-plugin/plugin.json`, then
     `.codex-plugin/plugin.json`, then `--name`, and its texts and listing come from the latter's `interface`, then
-    the former, then `--name`. One whose `.claude-plugin/marketplace.json` keeps several plugins in folders is
+    the former, then `--name`. The `interface`'s `composerIcon` and `screenshots` are its icon and introduction
+    pictures, one that does not hold to their rules left out. One whose `.claude-plugin/marketplace.json` keeps several plugins in folders is
     refused.
 - **What has no place here is left out and said:** the events of `hooks/hooks.json`, `commands/*.md`, `agents/*.md`
   and the servers of `.mcp.json` and `.lsp.json`, in a bundle with our manifest or written for another tool. None is
@@ -115,7 +117,8 @@
   - `publisher`, who the maker publishes as, a lower-case letter, then lower-case letters, digits and `-`, at most 64:
     a name a screen shows, never the account the record answers to, which stays the maker's;
   - `version`, the extension's own version label, at most 64 characters, shown beside the version the share places;
-  - `icon`, the path of an SVG file the bundle holds, which a screen shows the item by;
+  - `icon`, the path of a PNG, JPEG or SVG file the bundle holds, which a screen shows the item by;
+  - `pictures`, the paths of its introduction pictures, in the order they are shown (「The listing」);
   - `icon_name`, an icon the showing screen is told to draw, 1 to 64 lower-case letters, digits and `-`, where the
     item names none of its own; the item's own file is shown where both stand;
   - `categories`, each one of `persona`, `memory-pack`, `system-prompt`, `tool`, `app`, `skill`, `mcp` and
@@ -207,15 +210,24 @@
 ## The listing
 
 - **A plugin's listing is what presents it beside its name and one-line description:** `category`; `details`, the long
-  description by locale; `icon`, `{"svg": <text>}` of at most 64 KB or `{"name": <icon name>}`; `links`,
-  `documentation`, `support`, `website` and `privacy`, each an `https` address; and `developer`.
+  description by locale; `icon`, `{"svg": <text>}`, `{"name": <icon name>}` or `{"picture": <picture>}`, a PNG or
+  JPEG; `pictures`, the introduction pictures in order; `links`, `documentation`, `support`, `website` and `privacy`,
+  each an `https` address; and `developer`.
+- **A picture is `{sha256, type, width, height}`,** `type` being `image/png`, `image/jpeg` or `image/svg+xml`; an SVG
+  may leave out its size. Its bytes are kept under their SHA-256 and handed out by `picture` only for a listing that
+  names it; an SVG icon stands inline as text.
+- **One reader holds every picture to its limits,** wherever it comes from: an icon 512 KiB, or 64 KiB as SVG; an
+  introduction picture 2 MiB, or 512 KiB as SVG, at most 8 of them; a side at most 4096 pixels; and the new pictures
+  of one edit 8 MiB together. A refusal starts with `picture-unreadable`, `picture-too-large`, `picture-too-many` or
+  `picture-missing`.
 - **A category says what a plugin is used for,** not what it holds: `files-documents`, `communication`,
   `productivity`, `data-analysis`, `development`, `design-media`, `business-operations`, `research-learning` or
   `utilities`. A plugin naming none is shown with the rest.
 - **Each version's manifest writes it,** and the publisher's own words stand over every manifest: `listing`, or
   `share --listing`, takes a JSON file of any of `language`, `title`, `description`, `details`, `category`, `icon`,
-  `links` and `developer`. A key left out stays; `null` takes away `details`, `category`, `icon` or `developer`;
-  `links` is set whole. The record's `listed` names what was set, which no later manifest writes over. `listing`
+  `pictures`, `links` and `developer`. A key left out stays; `null` takes away `details`, `category`, `icon` or
+  `developer`; `links` and `pictures` are set whole, an empty list taking all pictures away. A new picture is given
+  as `{"data": <base64>}` and one that stands as `{"sha256": <hash>}`, under `{"picture": …}` for the icon. The record's `listed` names what was set, which no later manifest writes over. `listing`
   places no version.
 - **A changed source text drops the translations:** where `listing` changes the name, description or long description
   in the record's own language, every other locale a translation wrote is dropped, to be translated again.
@@ -267,9 +279,11 @@
 
 ## A source bundle
 
-- **One JSON object, `{"files": {<path>: <text>}}`:** every file of the app's folder as the maker's PC placed the
-  version, by its path in the folder, its `.git` left out, each as UTF-8 text. A path is made of folder and file
-  names alone, so none climbs out of the folder it is written into.
+- **One JSON object, `{"files": {<path>: <text>}, "pictures": {<path>: <base64>}}`:** `files` holds every text file
+  of the app's folder as the maker's PC placed the version, by its path in the folder, its `.git` left out, each as
+  UTF-8 text. A path is made of folder and file names alone, so none climbs out of the folder it is written into.
+- **`pictures` holds the PNG and JPEG files** and is not kept with the version. A bundle without the key was kept as
+  text alone, so a PNG or JPEG its manifest names is passed over; with it, a named file it lacks is refused.
 - **What a share checks before anything is kept,** each refusal naming what failed:
   - the bundle reads, and every path is inside its folder;
   - its shape and each item read (「Kinds」): an app's `tool.toml` as a personal tool's (`docs/mcp-host.md`, 「Personal tools」),
@@ -278,7 +292,8 @@
   - the version is not one of the app's already;
   - a new plugin's key is not another record's (「The app on the delegation chain」);
   - the app is not another company's, which no verb could name.
-- **`preview` runs the same checks and keeps nothing,** answering the plugin as a share would record it. Whoever
+- **`preview` runs the same checks and keeps nothing,** answering the plugin as a share would record it, with
+  `pictureFiles`, the path of each picture of its listing by SHA-256. Whoever
   installs an item from outside the catalogue — from a repository a person names, say — shows what it is and what it
   contributes before anything is shared, so every refusal a share would make is said there first.
 - **Nothing is built or run at home.** The bundle is kept as it came: a receiver's PC builds an app or an MCP server,
@@ -290,7 +305,7 @@
   shared it is the account the record names, which the issuer proved.
 - **It is the SHA-256, in lower-case hex, of the bundle's files in the byte order of their paths,** each written as
   its path's bytes, a zero byte, its content's length in bytes as decimal digits, a zero byte and its content's bytes.
-  The same files give the same hash whatever order the bundle's object writes them in.
+  The same files give the same hash whatever order the bundle's object writes them in. Pictures are no part of it.
 - **`source` reads it back checked:** the kept bundle's hash is reckoned again and the read refused where it is not
   the one recorded, so a bundle changed on disk is never handed out. The receiver's PC reckons it once more before it
   builds (agency's `docs/person-nodes.md`, 「Shared apps」).
@@ -371,7 +386,7 @@
 - **One entry is one repository,** the head of its default branch: every public repository carrying the list's
   topic, forks among them, that reads as a source bundle and passes `preview` (「A source bundle」). Nothing of a
   repository is built or run. Its texts are untrusted data: a screen draws them as text alone, and the file holds no
-  SVG.
+  SVG and no picture's bytes.
 - **`index.toml`** holds `title`, `topic`, `adult`, the repositories marked for adults, and `[[blocked]]` entries,
   each naming one `repository` or one `owner` and a `reason`, `malicious` or `rules`. Repository and owner names are
   compared with no regard to case.
@@ -384,14 +399,16 @@
     - `titles` and `descriptions`, each a text by locale (`ko`, `en`, `ja`, `zh-CN`), a title at most 200 characters
       and a description 1,024; `titles` holds at least one, and `descriptions` is empty where the repository describes
       itself nowhere; `language`, the locale a plain text was written in;
-    - where given, `category` (「The listing」), `developer`, at most 100 characters, and `iconName`;
+    - where given, `category` (「The listing」), `developer`, at most 100 characters, `iconName`, and `icon`,
+      `{path, sha256, type}`: the icon file of that commit, which a reader fetches and holds to the hash;
     - `kinds`, the count of its items by kind: `app`, `skill`, `mcp`, `persona`, `system-prompt`, `voice` and
       `memory-pack`, the last counting a memory pack carried beside other items;
     - `stars`, the repository's stars, the measure of popularity; `updatedAt`, the commit's moment, never past the
       run's; and `adult`, true where the maker's manifest, the topic `nsfw` or `index.toml` says so;
   - `blocked`, the entries of `index.toml` as they stand, for a reader to refuse even an address typed by hand.
 - **The state file keeps what was read,** so a run reads only the repositories pushed to since: each repository's
-  entry without its stars, or why it was refused. A refused one is read again after seven days. One that could not be
+  entry without its stars, or why it was refused, and `readAs`, which rules it was read by: one read by older rules
+  is read once more. A refused one is read again after seven days. One that could not be
   fetched keeps what stood and is tried again. The file is written where it changed, and after thirty days
   regardless, so the list's repository stays active.
 - **A run that cannot search whole writes nothing.** A repository the search leaves out is dropped only where it is

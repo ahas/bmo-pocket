@@ -16,7 +16,7 @@ use crate::records::sha256_hex;
 const ICON_SVG_MOST: usize = 64 * 1024;
 const ICON_RASTER_MOST: usize = 512 * 1024;
 const INTRODUCTION_SVG_MOST: usize = 512 * 1024;
-const INTRODUCTION_RASTER_MOST: usize = 2 * 1024 * 1024;
+pub(super) const INTRODUCTION_RASTER_MOST: usize = 2 * 1024 * 1024;
 /// The most introduction pictures a listing holds.
 pub(crate) const PICTURES_MOST: usize = 8;
 const SIDE_MOST: u32 = 4096;
@@ -112,27 +112,36 @@ impl Checked {
   }
 }
 
+/// Whether a path names a PNG or JPEG, which a bundle holds among its pictures.
+pub(super) fn raster_path(path: &str) -> bool {
+  path.rsplit_once('.').is_some_and(|(_, extension)| {
+    ["png", "jpg", "jpeg"].iter().any(|one| extension.eq_ignore_ascii_case(one))
+  })
+}
+
 /// The bytes of a picture named by its path in the bundle, an SVG among its files and a PNG or JPEG among its
 /// pictures; none where the bundle was kept as text alone, which holds no PNG or JPEG to name.
 pub(crate) fn named(bundle: &Bundle, path: &str, what: &str) -> Result<Option<Vec<u8>>, String> {
-  let extension = path.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase());
   let missing = || format!("picture-missing: {what} is named, and the bundle does not hold it");
 
-  match extension.as_deref() {
-    Some("svg") => {
-      let text = bundle.files.get(path).ok_or_else(missing)?;
+  if raster_path(path) {
+    let Some(pictures) = &bundle.pictures else {
+      return Ok(None);
+    };
 
-      Ok(Some(text.clone().into_bytes()))
-    }
-    Some("png" | "jpg" | "jpeg") => {
-      let Some(pictures) = &bundle.pictures else {
-        return Ok(None);
-      };
-
-      decoded(pictures.get(path).ok_or_else(missing)?, what).map(Some)
-    }
-    _ => Err(format!("picture-unreadable: {what} is no PNG, JPG or SVG file")),
+    return decoded(pictures.get(path).ok_or_else(missing)?, what).map(Some);
   }
+
+  if path
+    .rsplit_once('.')
+    .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("svg"))
+  {
+    let text = bundle.files.get(path).ok_or_else(missing)?;
+
+    return Ok(Some(text.clone().into_bytes()));
+  }
+
+  Err(format!("picture-unreadable: {what} is no PNG, JPG or SVG file"))
 }
 
 pub(crate) fn decoded(base64: &str, what: &str) -> Result<Vec<u8>, String> {
