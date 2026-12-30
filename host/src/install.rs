@@ -13,6 +13,7 @@ use std::process::Command;
 
 use bmo_tool::manifest::{AppPart, MANIFEST, Manifest};
 
+use crate::catalogue::view::{self, ItemFacts};
 use crate::chain::{CAPABILITY_RELATION, Chain, NAMESPACE, capability_object, capability_subject};
 use crate::external::{REGISTRATION, Registration};
 use crate::outbound::blocking;
@@ -794,6 +795,9 @@ pub struct Listed {
   pub pointer: Pointer,
   pub entries: Vec<ListedEntry>,
   pub permissions: bmo_tool::manifest::PermissionsPart,
+  /// What the shared item standing under the pointer's key is, none for a tool of the owner's own.
+  #[serde(flatten)]
+  pub item: Option<ItemFacts>,
 }
 
 /// Every personal tool of an owner's, a line each, or as JSON where `json` asks.
@@ -815,6 +819,13 @@ pub fn list_owned(
     .collect();
 
   if json {
+    // Read once, and only where a row stands under a shared item's key.
+    let records = listed
+      .iter()
+      .any(|(pointer, _)| pointer.app.is_some())
+      .then(|| registry.data_root().map(view::every_record))
+      .flatten()
+      .unwrap_or_default();
     let rows: Vec<Listed> = listed
       .into_iter()
       .map(|(pointer, manifest)| {
@@ -835,10 +846,16 @@ pub fn list_owned(
           },
         );
 
+        let item = pointer
+          .app
+          .as_deref()
+          .and_then(|key| view::item_of_key(&records, owner, key, &pointer.name));
+
         Listed {
           pointer,
           entries,
           permissions,
+          item,
         }
       })
       .collect();

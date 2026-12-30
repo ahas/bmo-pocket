@@ -23,18 +23,25 @@ use crate::registry::{owner_name, version_name};
 
 mod builtins_view;
 mod bundle;
+pub mod copies;
 mod foreign;
 pub mod handover;
 pub mod index;
 pub mod judge;
+pub mod keep;
 pub(crate) mod listing;
 pub(crate) mod owners;
 pub(crate) mod picture;
 pub mod public;
+pub mod publish;
 pub mod receiver;
 pub mod refused;
 pub mod repository;
+pub mod review;
+pub mod sharing;
+pub mod shop;
 pub mod store;
+pub mod texts;
 pub mod view;
 mod voice;
 

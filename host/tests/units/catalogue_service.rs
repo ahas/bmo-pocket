@@ -2,7 +2,7 @@
 //! the receiver's registration, what a handover takes, and who reads which plugin. The account service is a
 //! stand-in on a port of the test's own.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path, Query, State};
@@ -18,9 +18,11 @@ use http_body_util::Empty;
 use hyper::Request;
 use hyper::body::Bytes;
 use mcp_host::account::Account;
-use mcp_host::catalogue::{self, Catalogue, Share, handover, receiver, store};
+use mcp_host::catalogue::{self, Bundle, Catalogue, Share, handover, receiver, store};
 use mcp_host::chain::Chain;
+use mcp_host::install;
 use mcp_host::platform_mode::PlatformMode;
+use mcp_host::registry::{Pointer, Registry};
 use mcp_host::schedule::Schedules;
 use serde_json::{Value, json};
 
@@ -30,10 +32,14 @@ use crate::registry::AccountService;
 use crate::support::bundle;
 
 #[derive(Default)]
-struct Stood {
+pub(super) struct Stood {
   relations: BTreeSet<(String, String, String)>,
   owners: Vec<String>,
   written: Vec<(String, String)>,
+  /// What a setting resolves to, none where the chain does not answer.
+  pub(super) answers: BTreeMap<String, Option<Value>>,
+  /// Each write on a setting's link: the setting, the link, which part of it and the body.
+  pub(super) links: Vec<(String, String, String, Value)>,
 }
 
 type Shared = Arc<Mutex<Stood>>;
@@ -73,9 +79,16 @@ async fn wrote(State(stood): State<Shared>, method: Method, Json(line): Json<Val
 
 // Person 10 and 20 stand in unit 2 of company 1, person 30 beside them, person 40 in company 9.
 async fn resolved(
+  State(stood): State<Shared>,
   Path(key): Path<String>,
   Query(asked): Query<Vec<(String, String)>>,
 ) -> (StatusCode, Json<Value>) {
+  match stood.lock().unwrap().answers.get(&key) {
+    Some(Some(answer)) => return (StatusCode::OK, Json(answer.clone())),
+    Some(None) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({}))),
+    None => {}
+  }
+
   if key != "personal-apps.share-scope" {
     return (StatusCode::NOT_FOUND, Json(json!({ "code": "no-value" })));
   }
@@ -88,13 +101,22 @@ async fn resolved(
   (StatusCode::OK, Json(json!({ "path": path, "value": null })))
 }
 
-struct StandIn {
-  stood: Shared,
+async fn linked(
+  State(stood): State<Shared>,
+  Path((key, link, part)): Path<(String, String, String)>,
+  Json(body): Json<Value>,
+) -> StatusCode {
+  stood.lock().unwrap().links.push((key, link, part, body));
+  StatusCode::NO_CONTENT
+}
+
+pub(super) struct StandIn {
+  pub(super) stood: Shared,
   chain: Chain,
 }
 
 impl StandIn {
-  async fn start() -> Self {
+  pub(super) async fn start() -> Self {
     let stood = Shared::default();
     let router = Router::new()
       .route("/callers/check", post(callers))
@@ -102,7 +124,9 @@ impl StandIn {
       .route("/relations/objects", post(|| async { Json(json!({ "every": false, "objects": [] })) }))
       .route("/relations/subjects", post(owners))
       .route("/relations", put(wrote).delete(wrote))
+      .route("/chain/kinds/{key}", put(|| async { StatusCode::NO_CONTENT }))
       .route("/chain/kinds/{key}/resolve", get(resolved))
+      .route("/chain/kinds/{key}/links/{link}/{part}", put(linked))
       .route("/chain/kinds/{key}/links/{link}", get(|| async { StatusCode::FORBIDDEN }))
       .route("/units/{unit}", get(|| async { Json(json!({ "left": [], "heads": [], "path": [] })) }))
       .with_state(stood.clone());
@@ -123,7 +147,7 @@ impl StandIn {
     }
   }
 
-  fn hold(&self, subject: &str, relation: &str, object: &str) {
+  pub(super) fn hold(&self, subject: &str, relation: &str, object: &str) {
     self.stood.lock().unwrap().relations.insert((
       subject.to_owned(),
       relation.to_owned(),
@@ -133,7 +157,7 @@ impl StandIn {
 }
 
 // A skill shared into company 1 by person 10 of unit 2, with these targets.
-fn share(data_root: &std::path::Path, targets: Value) -> String {
+pub(super) fn share(data_root: &std::path::Path, targets: Value) -> String {
   let service = AccountService::start(false);
   let catalogue = Catalogue::of(data_root, "1").unwrap();
   let asked = Share {
@@ -358,7 +382,7 @@ async fn a_catalogue_shows_each_person_what_is_theirs_to_see_and_no_other_accoun
 }
 
 // A host with a receiver registered and an account service that lets it act for people.
-async fn ready(stand: &StandIn) -> Fixture {
+pub(super) async fn ready(stand: &StandIn) -> Fixture {
   let fixture = Fixture::rooted(Account::reaching(stand.chain.clone()));
   let standing = ItemReceiver {
     address: "http://127.0.0.1:4100".to_owned(),
@@ -413,8 +437,6 @@ async fn under_the_console_face_a_person_writes_their_own_catalogue_and_no_admin
 
   assert_eq!(ask(Method::GET, "/catalogue/20").await, StatusCode::OK);
   assert_eq!(ask(Method::POST, "/catalogue/20/seen").await, StatusCode::OK);
-  // No removal stands on these paths yet; the console's own guard, which asks `admin` of one, is not in front.
-  assert_eq!(ask(Method::DELETE, "/catalogue/20").await, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -431,4 +453,78 @@ async fn a_plugin_that_changed_hands_takes_its_old_owner_off() {
     stand.stood.lock().unwrap().written,
     [("DELETE".to_owned(), "user:99".to_owned()), ("PUT".to_owned(), "user:10".to_owned())]
   );
+}
+
+// A plugin of an app and an MCP server shared by person 10, its kind the app's.
+fn share_kit(data_root: &std::path::Path) -> (String, String) {
+  let service = AccountService::start(false);
+  let catalogue = Catalogue::of(data_root, "1").unwrap();
+  let weekly = bundle("weekly", "weekly_summary", "");
+  let mut files: BTreeMap<String, String> =
+    weekly.files.iter().map(|(path, text)| (format!("apps/weekly/{path}"), text.clone())).collect();
+
+  files.insert(
+    "mcp/tracker/mcp.toml".to_owned(),
+    "[server]\nname = \"tracker\"\ntitle = \"Tracker\"\ndescription = \"Reads the tracker.\"\ntransport = \"remote\"\nurl = \"https://example.com/mcp\"\n".to_owned(),
+  );
+  files.insert(
+    "bmo-extension.toml".to_owned(),
+    "name = \"kit\"\ndisplay_name = \"Week kit\"\ndescription = \"A week's kit.\"\n[contributes]\napps = [\"apps/weekly/tool.toml\"]\nmcp_servers = [\"mcp/tracker/mcp.toml\"]\n".to_owned(),
+  );
+
+  let asked = Share {
+    maker: "10",
+    unit: "2",
+    version: "1.0.0",
+    targets: json!([{ "company": true }]),
+    bundle: Bundle { files, pictures: None },
+    review_required: false,
+    language: None,
+    repository_name: None,
+    listing: None,
+  };
+  let record = catalogue::share(&catalogue, &service.chain(), &asked, &mut Vec::new()).unwrap();
+
+  (record.id, record.key)
+}
+
+#[test]
+fn a_tool_listing_says_what_the_shared_item_under_each_key_is() {
+  let dir = tempfile::tempdir().unwrap();
+  let root = dir.path();
+  let (id, key) = share_kit(root);
+  let catalogue = Catalogue::of(root, "1").unwrap();
+
+  catalogue::install(&catalogue, &id, "20", "1.0.0", "self").unwrap();
+
+  let registry = Registry::of(root);
+
+  for (name, app) in [("weekly", Some(key)), ("tracker", Some("part-20-tracker".to_owned())), ("own", None)] {
+    registry
+      .owned("20")
+      .point(&Pointer {
+        name: name.to_owned(),
+        version: "1".to_owned(),
+        dir: root.join(name),
+        origin: format!("name:{name}"),
+        service: None,
+        owner: Some("20".to_owned()),
+        app,
+        put_at: 1,
+      })
+      .unwrap();
+  }
+
+  let mut said = Vec::new();
+
+  install::list_owned(&registry, "20", true, &mut said).unwrap();
+
+  let listed: Value = serde_json::from_str(&said.concat()).unwrap();
+  let row = |name: &str| listed.as_array().unwrap().iter().find(|row| row["name"] == name).unwrap().clone();
+
+  assert_eq!(row("weekly")["kind"], "app");
+  assert_eq!(row("tracker")["kind"], "mcp");
+  assert_eq!(row("tracker")["title"], "Tracker");
+  assert_eq!(row("tracker")["titles"]["en"], "Tracker");
+  assert!(row("own").get("kind").is_none());
 }

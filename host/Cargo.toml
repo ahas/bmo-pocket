@@ -51,6 +51,8 @@ jsonschema.workspace = true
 libc.workspace = true
 notify.workspace = true
 rand.workspace = true
+# A persona's unfilled placeholders, refused as it is shared.
+regex.workspace = true
 reqwest.workspace = true
 rmcp = { workspace = true, features = ["client", "reqwest", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 roxmltree.workspace = true

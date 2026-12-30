@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::refused::Refused;
 use super::judge::{Judge, Reader};
 use super::{Record, every_catalogue, store};
 use crate::account::subject_of;
@@ -118,6 +119,21 @@ pub(super) async fn editable(judge: Judge<'_>, reader: &Reader, records: &[Recor
     Err(why) => {
       eprintln!("catalogue: {why}");
       BTreeSet::new()
+    }
+  }
+}
+
+/// Refuses the reader who does not set the plugin's listing, and where that could not be asked.
+pub(super) async fn may_edit(judge: Judge<'_>, reader: &Reader, id: &str) -> Result<(), Refused> {
+  let object = object(&reader.company().to_string(), id);
+  let held = judge.relations().holds(&format!("user:{}", reader.person()), "editor", &object).await;
+
+  match held {
+    Ok(true) => Ok(()),
+    Ok(false) => Err(Refused::forbidden(format!("the listing of {id} is not the person's to set"))),
+    Err(why) => {
+      eprintln!("catalogue: {why}");
+      Err(Refused::unchecked())
     }
   }
 }

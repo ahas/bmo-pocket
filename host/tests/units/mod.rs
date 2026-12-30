@@ -2,6 +2,7 @@
 //! stand-in tool those that call one share.
 
 mod account;
+mod catalogue_changes;
 mod catalogue_service;
 mod console;
 mod error;

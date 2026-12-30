@@ -13,8 +13,10 @@ use serde_json::{Map, Value, json};
 use crate::error::{ErrorCode, WireError};
 use crate::harness::{ENTRY, MCP_COMMAND, PLUGIN, harness_tools};
 use crate::wire::catalogue::{
-  CatalogueHandover, CatalogueHandoverAnswer, CatalogueInstalledList, CatalogueList, CataloguePromotions,
-  CatalogueSeen, CatalogueSource, ItemReceiver,
+  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueHandover, CatalogueHandoverAnswer,
+  CatalogueInstalledList, CatalogueList, CatalogueListingEdit, CataloguePromote, CataloguePromotions,
+  CatalogueRecall, CatalogueSeen, CatalogueShare, CatalogueSource, CatalogueText, CatalogueUnitSwitch,
+  ItemReceiver,
 };
 use crate::wire::{
   CallInHand, CancelRequest, Claim, ClaimRequest, Event, EventPage, Health, KeptCall, Line, Namespace,
@@ -123,6 +125,79 @@ fn header_parameter(name: &str, description: &str) -> Value {
 
 fn schema<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
   generator.subschema_for::<T>()
+}
+
+// The changes of a catalogue, each answering the plugin as it then stands.
+fn catalogue_changes(generator: &mut SchemaGenerator) -> Vec<Route> {
+  let app = ("appId", "The plugin's id in the company's catalogue.");
+  let unit = ("unit", "A unit's id.");
+  let name = ("name", "The built-in extension's name.");
+  let changes: [(&str, &str, &str, Vec<(&str, &str)>, Option<Schema>, &str); 15] = [
+    ("post", "/catalogue/{account}/apps", "shareCatalogueApp", vec![], Some(schema::<CatalogueShare>(generator)),
+      "A plugin of the account's own items shared into its company's catalogue."),
+    ("post", "/catalogue/{account}/apps/{appId}/install", "installCatalogueApp", vec![app], None,
+      "The plugin's newest version installed for the account, what it needs first."),
+    ("delete", "/catalogue/{account}/apps/{appId}/install", "uninstallCatalogueApp", vec![app], None,
+      "The account's copy dropped."),
+    ("post", "/catalogue/{account}/apps/{appId}/update", "updateCatalogueApp", vec![app], None,
+      "The account's copy moved onto the newest version."),
+    ("post", "/catalogue/{account}/apps/{appId}/clone", "cloneCatalogueApp", vec![app], None,
+      "The account's copy adopted as its own personal app."),
+    ("post", "/catalogue/{account}/apps/{appId}/units/{unit}", "switchCatalogueAppUnit", vec![app, unit],
+      Some(schema::<CatalogueUnitSwitch>(generator)), "The plugin turned on or off for a unit the account heads."),
+    ("post", "/catalogue/{account}/apps/{appId}/recall", "recallCatalogueApp", vec![app],
+      Some(schema::<CatalogueRecall>(generator)), "The plugin recalled at a unit, or at the platform."),
+    ("post", "/catalogue/{account}/apps/{appId}/withdraw", "withdrawCatalogueApp", vec![app], None,
+      "The plugin withdrawn by its owner or maker."),
+    ("post", "/catalogue/{account}/apps/{appId}/approve", "approveCatalogueApp", vec![app],
+      Some(schema::<CatalogueApprove>(generator)), "A version approved by a head of the maker's home unit."),
+    ("post", "/catalogue/{account}/apps/{appId}/promote", "promoteCatalogueApp", vec![app],
+      Some(schema::<CataloguePromote>(generator)), "The request to make the plugin a platform app."),
+    ("post", "/catalogue/{account}/apps/{appId}/text", "textCatalogueApp", vec![app],
+      Some(schema::<CatalogueText>(generator)), "One locale's text set or cleared by the owner."),
+    ("post", "/catalogue/{account}/apps/{appId}/listing", "listingCatalogueApp", vec![app],
+      Some(schema::<CatalogueListingEdit>(generator)), "The plugin's listing set, with no new version."),
+    ("post", "/catalogue/{account}/apps/{appId}/translate", "translateCatalogueApp", vec![app], None,
+      "Every locale holding no text filled by the receiver's translation."),
+    ("post", "/catalogue/{account}/builtins/{name}", "switchCatalogueBuiltin", vec![name],
+      Some(schema::<CatalogueBuiltin>(generator)),
+      "A built-in extension switched off or on, for the account or a unit it heads."),
+    ("post", "/catalogue/{account}/keep", "keepCatalogueCopies", vec![], None,
+      "The account's copies kept to what the chain and the catalogue say, answered once that is done."),
+  ];
+
+  changes
+    .into_iter()
+    .map(|(method, path, operation, named, request, summary)| {
+      let mut parameters = vec![path_parameter("account", "The account, a user's id.")];
+
+      parameters.extend(named.into_iter().map(|(name, what)| path_parameter(name, what)));
+
+      let answer = if operation == "keepCatalogueCopies" {
+        (204, Answer::Empty)
+      } else {
+        parameters.push(query_parameter(
+          "company",
+          "The company an administrator reads.",
+          json!({ "type": "string" }),
+        ));
+        (200, Answer::Json(schema::<CatalogueApp>(generator)))
+      };
+
+      Route {
+        method,
+        path,
+        operation,
+        tag: "catalogue",
+        summary,
+        token: Token::Either,
+        parameters,
+        request,
+        answer,
+        codes: &[ErrorCode::Unauthorized],
+      }
+    })
+    .collect()
 }
 
 fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
@@ -656,9 +731,10 @@ impl Route {
 }
 
 // The catalogue's refusals carry codes of their own beside the host's (docs/api.md, 「The catalogue」), so they are
-// stated on its routes apart from the host's table.
+// stated on its routes apart from the host's table. A change also answers the receiver's own refusals, so its code
+// is any string, the host's own named beside it.
 fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
-  const REFUSALS: [(&str, &[&str]); 6] = [
+  const READ: [(&str, &[&str]); 6] = [
     ("400", &["bad-request"]),
     ("403", &["forbidden", "other-company"]),
     ("404", &["not-found"]),
@@ -666,21 +742,61 @@ fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
     ("500", &["failed"]),
     ("503", &["access-unchecked", "no-receiver"]),
   ];
+  const CHANGE: [(&str, &[&str]); 8] = [
+    ("400", &["bad-request"]),
+    (
+      "403",
+      &[
+        "forbidden",
+        "other-company",
+        "scope-withheld",
+        "personal-apps-withheld",
+        "install-withheld",
+        "not-offered",
+        "dependency-withheld",
+      ],
+    ),
+    ("404", &["not-found"]),
+    (
+      "409",
+      &["withdrawn", "awaiting-approval", "dependency-missing", "dependency-cycle", "locked", "recalled"],
+    ),
+    ("422", &["app-refused", "picture-unreadable", "picture-too-large", "picture-too-many"]),
+    ("500", &["failed"]),
+    ("502", &["upstream-failed"]),
+    ("503", &["access-unchecked", "no-receiver"]),
+  ];
 
-  let read = paths
+  let catalogue = paths
     .iter_mut()
     .filter(|(path, _)| path.starts_with("/catalogue") && *path != "/catalogue-handover");
 
-  for operation in read.filter_map(|(_, item)| item.as_object_mut()).flat_map(|item| item.values_mut()) {
-    for (status, codes) in REFUSALS {
-      operation["responses"][status] = json!({
-        "description": format!("Refused or failed: {}.", codes.join(", ")),
-        "content": { "application/json": { "schema": {
-          "type": "object",
-          "required": ["code", "error"],
-          "properties": { "code": { "enum": codes }, "error": { "type": "string" } },
-        } } },
-      });
+  for (path, item) in catalogue {
+    for (method, operation) in item.as_object_mut().into_iter().flatten() {
+      let changes = method != "get" && !path.ends_with("/seen");
+      let refusals: &[(&str, &[&str])] = if changes { &CHANGE } else { &READ };
+
+      for (status, codes) in refusals {
+        let (description, code) = if changes {
+          let description = format!(
+            "Refused or failed: {}; or the receiver's own refusal, passed through as it was said.",
+            codes.join(", ")
+          );
+
+          (description, json!({ "type": "string" }))
+        } else {
+          (format!("Refused or failed: {}.", codes.join(", ")), json!({ "enum": codes }))
+        };
+
+        operation["responses"][*status] = json!({
+          "description": description,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["code", "error"],
+            "properties": { "code": code, "error": { "type": "string" } },
+          } } },
+        });
+      }
     }
   }
 }
@@ -697,17 +813,17 @@ pub fn openapi() -> Value {
   let error = generator.subschema_for::<WireError>();
   let mut paths = Map::new();
 
-  for route in routes(&mut generator) {
+  for route in routes(&mut generator).into_iter().chain(catalogue_changes(&mut generator)) {
     if let Some(item) = paths.entry(route.path).or_insert_with(|| json!({})).as_object_mut() {
       item.insert(route.method.to_owned(), route.operation(&error));
     }
   }
 
+  state_catalogue_refusals(&mut paths);
+
   let tools: Vec<Value> = harness_tools()
     .iter()
     .map(|tool| {
-      state_catalogue_refusals(&mut paths);
-
       json!({
         "name": tool.name,
         "description": tool.description,

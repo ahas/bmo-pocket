@@ -19,21 +19,78 @@ use serde_json::Value;
 use super::judge::{Asked, Judge, Place, Reader};
 use super::refused::Refused;
 use super::{
-  Catalogue, Install, McpFile, Part, Record, Version, builtins_view, every_catalogue, owners, pass,
+  Catalogue, FALLBACK_LANGUAGE, Install, McpFile, Part, Record, Version, builtins_view, every_catalogue, owners, pass,
 };
 
-const SKILL: &str = "skill";
-const MCP: &str = "mcp";
-const PERSONA: &str = "persona";
-const SYSTEM_PROMPT: &str = "system-prompt";
-const MEMORY_PACK: &str = "memory-pack";
-const VOICE: &str = "voice";
+/// The head of the key an MCP server held in a shared plugin stands under.
+const PART_KEY_HEAD: &str = "part-";
+
+pub(super) const SKILL: &str = "skill";
+pub(super) const MCP: &str = "mcp";
+pub(super) const PERSONA: &str = "persona";
+pub(super) const SYSTEM_PROMPT: &str = "system-prompt";
+pub(super) const MEMORY_PACK: &str = "memory-pack";
+pub(super) const VOICE: &str = "voice";
 
 /// The kinds whose whole is a text: nothing of theirs is placed on a PC or written into a folder.
-const CONTENT: [&str; 4] = [PERSONA, SYSTEM_PROMPT, MEMORY_PACK, VOICE];
+pub(super) const CONTENT: [&str; 4] = [PERSONA, SYSTEM_PROMPT, MEMORY_PACK, VOICE];
 
 /// The settings a copy's offer and install are judged by.
-const INSTALL: &str = "personal-apps.install";
+pub(super) const INSTALL: &str = "personal-apps.install";
+
+/// What a copy standing under a shared app's key is: the kind of the item and its titles.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ItemFacts {
+  pub kind: String,
+  pub title: String,
+  pub titles: BTreeMap<String, String>,
+}
+
+/// Every company's records under the data root.
+pub fn every_record(data_root: &Path) -> Vec<Record> {
+  every_catalogue(data_root).iter().flat_map(Catalogue::list).collect()
+}
+
+/// The item the account's tool `name` standing under `key` is: found by the record's own key, and for the key an
+/// MCP server held in a plugin stands under, by the name among the plugins the account holds.
+pub fn item_of_key(records: &[Record], account: &str, key: &str, name: &str) -> Option<ItemFacts> {
+  let named = |record: &Record| {
+    let installed = record.installs.get(account);
+    let installed = installed.and_then(|copy| record.versions.iter().find(|one| one.version == copy.version));
+
+    installed.into_iter().chain(record.versions.iter().rev()).find_map(|version| {
+      let part = version.parts.iter().find(|part| part.name == name && on_pc(part))?;
+
+      Some((part.clone(), version.parts.len() == 1))
+    })
+  };
+  let (record, held) = if key.starts_with(PART_KEY_HEAD) {
+    records
+      .iter()
+      .filter(|record| record.installs.contains_key(account))
+      .find_map(|record| named(record).filter(|(part, _)| part.kind == MCP).map(|held| (record, Some(held))))?
+  } else {
+    let record = records.iter().find(|record| record.key == key)?;
+
+    (record, named(record))
+  };
+  let (kind, own) = match held {
+    // An item alone is the plugin, whose text its publisher sets.
+    Some((part, alone)) => (part.kind, (!alone).then_some(part.titles)),
+    None => (record.kind.clone(), None),
+  };
+  let (title, titles) = match own {
+    Some(titles) => {
+      let language = record.language.as_deref().unwrap_or(FALLBACK_LANGUAGE);
+      let title = titles.get(language).or_else(|| titles.values().next()).cloned();
+
+      (title.unwrap_or_else(|| name.to_owned()), titles)
+    }
+    None => (record.title.clone(), record.titles.clone()),
+  };
+
+  Some(ItemFacts { kind, title, titles })
+}
 
 /// Disk work and file locks, off the runtime's own threads.
 pub async fn blocking<T: Send + 'static>(
@@ -51,29 +108,29 @@ fn wire<T: DeserializeOwned>(held: &impl Serialize) -> Result<T, Refused> {
     .map_err(|why| Refused::failed(format!("a record does not read: {why}")))
 }
 
-fn catalogue_of(data_root: &Path, reader: &Reader) -> Result<Catalogue, Refused> {
+pub(super) fn catalogue_of(data_root: &Path, reader: &Reader) -> Result<Catalogue, Refused> {
   Catalogue::of(data_root, &reader.company().to_string()).map_err(Refused::bad)
 }
 
-fn setting(record: &Record, name: &str) -> String {
+pub(super) fn setting(record: &Record, name: &str) -> String {
   format!("app.{}.{name}", record.key)
 }
 
 // The unit the plugin was shared from, the maker's home unit then.
-fn unit_of(record: &Record) -> i64 {
+pub(super) fn unit_of(record: &Record) -> i64 {
   record.unit.parse().unwrap_or_default()
 }
 
-fn targets_of(record: &Record) -> Vec<Value> {
+pub(super) fn targets_of(record: &Record) -> Vec<Value> {
   record.targets.as_array().cloned().unwrap_or_default()
 }
 
-fn on_pc(part: &Part) -> bool {
+pub(super) fn on_pc(part: &Part) -> bool {
   part.kind != SKILL && !CONTENT.contains(&part.kind.as_str())
 }
 
 // The name a persona or voice of a plugin goes by once installed.
-fn piece_of(part: &Part, app_key: &str) -> String {
+pub(super) fn piece_of(part: &Part, app_key: &str) -> String {
   if part.path.is_empty() {
     app_key.to_owned()
   } else {
@@ -81,7 +138,7 @@ fn piece_of(part: &Part, app_key: &str) -> String {
   }
 }
 
-fn part_wire(part: &Part, app_key: &str) -> Result<CataloguePart, Refused> {
+pub(super) fn part_wire(part: &Part, app_key: &str) -> Result<CataloguePart, Refused> {
   let mut shown: CataloguePart = wire(part)?;
 
   shown.piece = (part.kind == PERSONA).then(|| piece_of(part, app_key));
@@ -90,7 +147,7 @@ fn part_wire(part: &Part, app_key: &str) -> Result<CataloguePart, Refused> {
 
 // Whether a copy moving from one version to another takes on anything its holder has not agreed to: a new item, or
 // an item asking for more or running commands on more events.
-fn grows(from: &Version, to: &Version) -> bool {
+pub(super) fn grows(from: &Version, to: &Version) -> bool {
   let slot =
     |part: &Part| (if on_pc(part) { "pc".to_owned() } else { part.kind.clone() }, part.name.clone());
   let more = |after: &[String], before: &[String]| after.iter().any(|one| !before.contains(one));
@@ -108,7 +165,7 @@ fn grows(from: &Version, to: &Version) -> bool {
     })
 }
 
-fn approved(version: &Version) -> bool {
+pub(super) fn approved(version: &Version) -> bool {
   !version.approval.required || version.approval.by.is_some()
 }
 
@@ -604,6 +661,45 @@ async fn seen_record(
   }
 
   Ok((catalogue, record))
+}
+
+/// The record of a plugin and the plugin as the reader sees it, or not found where they do not.
+pub(super) async fn seen_app(
+  judge: Judge<'_>,
+  data_root: &Path,
+  reader: &Reader,
+  id: &str,
+) -> Result<(Record, CatalogueApp), Refused> {
+  let none = || Refused::not_found(format!("the catalogue holds no app {id}"));
+  let record = record_of(data_root, reader, id).await?.ok_or_else(none)?;
+  let mut asked = Asked::default();
+  let reading = reading(judge, data_root, &mut asked, reader).await?;
+  let editable = !owners::editable(judge, reader, std::slice::from_ref(&record)).await.is_empty();
+  let view = reading.view(&mut asked, &record, editable).await?.ok_or_else(none)?;
+
+  Ok((record, view))
+}
+
+/// The record of a plugin of the reader's company, as it stands now.
+pub(super) async fn record_of(
+  data_root: &Path,
+  reader: &Reader,
+  id: &str,
+) -> Result<Option<Record>, Refused> {
+  let catalogue = catalogue_of(data_root, reader)?;
+  let id = id.to_owned();
+
+  blocking(move || Ok(catalogue.get(&id))).await
+}
+
+/// One plugin as the reader sees it.
+pub async fn entry(
+  judge: Judge<'_>,
+  data_root: &Path,
+  reader: &Reader,
+  id: &str,
+) -> Result<CatalogueApp, Refused> {
+  seen_app(judge, data_root, reader, id).await.map(|(_, view)| view)
 }
 
 /// A version's source, for a reader who sees the plugin.

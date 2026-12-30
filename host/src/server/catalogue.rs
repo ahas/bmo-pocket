@@ -13,17 +13,23 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use bmo_pocket_client::catalogue::{
-  CatalogueHandover, CatalogueHandoverAnswer, CatalogueInstalledList, CatalogueList, CataloguePromotions,
-  CatalogueSeen, CatalogueSource, ItemReceiver,
+  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueHandover, CatalogueHandoverAnswer,
+  CatalogueInstalledList, CatalogueList, CatalogueListingEdit, CataloguePromote, CataloguePromotions,
+  CatalogueRecall, CatalogueSeen, CatalogueShare, CatalogueSource, CatalogueText, CatalogueUnitSwitch,
+  ItemReceiver,
 };
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::json;
 
 use super::{Caller, bearer, method_not_allowed, relation_for};
 use crate::account::{Admission, HOST, subject_of};
 use crate::catalogue::judge::{Judge, Reader};
 use crate::catalogue::refused::Refused;
-use crate::catalogue::{handover as taking, promotions, receiver, store, view};
+use crate::catalogue::shop::Shop;
+use crate::catalogue::{
+  copies, handover as taking, keep, promotions, publish, receiver, sharing, store, texts, view,
+};
 use crate::error::HostError;
 use crate::handler::Host;
 use crate::records::Records;
@@ -57,6 +63,20 @@ pub(super) fn routes(records: Arc<Records>, host: Arc<Host>, token: &str) -> Rou
     .route("/catalogue/{account}/apps/{appId}/source", get(source))
     .route("/catalogue/{account}/apps/{appId}/pictures/{sha256}", get(picture))
     .route("/catalogue/{account}/seen", post(seen))
+    .route("/catalogue/{account}/keep", post(kept))
+    .route("/catalogue/{account}/apps", post(share))
+    .route("/catalogue/{account}/apps/{appId}/install", post(install).delete(uninstall))
+    .route("/catalogue/{account}/apps/{appId}/update", post(update))
+    .route("/catalogue/{account}/apps/{appId}/clone", post(adopt))
+    .route("/catalogue/{account}/apps/{appId}/units/{unit}", post(switch_unit))
+    .route("/catalogue/{account}/apps/{appId}/recall", post(recall))
+    .route("/catalogue/{account}/apps/{appId}/withdraw", post(withdraw))
+    .route("/catalogue/{account}/apps/{appId}/approve", post(approve))
+    .route("/catalogue/{account}/apps/{appId}/promote", post(promote))
+    .route("/catalogue/{account}/apps/{appId}/text", post(text))
+    .route("/catalogue/{account}/apps/{appId}/listing", post(listing))
+    .route("/catalogue/{account}/apps/{appId}/translate", post(translate))
+    .route("/catalogue/{account}/builtins/{name}", post(builtin))
     .route("/catalogue-promotions", get(requests))
     .route_layer(middleware::from_fn_with_state(gate.clone(), authorise))
     .layer(DefaultBodyLimit::max(BODY_MOST))
@@ -249,6 +269,145 @@ async fn seen(
   view::blocking(move || view::seen(&root, &reader))
     .await
     .map(|at| Json(CatalogueSeen { at }))
+}
+
+// What a change is done with, and who asks it.
+async fn changing(
+  gate: &Gate,
+  account: &str,
+  asked: Result<Query<Asked>, QueryRejection>,
+) -> Result<(Shop, Reader), Refused> {
+  let (_, root, reader, _) = reading(gate, account, asked).await?;
+
+  Ok((Shop::new(gate.host.clone(), root), reader))
+}
+
+// A body as it was sent, an empty one read as an empty object.
+fn body<T: DeserializeOwned>(bytes: &Bytes) -> Result<T, Refused> {
+  let bytes: &[u8] = if bytes.is_empty() { b"{}" } else { bytes };
+
+  serde_json::from_slice(bytes).map_err(|why| Refused::bad(format!("the body does not read: {why}")))
+}
+
+type Named = Path<(String, String)>;
+type Changed = Result<Json<CatalogueApp>, Refused>;
+type Company = Result<Query<Asked>, QueryRejection>;
+
+async fn share(
+  State(gate): State<Gate>,
+  Path(account): Path<String>,
+  asked: Company,
+  sent: Bytes,
+) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+
+  publish::share(&shop, &reader, &body::<CatalogueShare>(&sent)?).await.map(Json)
+}
+
+async fn install(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+
+  copies::install(&shop, &reader, &app).await.map(Json)
+}
+
+async fn update(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+
+  copies::update(&shop, &reader, &app).await.map(Json)
+}
+
+async fn uninstall(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+
+  copies::uninstall(&shop, &reader, &app).await.map(Json)
+}
+
+async fn adopt(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+
+  copies::adopt(&shop, &reader, &app).await.map(Json)
+}
+
+async fn switch_unit(
+  State(gate): State<Gate>,
+  Path((account, app, unit)): Path<(String, String, String)>,
+  asked: Company,
+  sent: Bytes,
+) -> Changed {
+  let unit: i64 = unit.trim().parse().map_err(|_| Refused::bad("unit is a unit's id"))?;
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+  let switch: CatalogueUnitSwitch = body(&sent)?;
+
+  sharing::switch_unit(&shop, &reader, &app, unit, switch.on, switch.lock).await.map(Json)
+}
+
+async fn recall(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+  let recall: CatalogueRecall = body(&sent)?;
+
+  sharing::recall(&shop, &reader, &app, recall.unit).await.map(Json)
+}
+
+async fn withdraw(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+
+  sharing::withdraw(&shop, &reader, &app).await.map(Json)
+}
+
+async fn approve(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+  let approve: CatalogueApprove = body(&sent)?;
+
+  sharing::approve(&shop, &reader, &app, approve.version.trim()).await.map(Json)
+}
+
+async fn promote(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+  let promote: CataloguePromote = body(&sent)?;
+
+  sharing::promote(&shop, &reader, &app, promote.note.trim()).await.map(Json)
+}
+
+async fn text(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+  let text: CatalogueText = body(&sent)?;
+  let (title, description) = (text.title.as_deref(), text.description.as_deref());
+
+  texts::text(&shop, &reader, &app, text.locale.trim(), title, description).await.map(Json)
+}
+
+async fn listing(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+  let edit: CatalogueListingEdit = body(&sent)?;
+
+  texts::set_listing(&shop, &reader, &app, &edit).await.map(Json)
+}
+
+async fn translate(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+
+  texts::translate(&shop, &reader, &app).await.map(Json)
+}
+
+async fn builtin(
+  State(gate): State<Gate>,
+  Path((account, name)): Named,
+  asked: Company,
+  sent: Bytes,
+) -> Changed {
+  let (shop, reader) = changing(&gate, &account, asked).await?;
+  let switch: CatalogueBuiltin = body(&sent)?;
+
+  sharing::switch_builtin(&shop, &reader, name.trim(), switch.unit, switch.on).await.map(Json)
+}
+
+// The account's copies kept now; answered once the keeping is over, its lessons and voices left to settle.
+async fn kept(State(gate): State<Gate>, Path(account): Path<String>) -> Result<StatusCode, Refused> {
+  let person = account.parse().map_err(|_| Refused::bad(format!("{account:?} is no account")))?;
+
+  Judge::of(&gate.host.account)?.ready(person).await?;
+  keep::keep(&Shop::new(gate.host.clone(), data_root(&gate.host)?), &account).await?;
+  Ok(StatusCode::NO_CONTENT)
 }
 
 // The requests to make a plugin a platform app: a platform administrator's, or the calling service's own reading.

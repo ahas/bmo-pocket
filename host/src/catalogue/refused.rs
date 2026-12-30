@@ -1,20 +1,22 @@
 //! Why a catalogue's ask was not done, as its status and code are answered.
 
+use std::borrow::Cow;
+
 use http::StatusCode;
 
 /// A refusal of the catalogue's: the status, the kebab-case code a screen reads and the sentence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refused {
   pub status: StatusCode,
-  pub code: &'static str,
+  pub code: Cow<'static, str>,
   pub message: String,
 }
 
 impl Refused {
-  pub fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+  pub fn new(status: StatusCode, code: impl Into<Cow<'static, str>>, message: impl Into<String>) -> Self {
     Self {
       status,
-      code,
+      code: code.into(),
       message: message.into(),
     }
   }

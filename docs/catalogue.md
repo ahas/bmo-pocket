@@ -439,6 +439,39 @@ calls it with its own key:
 
 A refusal of the receiver's (status, code and sentence) reaches the caller as it was said.
 
+## Sharing one
+
+A person shares their own items with the targets named, the team and the heads where none is; a target beyond their
+share ceiling refuses the whole. It needs `personal-apps.make`. Each item's files come from the receiver's
+`own-items`, a persona's from the words asked, which may hold no unfilled `{{key}}`; a copy installed from a plugin
+is not theirs to share. The version is kept, offered to the maker's company in the maker's name, and reviewed
+through the receiver.
+
+## Installing one
+
+- An install needs `personal-apps.install`, the app's `offered`, a newest version that is approved and not
+  withdrawn, and the same of every dependency and pack member not yet held. The receiver checks all of them before
+  any is placed; a copy is recorded only once the receiver has placed it, and a first copy nothing recorded is taken
+  back.
+- An update moves a copy onto the approved newest version. An uninstall turns the app off for the person and takes
+  the copy away. A clone makes the items the person's own and drops the copy.
+- One account's copy of one plugin changes one at a time.
+
+## Keeping the copies
+
+`POST /catalogue/{account}/keep` brings an account's copies to what the chain and the records say, and answers once
+done: a copy no longer offered is taken away, one on an older version is moved where the newest asks for nothing
+more, one a unit turned on is installed, and the lessons and voices of the copies are settled. Where the chain does
+not answer whether an app is offered, its copy stays. What the receiver refuses stays as it was until the next
+keeping.
+
+## Who an item reaches
+
+A head switches a plugin on or off for a unit, and recalls it there; an administrator recalls it at the platform,
+which also removes the rule offering it to its company. A version waiting for approval or a withdrawn plugin is
+switched on for nobody. The maker's heads approve a version, the owner withdraws, and the owner or a head puts it
+forward as a platform app. A built-in extension is switched off or on by a person or a head.
+
 ## The handover
 
 `PUT /catalogue-handover` takes the repository and registry origins and the public lists' setting kept elsewhere

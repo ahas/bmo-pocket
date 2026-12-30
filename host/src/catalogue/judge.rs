@@ -12,6 +12,9 @@ use crate::chain::{Chain, NAMESPACE};
 /// The kind of the setting of whom a person may share with.
 const SCOPE: &str = "personal-apps.share-scope";
 
+/// The flag a person makes personal apps of their own by.
+const MAKE: &str = "personal-apps.make";
+
 /// The targets a person shares with where the chain names none.
 const DEFAULT_TARGETS: [&str; 2] = ["team", "heads"];
 
@@ -79,6 +82,13 @@ impl Reader {
 
 fn units_in(path: &[String]) -> Vec<i64> {
   path.iter().filter_map(|link| link.strip_prefix("unit:")?.parse().ok()).collect()
+}
+
+impl Place {
+  /// The unit the person stands in: the company where no unit is below it.
+  pub fn home(&self) -> i64 {
+    self.units.last().copied().unwrap_or(self.company)
+  }
 }
 
 impl<'a> Judge<'a> {
@@ -152,6 +162,48 @@ impl<'a> Judge<'a> {
       units,
       ceiling,
     })
+  }
+
+  /// The setting `key` as the chain resolves it for the person, none where no link names a value; refused where
+  /// the chain does not answer.
+  pub async fn resolved(&self, person: i64, key: &str) -> Result<Option<Value>, Refused> {
+    match self.chain.resolve(key, bmo_chain::Subject::Person(person)).await {
+      Ok(bmo_chain::Resolution::Resolved(answer)) => Ok(Some(answer)),
+      Ok(_) => Ok(None),
+      Err(why) => {
+        eprintln!("catalogue: {key} was not resolved for person {person}: {why}");
+        Err(Refused::unchecked())
+      }
+    }
+  }
+
+  /// Refused where the person's organisation does not let them make personal apps of their own.
+  pub async fn may_make(&self, person: i64) -> Result<(), Refused> {
+    let answer = self.resolved(person, MAKE).await?;
+
+    if bmo_chain::flag(answer.as_ref(), true) {
+      return Ok(());
+    }
+
+    Err(Refused::new(
+      http::StatusCode::FORBIDDEN,
+      "personal-apps-withheld",
+      "The person's organisation does not let them make personal apps",
+    ))
+  }
+
+  /// The units from the company down to `unit`.
+  pub async fn unit_path(&self, unit: i64) -> Result<Vec<i64>, Refused> {
+    let answer = match self.chain.resolve(SCOPE, bmo_chain::Subject::Unit(unit)).await {
+      Ok(bmo_chain::Resolution::Resolved(answer)) => answer,
+      Ok(_) => return Err(Refused::not_found(format!("no unit {unit} stands"))),
+      Err(why) => {
+        eprintln!("catalogue: the path of unit {unit} was not read: {why}");
+        return Err(Refused::unchecked());
+      }
+    };
+
+    Ok(units_in(&bmo_chain::path_of(&answer)))
   }
 
   /// The reader an account names: a platform administrator for the company asked, else the person where they stand.

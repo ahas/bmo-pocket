@@ -689,16 +689,24 @@ A session the host issues and keeps standing itself, for a process that calls en
 ## The catalogue
 
 `GET /catalogue/{account}`, `/installed`, `/apps/{appId}/source`, `/apps/{appId}/pictures/{sha256}`,
-`POST /catalogue/{account}/seen` and `GET /catalogue-promotions` stand on the control socket and under the console
-face alike; `PUT /item-receiver` and `PUT /catalogue-handover` on the control socket, the issuer's alone
-(`docs/catalogue.md`, 「The receiver」 and 「The handover」).
+`GET /catalogue-promotions` and the changes stand on the control socket and under the console face alike;
+`PUT /item-receiver` and `PUT /catalogue-handover` on the control socket, the issuer's alone (`docs/catalogue.md`,
+「The receiver」 and 「The handover」).
+
+The changes, under `/catalogue/{account}`: `POST seen`, `keep`, `apps` (share), `builtins/{name}`, and under
+`apps/{appId}`: `install` (also `DELETE`, the uninstall), `update`, `clone`, `units/{unit}`, `recall`, `withdraw`,
+`approve`, `promote`, `text`, `listing` and `translate`. Each but `keep` answers the plugin as it then stands.
 
 - **Who may call:** the issuer's or the console's token; a tool session, for its own account; or a unit's key that
   holds `viewer` (to read) or `editor` (to write) on `pocket/host:root` and acts for the path's account. A person
   named in `Owner-Key` is the path's account, else 403 `forbidden`. A removal here asks no `admin`.
 - **Refusals** answer `{ "code", "error" }`; beside the host's own codes: `not-found`, `other-company`,
   `forbidden`, `app-refused` (422, the record or its files would not give it), the picture codes,
-  `access-unchecked` (503, the account service did not answer) and `no-receiver` (503).
+  `access-unchecked` (503, the account service did not answer) and `no-receiver` (503). A change adds
+  `scope-withheld`, `personal-apps-withheld`, `install-withheld`, `not-offered`, `dependency-withheld` (403),
+  `withdrawn`, `awaiting-approval`, `dependency-missing`, `dependency-cycle`, `locked`, `recalled` (409) and
+  `upstream-failed` (502, the receiver was not reached); the receiver's own refusal keeps its status, code and
+  sentence.
 - **`no-receiver`** says the host cannot serve the catalogue yet, and a caller goes on where it was served before:
   no receiver is registered, or the account service does not yet let this host act for the person
   (`act_for` on `web/user:<id>`) or read the account model (`viewer` on `web/account-model:root`).
