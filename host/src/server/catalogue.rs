@@ -271,6 +271,13 @@ async fn seen(
     .map(|at| Json(CatalogueSeen { at }))
 }
 
+// A change goes on to its end where the caller hangs up, so nothing placed is left unrecorded.
+async fn finished<T: Send + 'static>(
+  work: impl Future<Output = Result<T, Refused>> + Send + 'static,
+) -> Result<T, Refused> {
+  tokio::spawn(work).await.map_err(|why| Refused::failed(why.to_string()))?
+}
+
 // What a change is done with, and who asks it.
 async fn changing(
   gate: &Gate,
@@ -301,31 +308,33 @@ async fn share(
 ) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
 
-  publish::share(&shop, &reader, &body::<CatalogueShare>(&sent)?).await.map(Json)
+  let share = body::<CatalogueShare>(&sent)?;
+
+  finished(async move { publish::share(&shop, &reader, &share).await }).await.map(Json)
 }
 
 async fn install(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
 
-  copies::install(&shop, &reader, &app).await.map(Json)
+  finished(async move { copies::install(&shop, &reader, &app).await }).await.map(Json)
 }
 
 async fn update(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
 
-  copies::update(&shop, &reader, &app).await.map(Json)
+  finished(async move { copies::update(&shop, &reader, &app).await }).await.map(Json)
 }
 
 async fn uninstall(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
 
-  copies::uninstall(&shop, &reader, &app).await.map(Json)
+  finished(async move { copies::uninstall(&shop, &reader, &app).await }).await.map(Json)
 }
 
 async fn adopt(State(gate): State<Gate>, Path((account, app)): Named, asked: Company) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
 
-  copies::adopt(&shop, &reader, &app).await.map(Json)
+  finished(async move { copies::adopt(&shop, &reader, &app).await }).await.map(Json)
 }
 
 async fn switch_unit(
@@ -406,7 +415,9 @@ async fn kept(State(gate): State<Gate>, Path(account): Path<String>) -> Result<S
   let person = account.parse().map_err(|_| Refused::bad(format!("{account:?} is no account")))?;
 
   Judge::of(&gate.host.account)?.ready(person).await?;
-  keep::keep(&Shop::new(gate.host.clone(), data_root(&gate.host)?), &account).await?;
+  let shop = Shop::new(gate.host.clone(), data_root(&gate.host)?);
+
+  finished(async move { keep::keep(&shop, &account).await }).await?;
   Ok(StatusCode::NO_CONTENT)
 }
 

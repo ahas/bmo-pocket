@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path, Query, State};
-use axum::http::{Method, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use bmo_pocket_client::catalogue::{
@@ -40,6 +40,8 @@ pub(super) struct Stood {
   pub(super) answers: BTreeMap<String, Option<Value>>,
   /// Each write on a setting's link: the setting, the link, which part of it and the body.
   pub(super) links: Vec<(String, String, String, Value)>,
+  /// Each person heading a link, by the person and the link.
+  pub(super) heads: BTreeSet<(String, String)>,
 }
 
 type Shared = Arc<Mutex<Stood>>;
@@ -77,7 +79,22 @@ async fn wrote(State(stood): State<Shared>, method: Method, Json(line): Json<Val
   StatusCode::NO_CONTENT
 }
 
-// Person 10 and 20 stand in unit 2 of company 1, person 30 beside them, person 40 in company 9.
+// Whether the caller writes a link, as the chain answers it to its writers alone.
+async fn read_link(
+  State(stood): State<Shared>,
+  Path((_, link)): Path<(String, String)>,
+  headers: HeaderMap,
+) -> (StatusCode, Json<Value>) {
+  let caller = headers.get("owner-key").and_then(|value| value.to_str().ok()).unwrap_or_default();
+
+  match stood.lock().unwrap().heads.contains(&(caller.to_owned(), link)) {
+    true => (StatusCode::OK, Json(json!({ "writable": true }))),
+    false => (StatusCode::FORBIDDEN, Json(json!({}))),
+  }
+}
+
+// Person 10 and 20 stand in unit 2 of company 1, person 30 beside them, person 40 in company 9, persons 50 and 60
+// in unit 3 of company 1.
 async fn resolved(
   State(stood): State<Shared>,
   Path(key): Path<String>,
@@ -95,6 +112,7 @@ async fn resolved(
 
   let path = match asked.first().map(|(_, person)| person.as_str()) {
     Some("40") => json!(["platform", "unit:9"]),
+    Some("50" | "60") => json!(["platform", "unit:1", "unit:3"]),
     _ => json!(["platform", "unit:1", "unit:2"]),
   };
 
@@ -127,7 +145,7 @@ impl StandIn {
       .route("/chain/kinds/{key}", put(|| async { StatusCode::NO_CONTENT }))
       .route("/chain/kinds/{key}/resolve", get(resolved))
       .route("/chain/kinds/{key}/links/{link}/{part}", put(linked))
-      .route("/chain/kinds/{key}/links/{link}", get(|| async { StatusCode::FORBIDDEN }))
+      .route("/chain/kinds/{key}/links/{link}", get(read_link))
       .route("/units/{unit}", get(|| async { Json(json!({ "left": [], "heads": [], "path": [] })) }))
       .with_state(stood.clone());
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();

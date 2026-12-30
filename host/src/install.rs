@@ -800,6 +800,9 @@ pub struct Listed {
   pub item: Option<ItemFacts>,
 }
 
+// The head of the key a tool of the owner's own stands under, which no record holds.
+const OWN_KEY_HEAD: &str = "own-";
+
 /// Every personal tool of an owner's, a line each, or as JSON where `json` asks.
 pub fn list_owned(
   registry: &Registry,
@@ -822,7 +825,7 @@ pub fn list_owned(
     // Read once, and only where a row stands under a shared item's key.
     let records = listed
       .iter()
-      .any(|(pointer, _)| pointer.app.is_some())
+      .any(|(pointer, _)| pointer.app.as_deref().is_some_and(|key| !key.starts_with(OWN_KEY_HEAD)))
       .then(|| registry.data_root().map(view::every_record))
       .flatten()
       .unwrap_or_default();

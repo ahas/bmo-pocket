@@ -437,7 +437,11 @@ calls it with its own key:
 - `GET /own-items/{account}/{kind}/{name}`: the files of an item of the account's own, to share it.
 - `POST /review-runs` and `POST /translation-runs`: a model's review of a text, and its translation.
 
-A refusal of the receiver's (status, code and sentence) reaches the caller as it was said.
+A refusal of the receiver's (status, code and sentence) reaches the caller as it was said, but for a 401, which is
+of the host's key and answers 502. The receiver holds to this:
+
+- `place` refuses before changing anything where a computer the parts need is not connected.
+- `remove` takes away the items of a copy that need no computer where the computer is away, or says why it cannot.
 
 ## Sharing one
 

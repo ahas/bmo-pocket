@@ -174,10 +174,21 @@ impl Receiver {
     }
 
     let said: Value = answer.json().await.unwrap_or_default();
-    let code = said["code"].as_str().unwrap_or("upstream-failed").to_owned();
     let message = match said["error"].as_str() {
       Some(message) => message.to_owned(),
       None => format!("the receiver of installed items answered {}", status.as_u16()),
+    };
+
+    // The receiver refusing the host's own key is no refusal of the person's sign-in.
+    if status == StatusCode::UNAUTHORIZED {
+      return Err(Refused::new(StatusCode::BAD_GATEWAY, "upstream-failed", message));
+    }
+
+    let code = match (said["code"].as_str(), status) {
+      (Some(code), _) => code.to_owned(),
+      (None, StatusCode::BAD_REQUEST) => "bad-request".to_owned(),
+      (None, StatusCode::NOT_FOUND) => "not-found".to_owned(),
+      (None, _) => "upstream-failed".to_owned(),
     };
 
     Err(Refused::new(status, code, message))

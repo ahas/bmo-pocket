@@ -197,6 +197,25 @@ async fn a_target_beyond_the_share_ceiling_is_refused_and_nothing_is_shared() {
 }
 
 #[tokio::test]
+async fn a_head_among_the_targets_lends_no_other_person_their_standing() {
+  let stand = StandIn::start().await;
+  let (fixture, _) = shelved(&stand).await;
+  let socket = fixture.serve(Arc::new(Schedules::default()));
+
+  stand.stood.lock().unwrap().heads.insert(("50".to_owned(), "unit:2".to_owned()));
+
+  let asked = json!({
+    "name": "tone",
+    "parts": [{ "kind": "persona", "name": "tone", "text": "Calm and short." }],
+    "targets": [{ "person": 50 }, { "person": 60 }],
+  });
+  let (status, said) = posted(&socket, "/catalogue/10/apps", "10", asked).await;
+
+  assert_eq!((status, said["code"].as_str()), (403, Some("scope-withheld")), "{said}");
+  assert!(Catalogue::of(&fixture.data_root(), "1").unwrap().get("10-tone").is_none());
+}
+
+#[tokio::test]
 async fn a_share_is_kept_and_offered_to_the_company_in_the_makers_name() {
   let stand = StandIn::start().await;
   let (fixture, _) = shelved(&stand).await;

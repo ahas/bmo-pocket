@@ -127,12 +127,22 @@ fn schema<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
   generator.subschema_for::<T>()
 }
 
+// A change of a catalogue: its method, path and operation, the path's further parameters, its body and what it does.
+type Change = (
+  &'static str,
+  &'static str,
+  &'static str,
+  Vec<(&'static str, &'static str)>,
+  Option<Schema>,
+  &'static str,
+);
+
 // The changes of a catalogue, each answering the plugin as it then stands.
 fn catalogue_changes(generator: &mut SchemaGenerator) -> Vec<Route> {
   let app = ("appId", "The plugin's id in the company's catalogue.");
   let unit = ("unit", "A unit's id.");
   let name = ("name", "The built-in extension's name.");
-  let changes: [(&str, &str, &str, Vec<(&str, &str)>, Option<Schema>, &str); 15] = [
+  let changes: [Change; 15] = [
     ("post", "/catalogue/{account}/apps", "shareCatalogueApp", vec![], Some(schema::<CatalogueShare>(generator)),
       "A plugin of the account's own items shared into its company's catalogue."),
     ("post", "/catalogue/{account}/apps/{appId}/install", "installCatalogueApp", vec![app], None,

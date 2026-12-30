@@ -236,7 +236,7 @@ impl<'a> Judge<'a> {
 // What a reader's judgement asks of the chain more than once in one reading, kept for that reading alone.
 #[derive(Default)]
 pub(super) struct Asked {
-  heads: BTreeMap<i64, bool>,
+  heads: BTreeMap<(i64, i64), bool>,
   groups: BTreeMap<String, bool>,
   flags: BTreeMap<String, Result<Option<Value>, ()>>,
 }
@@ -244,14 +244,14 @@ pub(super) struct Asked {
 impl Asked {
   // Whether the person heads the unit, as the chain answers a unit's link to its writers alone.
   pub(super) async fn heads(&mut self, judge: Judge<'_>, person: i64, unit: i64) -> bool {
-    if let Some(known) = self.heads.get(&unit) {
+    if let Some(known) = self.heads.get(&(person, unit)) {
       return *known;
     }
 
     let read = judge.chain.entry(SCOPE, &format!("unit:{unit}"), person).await;
     let heads = read.is_ok_and(|read| read.ok() && read.body["writable"].as_bool().unwrap_or(false));
 
-    self.heads.insert(unit, heads);
+    self.heads.insert((person, unit), heads);
     heads
   }
 
