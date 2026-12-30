@@ -12,6 +12,7 @@ use axum::{Json, Router};
 use bmo_console_face::ConsoleFace;
 use serde_json::Value;
 
+use super::catalogue;
 use super::{
   Caller, Control, bearer, cancel_use, keyed, malformed, method_not_allowed, namespaces, one_namespace,
   one_tool, relation_for, schedule_page, server_page, tool_page, tool_session_page, unknown_route,
@@ -149,6 +150,7 @@ pub fn console(
   calls: Arc<AsyncCalls>,
   screen: Screen,
 ) -> Router {
+  let shared = catalogue::routes(records.clone(), host.clone(), &screen.token);
   let gate = host.clone();
   let state = Control {
     records,
@@ -182,4 +184,5 @@ pub fn console(
     .fallback(unknown_route)
     .method_not_allowed_fallback(method_not_allowed)
     .with_state(state)
+    .merge(shared)
 }

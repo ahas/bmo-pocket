@@ -13,6 +13,7 @@ use url::Url;
 
 use crate::error::WireError;
 use crate::transport::{Reply, request, request_with};
+use crate::wire::catalogue::{CatalogueHandover, CatalogueHandoverAnswer, ItemReceiver};
 use crate::wire::{
   Claim, ClaimRequest, EventPage, EventQuery, Health, Line, NameQuery, Namespace, NamespacePage,
   SchedulePage, ServerPage, SessionPage, SessionQuery, StandingSession, TimeQuery, Tool, ToolCall,
@@ -285,6 +286,27 @@ impl Pocket {
   /// and what its tools kept ended.
   pub async fn revoke_record(&self, id: &str) -> Result<(), Failure> {
     self.deleted(&route(&["tool-session-records", id], &[])).await
+  }
+
+  /// `PUT /item-receiver`: the receiver the host places items into, with the issuer's token.
+  pub async fn set_item_receiver(&self, receiver: &ItemReceiver) -> Result<(), Failure> {
+    let reply = self.ask(Method::PUT, "/item-receiver", Some(&json(receiver)?)).await?;
+
+    match reply.status {
+      StatusCode::NO_CONTENT => Ok(()),
+      _ => Err(refusal(&reply)),
+    }
+  }
+
+  /// `PUT /catalogue-handover`: the catalogue's origins and list setting handed to the host, with the issuer's
+  /// token.
+  pub async fn hand_over_catalogue(
+    &self,
+    handover: &CatalogueHandover,
+  ) -> Result<CatalogueHandoverAnswer, Failure> {
+    let reply = self.ask(Method::PUT, "/catalogue-handover", Some(&json(handover)?)).await?;
+
+    body(reply, StatusCode::OK)
   }
 
   // A `DELETE` the host answers with no body.

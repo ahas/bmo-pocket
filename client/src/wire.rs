@@ -1,6 +1,8 @@
 //! The bodies and queries of the control socket's routes (docs/api.md, 「The control socket」), as the host writes
 //! and reads them. A field that may have no value is always written, as null.
 
+pub mod catalogue;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 

@@ -1,0 +1,314 @@
+//! The catalogue's routes, on the control socket and under the console face alike (docs/api.md, 「The catalogue」):
+//! each asks its own of the caller, since the host's other removals ask an administrator.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::body::Bytes;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{DefaultBodyLimit, Extension, Path, Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use bmo_pocket_client::catalogue::{
+  CatalogueHandover, CatalogueHandoverAnswer, CatalogueInstalledList, CatalogueList, CataloguePromotions,
+  CatalogueSeen, CatalogueSource, ItemReceiver,
+};
+use serde::Deserialize;
+use serde_json::json;
+
+use super::{Caller, bearer, method_not_allowed, relation_for};
+use crate::account::{Admission, HOST, subject_of};
+use crate::catalogue::judge::{Judge, Reader};
+use crate::catalogue::refused::Refused;
+use crate::catalogue::{handover as taking, promotions, receiver, store, view};
+use crate::error::HostError;
+use crate::handler::Host;
+use crate::records::Records;
+
+/// The most bytes a catalogue's body holds: a bundle with its pictures.
+pub(super) const BODY_MOST: usize = 128 * 1024 * 1024;
+
+#[derive(Clone)]
+struct Gate {
+  records: Arc<Records>,
+  host: Arc<Host>,
+  token: Arc<str>,
+}
+
+impl IntoResponse for Refused {
+  fn into_response(self) -> Response {
+    (self.status, Json(json!({ "code": self.code, "error": self.message }))).into_response()
+  }
+}
+
+pub(super) fn routes(records: Arc<Records>, host: Arc<Host>, token: &str) -> Router {
+  let gate = Gate {
+    records,
+    host,
+    token: Arc::from(token),
+  };
+
+  Router::new()
+    .route("/catalogue/{account}", get(list))
+    .route("/catalogue/{account}/installed", get(installed))
+    .route("/catalogue/{account}/apps/{appId}/source", get(source))
+    .route("/catalogue/{account}/apps/{appId}/pictures/{sha256}", get(picture))
+    .route("/catalogue/{account}/seen", post(seen))
+    .route("/catalogue-promotions", get(requests))
+    .route_layer(middleware::from_fn_with_state(gate.clone(), authorise))
+    .layer(DefaultBodyLimit::max(BODY_MOST))
+    .method_not_allowed_fallback(method_not_allowed)
+    .with_state(gate)
+}
+
+// The person a caller names beside its token.
+fn named(headers: &HeaderMap) -> Option<&str> {
+  headers.get(bmo_console_face::OWNER_KEY_HEADER).and_then(|value| value.to_str().ok())
+}
+
+// A unit's key asked for what the route takes on the host and, where the path names an account, whether the unit
+// acts for that person.
+async fn admitted(host: &Host, key: &str, relation: &str, account: Option<&str>) -> Result<(), Response> {
+  let held = |admission: Option<Admission>, asked: String| match admission {
+    None | Some(Admission::Unknown) => Err(HostError::UnknownToken.into_response()),
+    Some(Admission::Held(_)) => Ok(()),
+    Some(Admission::Refused) => Err(HostError::KeyNotHeld(asked).into_response()),
+    Some(Admission::Unchecked(why)) => {
+      eprintln!("catalogue: a caller's key was not checked: {why}");
+      Err(Refused::unchecked().into_response())
+    }
+  };
+
+  held(host.account.admit(key, relation, HOST, None).await, relation.to_owned())?;
+
+  let Some(account) = account else {
+    return Ok(());
+  };
+  let person = subject_of(account)
+    .ok_or_else(|| Refused::bad(format!("{account:?} is no account")).into_response())?;
+  let object = format!("pocket/session:{account}");
+  let asked = host.account.admit(key, "member", &object, Some(&person)).await;
+
+  held(asked, format!("act for {person}"))
+}
+
+// The account a catalogue's path names, none where it names none.
+fn account_in(path: &str) -> Option<&str> {
+  path.strip_prefix("/catalogue/")?.split('/').next()
+}
+
+// The caller is the issuer, the console, a session on its own account or a unit that acts for the path's account;
+// a person named beside any of them is that account; and a receiver stands, else whoever asks goes on where the
+// catalogue was served before.
+async fn authorise(State(gate): State<Gate>, mut request: Request, next: Next) -> Response {
+  let Some(token) = bearer(&request) else {
+    return HostError::NoToken.into_response();
+  };
+  let account = account_in(request.uri().path()).map(str::to_owned);
+  let session = gate.records.get(token).map(|(_, session)| session);
+  let caller = if token == &*gate.token {
+    Caller::Issuer
+  } else if let Some(session) = session {
+    gate.host.account.renew(&session).await;
+
+    if session.owner_account.is_none() || session.owner_account != account {
+      return Refused::forbidden("A session reads its own account's catalogue alone").into_response();
+    }
+
+    Caller::Session(session)
+  } else {
+    let relation = relation_for(request.method());
+
+    if let Err(refused) = admitted(&gate.host, token, relation, account.as_deref()).await {
+      return refused;
+    }
+
+    Caller::Keyed(token.to_owned())
+  };
+
+  if let (Some(person), Some(account)) = (named(request.headers()), &account)
+    && person != account
+  {
+    return Refused::forbidden("The signed-in person acts on their own account's catalogue alone")
+      .into_response();
+  }
+
+  if data_root(&gate.host).ok().and_then(|root| receiver::kept(&root)).is_none() {
+    return Refused::no_receiver("No receiver of installed items is registered with this host")
+      .into_response();
+  }
+
+  request.extensions_mut().insert(caller);
+  next.run(request).await
+}
+
+fn data_root(host: &Host) -> Result<PathBuf, Refused> {
+  host
+    .placed
+    .registry
+    .as_ref()
+    .and_then(|registry| registry.data_root())
+    .map(PathBuf::from)
+    .ok_or_else(|| Refused::failed("the host serves no registry"))
+}
+
+#[derive(Deserialize)]
+struct Asked {
+  company: Option<String>,
+  version: Option<String>,
+}
+
+// The query and the reader the path's account and the company it names make.
+async fn reading<'a>(
+  gate: &'a Gate,
+  account: &str,
+  asked: Result<Query<Asked>, QueryRejection>,
+) -> Result<(Judge<'a>, PathBuf, Reader, Option<String>), Refused> {
+  let Query(asked) = asked.map_err(|why| Refused::bad(why.body_text()))?;
+  let company = asked
+    .company
+    .map(|company| company.trim().parse().map_err(|_| Refused::bad("company is a unit's id")))
+    .transpose()?;
+  let judge = Judge::of(&gate.host.account)?;
+  let reader = judge.reader(account, company).await?;
+
+  Ok((judge, data_root(&gate.host)?, reader, asked.version))
+}
+
+async fn list(
+  State(gate): State<Gate>,
+  Path(account): Path<String>,
+  asked: Result<Query<Asked>, QueryRejection>,
+) -> Result<Json<CatalogueList>, Refused> {
+  let (judge, root, reader, _) = reading(&gate, &account, asked).await?;
+
+  view::list(judge, &root, &reader).await.map(Json)
+}
+
+async fn installed(
+  State(gate): State<Gate>,
+  Path(account): Path<String>,
+) -> Result<Json<CatalogueInstalledList>, Refused> {
+  let person = account.parse().map_err(|_| Refused::bad(format!("{account:?} is no account")))?;
+
+  Judge::of(&gate.host.account)?.ready(person).await?;
+
+  let items = view::installed(&data_root(&gate.host)?, &account)?;
+
+  Ok(Json(CatalogueInstalledList { items }))
+}
+
+async fn source(
+  State(gate): State<Gate>,
+  Path((account, app)): Path<(String, String)>,
+  asked: Result<Query<Asked>, QueryRejection>,
+) -> Result<Json<CatalogueSource>, Refused> {
+  let (judge, root, reader, version) = reading(&gate, &account, asked).await?;
+
+  view::source(judge, &root, &reader, &app, version.as_deref()).await.map(Json)
+}
+
+async fn picture(
+  State(gate): State<Gate>,
+  Path((account, app, sha256)): Path<(String, String, String)>,
+  asked: Result<Query<Asked>, QueryRejection>,
+) -> Result<Response, Refused> {
+  if !store::is_hash(&sha256) {
+    return Err(Refused::bad("sha256 is 64 lower-case hex digits"));
+  }
+
+  let (judge, root, reader, _) = reading(&gate, &account, asked).await?;
+  let (kind, bytes) = view::picture(judge, &root, &reader, &app, &sha256).await?;
+  let kind =
+    HeaderValue::from_str(&kind).map_err(|_| Refused::failed("the picture's type does not read"))?;
+  let headers = [
+    (header::CONTENT_TYPE, kind),
+    (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+    (
+      header::CONTENT_SECURITY_POLICY,
+      HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    ),
+    (header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable")),
+  ];
+
+  Ok((headers, bytes).into_response())
+}
+
+async fn seen(
+  State(gate): State<Gate>,
+  Path(account): Path<String>,
+  asked: Result<Query<Asked>, QueryRejection>,
+) -> Result<Json<CatalogueSeen>, Refused> {
+  let (_, root, reader, _) = reading(&gate, &account, asked).await?;
+
+  view::seen(&root, &reader).map(|at| Json(CatalogueSeen { at }))
+}
+
+// The requests to make a plugin a platform app: a platform administrator's, or the calling service's own reading.
+async fn requests(
+  State(gate): State<Gate>,
+  headers: HeaderMap,
+) -> Result<Json<CataloguePromotions>, Refused> {
+  if let Some(person) = named(&headers) {
+    let judge = Judge::of(&gate.host.account)?;
+    let person = person.parse().map_err(|_| Refused::bad(format!("{person:?} is no account")))?;
+
+    judge.ready(person).await?;
+
+    if !judge.is_admin(person).await? {
+      return Err(Refused::forbidden(
+        "The requests to make an app a platform app are a platform administrator's",
+      ));
+    }
+  }
+
+  let found = promotions(&data_root(&gate.host)?);
+
+  serde_json::from_value(json!({ "items": found }))
+    .map(Json)
+    .map_err(|why| Refused::failed(format!("a request does not read: {why}")))
+}
+
+/// `PUT /item-receiver`: the issuer's alone.
+pub(super) async fn item_receiver(
+  State(control): State<super::Control>,
+  Extension(caller): Extension<Caller>,
+  body: Bytes,
+) -> Result<StatusCode, HostError> {
+  caller.issuer()?;
+
+  let asked: ItemReceiver =
+    serde_json::from_slice(&body).map_err(|why| HostError::MalformedRequest(why.to_string()))?;
+
+  if let Some(why) = receiver::fault(&asked.address) {
+    return Err(HostError::MalformedRequest(why));
+  }
+
+  let root = data_root(&control.host).map_err(|why| HostError::Unwritable(why.message))?;
+
+  receiver::keep(&root, &asked).map_err(HostError::Unwritable)?;
+  Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /catalogue-handover`: the issuer's alone.
+pub(super) async fn handover(
+  State(control): State<super::Control>,
+  Extension(caller): Extension<Caller>,
+  body: Bytes,
+) -> Result<Json<CatalogueHandoverAnswer>, HostError> {
+  caller.issuer()?;
+
+  let asked: CatalogueHandover =
+    serde_json::from_slice(&body).map_err(|why| HostError::MalformedRequest(why.to_string()))?;
+  let root = data_root(&control.host).map_err(|why| HostError::Unwritable(why.message))?;
+
+  tokio::task::spawn_blocking(move || taking::take(&root, &asked))
+    .await
+    .map_err(|why| why.to_string())
+    .and_then(|taken| taken)
+    .map(Json)
+    .map_err(HostError::Unwritable)
+}

@@ -12,6 +12,7 @@ use std::time::Duration;
 use bmo_chain::{Designed, opens_to_anyone, read_designed};
 use bmo_tool::{Kept, Reach, Session, Withheld};
 
+use crate::catalogue::owners;
 use crate::chain::{
   CAPABILITY_RELATION, Chain, Held, NAMESPACE, Unwritten, capability_object, capability_subject,
 };
@@ -122,6 +123,12 @@ impl Account {
     }
   }
 
+  /// The account service as this unit asks it: the chain under its own key, and the relations; none where nothing
+  /// judges.
+  pub(crate) fn chains(&self) -> Option<(&bmo_chain::Chain, &Chain)> {
+    self.judging.as_ref().map(|judging| (&judging.callers, &judging.chain))
+  }
+
   /// Whether the account service judges here: console mode.
   pub fn judges(&self) -> bool {
     self.judging.is_some()
@@ -201,6 +208,10 @@ impl Account {
     };
     let mut seen: Option<Arc<Catalogue>> = None;
     let mut pause = judging.pace.first;
+
+    if let Some(data_root) = host.placed.registry.as_ref().and_then(|registry| registry.data_root()) {
+      judging.rows.owe(owners::rows(data_root));
+    }
 
     while !host.drain.is_stopping() {
       let catalogue = host.placed.current();

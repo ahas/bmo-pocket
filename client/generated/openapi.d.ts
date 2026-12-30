@@ -21,6 +21,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalogue-handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The catalogue's origins and list setting kept elsewhere, taken into the host's records; nothing is deleted (docs/catalogue.md, 「The handover」). */
+        put: operations["writeCatalogueHandover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue-promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every company's requests to make a plugin a platform app, for a platform administrator. */
+        get: operations["listCataloguePromotions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The company's catalogue as the account sees it (docs/api.md, 「The catalogue」). */
+        get: operations["listCatalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/apps/{appId}/pictures/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One picture of the plugin's listing, for a reader who sees the plugin. */
+        get: operations["readCataloguePicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/apps/{appId}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A version's source, for a reader who sees the plugin. */
+        get: operations["readCatalogueSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/installed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The personas and voices installed for the account. */
+        get: operations["listInstalledItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{account}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The account has looked at what was shared with it. */
+        post: operations["markCatalogueSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/claims": {
         parameters: {
             query?: never;
@@ -82,6 +201,23 @@ export interface paths {
         /** Readiness and version. */
         get: operations["listHealth"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/item-receiver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The receiver the host places items into, kept over its restarts (docs/catalogue.md, 「The receiver」). */
+        put: operations["writeItemReceiver"];
         post?: never;
         delete?: never;
         options?: never;
@@ -398,6 +534,563 @@ export interface components {
         CancelRequest: {
             reason?: string | null;
         };
+        /** @description CatalogueApp: a shared app as its reader sees it in their company's catalogue. */
+        CatalogueApp: {
+            approval: components["schemas"]["CatalogueApproval"];
+            /**
+             * @description Whether the entry is one of the platform's own built-in extensions, which no one installs or uninstalls.
+             * @default false
+             */
+            builtIn: boolean;
+            description: string;
+            /** @default {} */
+            descriptions: {
+                [key: string]: string;
+            };
+            /**
+             * @description The newest version's extension manifest, null where it carries none.
+             * @default null
+             */
+            extension: components["schemas"]["CatalogueExtension"] | null;
+            id: string;
+            /** @default null */
+            installed: components["schemas"]["CatalogueCopy"] | null;
+            /** Format: int64 */
+            installs: number;
+            key: string;
+            /** @description The kind of the one item it holds, `plugin` where it holds several. */
+            kind: string;
+            /**
+             * @description The maker's language, where the item names one.
+             * @default null
+             */
+            language: string | null;
+            /**
+             * @description What the newest version's bundle holds that is neither installed nor run.
+             * @default []
+             */
+            leftOut: components["schemas"]["CatalogueLeftOut"][];
+            /**
+             * @default {
+             *       "category": null,
+             *       "details": {},
+             *       "developer": null,
+             *       "icon": null,
+             *       "links": {},
+             *       "pictures": []
+             *     }
+             */
+            listing: components["schemas"]["CatalogueListing"];
+            /**
+             * @description The locales whose text a translation wrote.
+             * @default []
+             */
+            machine: string[];
+            maker: string;
+            may: components["schemas"]["CatalogueMay"];
+            /**
+             * @description The newest version's memory pack, empty where it carries none.
+             * @default []
+             */
+            memories: components["schemas"]["CatalogueLesson"][];
+            name: string;
+            /**
+             * @description For a built-in, whether its app stands on for the reader; null where the entry is no built-in's, since a
+             *     shared item's standing is told by its `installed` copy.
+             * @default null
+             */
+            on: boolean | null;
+            /**
+             * @description Where the store installed the item from outside the catalogue, null for one a person shared.
+             * @default null
+             */
+            origin: components["schemas"]["CatalogueOrigin"] | null;
+            owner: string;
+            /**
+             * @description The items the newest version holds.
+             * @default []
+             */
+            parts: components["schemas"]["CataloguePart"][];
+            permissions: components["schemas"]["PersonalAppPermissions"];
+            permissionsGrown: boolean;
+            /** @default null */
+            promotion: unknown;
+            /**
+             * @description Where the store installed the item from an outside skill registry, null for any other.
+             * @default null
+             */
+            registryOrigin: components["schemas"]["CatalogueRegistryOrigin"] | null;
+            review: components["schemas"]["CatalogueReview"];
+            /**
+             * @description How an MCP server is reached; none for any other kind.
+             * @default null
+             */
+            server: components["schemas"]["CatalogueServer"] | null;
+            /**
+             * Format: int64
+             * @description When it was first shared, or when a built-in was registered; 0 where that is not recorded.
+             * @default 0
+             */
+            sharedAt: number;
+            targets: unknown[];
+            /** @description The maker's language's title and description. */
+            title: string;
+            /**
+             * @description The text by locale, each locale it is written in.
+             * @default {}
+             */
+            titles: {
+                [key: string]: string;
+            };
+            updateWaiting: boolean;
+            version: string;
+            versions: components["schemas"]["CatalogueVersion"][];
+            /**
+             * Format: int64
+             * @default null
+             */
+            withdrawn: number | null;
+        };
+        /** @description CatalogueApproval: whether a head must approve the newest version before anybody installs it, and whether one did. */
+        CatalogueApproval: {
+            approved: boolean;
+            required: boolean;
+        };
+        /** @description CatalogueCopy: the reader's copy of a shared app: the version it stands on, and how it came (`self` or `unit`). */
+        CatalogueCopy: {
+            how: string;
+            version: string;
+        };
+        /**
+         * @description CatalogueExtension: the newest version's extension manifest as read (`docs/catalogue.md`, 「The extension
+         *     manifest」), its texts standing as the entry's title and description.
+         */
+        CatalogueExtension: {
+            /**
+             * @description What each contributed thing is, by contribution point and then by the name it stands under in `contributes`,
+             *     as read off the item's own files; a thing it could not tell is left out.
+             * @default {}
+             */
+            about: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /**
+             * @description Whether its maker marks it for adults.
+             * @default false
+             */
+            adult: boolean;
+            /** @default [] */
+            categories: string[];
+            /**
+             * @description What it contributes, by contribution point: each a list of its bundle's paths.
+             * @default {}
+             */
+            contributes: {
+                [key: string]: string[];
+            };
+            /** @default [] */
+            dependencies: string[];
+            /** @default {} */
+            engines: {
+                [key: string]: string;
+            };
+            /**
+             * @description An icon the showing screen draws by name, where the item carries no icon file of its own.
+             * @default null
+             */
+            iconName: string | null;
+            /**
+             * @description The icon's SVG text, where the manifest names one.
+             * @default null
+             */
+            iconSvg: string | null;
+            /**
+             * @description The members of a pack: other extensions installed with this one, each `<publisher>.<name>`.
+             * @default []
+             */
+            pack: string[];
+            /** @default null */
+            publisher: string | null;
+            /** @default null */
+            repository: string | null;
+            /** @default null */
+            version: string | null;
+        };
+        /**
+         * @description CatalogueHandover: `PUT /catalogue-handover`: the origins and the list setting kept elsewhere so far, handed to
+         *     the host; `indexes` is left out where no setting is kept.
+         */
+        CatalogueHandover: {
+            /** @default [] */
+            github: components["schemas"]["Handed"][];
+            indexes?: components["schemas"]["CatalogueIndexes"] | null;
+            /** @default [] */
+            registry: components["schemas"]["Handed2"][];
+        };
+        /** @description CatalogueHandoverAnswer: the counts of each kind handed over. */
+        CatalogueHandoverAnswer: {
+            github: components["schemas"]["HandoverCounts"];
+            indexes: components["schemas"]["HandoverCounts"];
+            registry: components["schemas"]["HandoverCounts"];
+        };
+        /** @description CatalogueIcon: an SVG's text, the name of an icon the screen draws, or a PNG or JPEG; one of the three. */
+        CatalogueIcon: {
+            name?: string | null;
+            picture?: components["schemas"]["CataloguePicture"] | null;
+            svg?: string | null;
+        };
+        /**
+         * @description CatalogueIndexList: a public plugin list an installation reads: a GitHub repository's address or an `https`
+         *     `.json` address, and whether it is read.
+         */
+        CatalogueIndexList: {
+            address: string;
+            on: boolean;
+        };
+        /**
+         * @description CatalogueIndexes: the public plugin lists read, and the owners and `<owner>/<name>` repositories this
+         *     installation leaves out of them.
+         */
+        CatalogueIndexes: {
+            blocked: string[];
+            lists: components["schemas"]["CatalogueIndexList"][];
+        };
+        /**
+         * @description CatalogueInstalled: a persona or voice installed for an account: the name it is chosen by (`item`), its titles
+         *     by locale, the plugin holding it and that plugin's icon.
+         */
+        CatalogueInstalled: {
+            app: string;
+            icon: components["schemas"]["CatalogueIcon"] | null;
+            item: string;
+            kind: string;
+            titles: {
+                [key: string]: string;
+            };
+        };
+        /** @description CatalogueInstalledList: what stands installed for an account. */
+        CatalogueInstalledList: {
+            items: components["schemas"]["CatalogueInstalled"][];
+        };
+        /**
+         * @description CatalogueLeftOut: something a bundle holds that there is no place for, so it is neither installed nor run:
+         *     a `hook`, a `command`, an `agent`, an `mcp` or an `lsp` server declaration.
+         */
+        CatalogueLeftOut: {
+            kind: string;
+            name: string;
+            /** @default  */
+            path: string;
+        };
+        /**
+         * @description CatalogueLesson: one lesson of a version's memory pack as its maker wrote it, which stands in the brain of every
+         *     agent a holder of a copy owns.
+         */
+        CatalogueLesson: {
+            /**
+             * @description Whether it stands before every turn.
+             * @default false
+             */
+            always: boolean;
+            /**
+             * Format: int64
+             * @description 1 to 10, where the maker gave one.
+             * @default null
+             */
+            importance: number | null;
+            key: string;
+            /**
+             * @description The matters that call for it, each in a node's words.
+             * @default []
+             */
+            matters: string[];
+            /**
+             * @description The situations that call for it, each in a brain node's words.
+             * @default []
+             */
+            situations: string[];
+            /** @description The instruction. */
+            text: string;
+            /** @description `tip` or `check`. */
+            type: string;
+        };
+        /** @description CatalogueLinks: the `https` addresses a listing names. */
+        CatalogueLinks: {
+            documentation?: string | null;
+            privacy?: string | null;
+            support?: string | null;
+            website?: string | null;
+        };
+        /**
+         * @description CatalogueList: the reader's company's catalogue as they see it: the targets they may share with, the apps, their
+         *     notices, and when they last looked.
+         */
+        CatalogueList: {
+            apps: components["schemas"]["CatalogueApp"][];
+            ceiling: string[];
+            company: string;
+            notices: components["schemas"]["CatalogueNotice"][];
+            /**
+             * Format: int64
+             * @default null
+             */
+            seenAt: number | null;
+        };
+        /** @description CatalogueListing: how a plugin presents itself beside its name and one-line description. */
+        CatalogueListing: {
+            /**
+             * @description What it is used for, none where its publisher names no category.
+             * @default null
+             */
+            category: string | null;
+            /**
+             * @description The long description by locale.
+             * @default {}
+             */
+            details: {
+                [key: string]: string;
+            };
+            /** @default null */
+            developer: string | null;
+            /** @default null */
+            icon: components["schemas"]["CatalogueIcon"] | null;
+            /** @default {} */
+            links: components["schemas"]["CatalogueLinks"];
+            /**
+             * @description The introduction pictures, in order.
+             * @default []
+             */
+            pictures: components["schemas"]["CataloguePicture"][];
+        };
+        /**
+         * @description CatalogueMay: what the reader may do with a shared app; `recall` and `turnOn` name the links they may do it at,
+         *     `unit:<id>` for a unit they head and `platform` for the administrator.
+         */
+        CatalogueMay: {
+            approve: boolean;
+            clone: boolean;
+            install: boolean;
+            promote: boolean;
+            recall: string[];
+            /**
+             * @description Whether the reader sets the listing and a locale's text: its owner, by relation.
+             * @default false
+             */
+            text: boolean;
+            /**
+             * @description Whether the reader asks for the other languages to be filled: the maker, the owner and a head of the maker's
+             *     home unit.
+             * @default false
+             */
+            translate: boolean;
+            turnOn: string[];
+            /**
+             * @description Whether the reader switches an item off and on for themselves at their own link: a built-in's own switch.
+             * @default false
+             */
+            turnOnOwn: boolean;
+            uninstall: boolean;
+            update: boolean;
+            withdraw: boolean;
+        };
+        /**
+         * @description CatalogueNotice: what the reader is told of: an app shared with them since they last looked (`shared`), a copy
+         *     waiting for them to confirm what it asks for (`update`), or a version waiting for their approval (`approval`).
+         */
+        CatalogueNotice: {
+            app: string;
+            /** Format: int64 */
+            at: number;
+            kind: string;
+        };
+        /**
+         * @description CatalogueOrigin: what the store installed of a company from a GitHub repository: the ref and commit the
+         *     installed version was pinned to, and the newest commit the store has seen upstream, with whether that makes an
+         *     update wait.
+         */
+        CatalogueOrigin: {
+            commit: string;
+            gitRef: string;
+            repository: string;
+            /** @default null */
+            upstream: string | null;
+            /** @default false */
+            waiting: boolean;
+        };
+        /**
+         * @description CataloguePart: one item a plugin's version holds: its kind (`app`, `skill`, `mcp`, `persona`, `system-prompt` or
+         *     `memory-pack` or `voice`), its folder in the bundle (empty where it is the whole bundle), its texts by locale,
+         *     what it asks for, the tools it serves, the events a skill runs commands on and, for a voice, what is shown of it.
+         */
+        CataloguePart: {
+            /** @default {} */
+            descriptions: {
+                [key: string]: string;
+            };
+            /** @default [] */
+            hooks: string[];
+            kind: string;
+            name: string;
+            /** @default  */
+            path: string;
+            permissions: components["schemas"]["PersonalAppPermissions"];
+            /** @description The name a persona of a kept version is chosen by once installed; a preview names none. */
+            piece?: string | null;
+            /**
+             * @description How an MCP server is reached, told for the newest version's alone.
+             * @default null
+             */
+            server: components["schemas"]["CatalogueServer"] | null;
+            /** @default {} */
+            titles: {
+                [key: string]: string;
+            };
+            /** @default [] */
+            tools: components["schemas"]["CataloguePartTool"][];
+            /** @description What is shown of a voice. */
+            voice?: components["schemas"]["CataloguePartVoice"] | null;
+        };
+        /** @description CataloguePartTool: one tool an item serves. */
+        CataloguePartTool: {
+            /** @default  */
+            description: string;
+            name: string;
+            /** @default null */
+            title: string | null;
+        };
+        /**
+         * @description CataloguePartVoice: what a voice is shown by before it is installed: the language it speaks, where it comes from,
+         *     the terms it is used under, the files fetched for it and the repository they are fetched from.
+         */
+        CataloguePartVoice: {
+            /** @default [] */
+            files: components["schemas"]["CataloguePartVoiceFile"][];
+            license: string;
+            licenseUrl?: string | null;
+            repository?: string | null;
+            source: string;
+            speaks: string;
+        };
+        /** @description CataloguePartVoiceFile: one file a voice is fetched as. */
+        CataloguePartVoiceFile: {
+            /** Format: uint64 */
+            bytes: number;
+            name: string;
+        };
+        /**
+         * @description CataloguePicture: a picture a listing names, its bytes read by its hash; `type` is `image/png`, `image/jpeg` or
+         *     `image/svg+xml`, and an SVG may give no size.
+         */
+        CataloguePicture: {
+            /** Format: uint32 */
+            height?: number | null;
+            sha256: string;
+            type: string;
+            /** Format: uint32 */
+            width?: number | null;
+        };
+        /** @description CataloguePromotion: one request to make a shared app a platform app. */
+        CataloguePromotion: {
+            /** Format: int64 */
+            at: number;
+            by: string;
+            company: string;
+            id: string;
+            maker: string;
+            note: string;
+            title: string;
+        };
+        /** @description CataloguePromotions: every company's requests to make a shared app a platform app, newest first. */
+        CataloguePromotions: {
+            items: components["schemas"]["CataloguePromotion"][];
+        };
+        /**
+         * @description CatalogueRegistryOrigin: what the store installed of a company from an outside registry: the pinned version and
+         *     source hash, the verdict, and the newest version seen upstream, with whether that makes an update wait.
+         */
+        CatalogueRegistryOrigin: {
+            publisher: string;
+            registry: string;
+            slug: string;
+            sourceHash: string;
+            /** @default null */
+            upstream: string | null;
+            verdict: string;
+            version: string;
+            /** @default false */
+            waiting: boolean;
+        };
+        /** @description CatalogueReview: a version's review report: `pending`, `written` with its text, or `failed` with why. */
+        CatalogueReview: {
+            /**
+             * Format: int64
+             * @default null
+             */
+            at: number | null;
+            /** @default null */
+            report: string | null;
+            state: string;
+        };
+        /** @description CatalogueSeen: when the reader last looked at what was shared with them. */
+        CatalogueSeen: {
+            /** Format: int64 */
+            at: number;
+        };
+        /**
+         * @description CatalogueServer: how a shared MCP server is reached, read off its newest version's `mcp.toml`: `local`, its
+         *     `command`; or `remote`, its `url`, its `auth` (`none`, `bearer` or `header`), the `header` it is sent in and the
+         *     name of the `secret` each receiver holds, never its value.
+         */
+        CatalogueServer: {
+            /** @default null */
+            auth: string | null;
+            /** @default null */
+            command: string[] | null;
+            /** @default null */
+            header: string | null;
+            /** @default null */
+            secret: string | null;
+            transport: string;
+            /** @default null */
+            url: string | null;
+        };
+        /** @description CatalogueSource: a version's source, checked against the hash recorded as it was shared, every file by its path. */
+        CatalogueSource: {
+            files: {
+                [key: string]: string;
+            };
+            sourceHash: string;
+            version: string;
+        };
+        /**
+         * @description CatalogueVersion: one version of a shared app: when it was shared, its source hash, what it asks for beyond its
+         *     own folders, and its review report's state and text.
+         */
+        CatalogueVersion: {
+            /**
+             * @description What its bundle holds that is neither installed nor run.
+             * @default []
+             */
+            leftOut: components["schemas"]["CatalogueLeftOut"][];
+            /**
+             * @description Its memory pack, empty where it carries none.
+             * @default []
+             */
+            memories: components["schemas"]["CatalogueLesson"][];
+            /**
+             * @description The items it holds.
+             * @default []
+             */
+            parts: components["schemas"]["CataloguePart"][];
+            permissions: components["schemas"]["PersonalAppPermissions"];
+            review: components["schemas"]["CatalogueReview"];
+            /** Format: int64 */
+            sharedAt: number;
+            sourceHash: string;
+            version: string;
+        };
         /**
          * @description The answer to a claim: the entry that claims the address and the arguments it reads it with, where the
          *     session holds the entry and its grant; why not, where it does not.
@@ -453,6 +1146,63 @@ export interface components {
         Granted: {
             resource: string;
         };
+        /** @description One origin handed over, of an item of a company. */
+        Handed: {
+            account: string;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            checkedAt: number;
+            commit: string;
+            /** Format: int64 */
+            company: number;
+            gitRef: string;
+            item: string;
+            /** @default false */
+            listed: boolean;
+            repository: string;
+            /** @default  */
+            upstream: string;
+            /** @default false */
+            waiting: boolean;
+        };
+        /** @description One origin handed over, of an item of a company. */
+        Handed2: {
+            account: string;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            checkedAt: number;
+            /** Format: int64 */
+            company: number;
+            item: string;
+            publisher: string;
+            registry: string;
+            slug: string;
+            sourceHash: string;
+            /** @default  */
+            upstream: string;
+            verdict: string;
+            version: string;
+            /** @default false */
+            waiting: boolean;
+        };
+        /**
+         * @description What became of one kind of thing handed over: `given` of them, `held` as given, `kept` where the host's own
+         *     stood against it, and `missing` where no such item stands.
+         */
+        HandoverCounts: {
+            /** Format: uint64 */
+            given: number;
+            /** Format: uint64 */
+            held: number;
+            /** Format: uint64 */
+            kept: number;
+            /** Format: uint64 */
+            missing: number;
+        };
         /**
          * @description What `GET /health` answers: whether the host is ready, why not where it is not, its version, and how many calls
          *     stand in hand and which: those a stop of the host would wait on, and those the hosts stopped before it still end.
@@ -465,6 +1215,10 @@ export interface components {
             ready: boolean;
             reason: string | null;
             version: string;
+        };
+        /** @description The receiver the host places items into: the address it is called at. */
+        ItemReceiver: {
+            address: string;
         };
         /**
          * @description One asynchronous call the host keeps, as `GET /use/{id}` answers it: the request as it was asked, its state, and
@@ -560,6 +1314,11 @@ export interface components {
              * @description At most this many namespaces.
              */
             limit?: number | null;
+        };
+        /** @description What a personal app's manifest asks for beyond its own folders. */
+        PersonalAppPermissions: {
+            network: string[];
+            secrets: string[];
         };
         /** @description One personal tool's screen, as a console attaches it for its owner. */
         PersonalScreen: {
@@ -1003,6 +1762,521 @@ export interface operations {
             };
         };
     };
+    writeCatalogueHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueHandover"];
+            };
+        };
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueHandoverAnswer"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "bad-request";
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
+                    };
+                };
+            };
+        };
+    };
+    listCataloguePromotions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CataloguePromotions"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "bad-request";
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
+                    };
+                };
+            };
+        };
+    };
+    listCatalogue: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueList"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "bad-request";
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
+                    };
+                };
+            };
+        };
+    };
+    readCataloguePicture: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+                /** @description The plugin's id in the company's catalogue. */
+                appId: string;
+                /** @description The picture's hash. */
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file's bytes, of the media type its extension names. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "bad-request";
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
+                    };
+                };
+            };
+        };
+    };
+    readCatalogueSource: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+                /** @description The newest where left out. */
+                version?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+                /** @description The plugin's id in the company's catalogue. */
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueSource"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "bad-request";
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
+                    };
+                };
+            };
+        };
+    };
+    listInstalledItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueInstalledList"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "bad-request";
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
+                    };
+                };
+            };
+        };
+    };
+    markCatalogueSeen: {
+        parameters: {
+            query?: {
+                /** @description The company an administrator reads. */
+                company?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account, a user's id. */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueSeen"];
+                };
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "bad-request";
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
+                    };
+                };
+            };
+        };
+    };
     createClaim: {
         parameters: {
             query?: never;
@@ -1203,6 +2477,76 @@ export interface operations {
                     "application/json": components["schemas"]["WireError"] & {
                         /** @enum {unknown} */
                         code?: "unauthorized";
+                    };
+                };
+            };
+        };
+    };
+    writeItemReceiver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemReceiver"];
+            };
+        };
+        responses: {
+            /** @description Done; no body. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused or failed: bad-request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "bad-request";
+                    };
+                };
+            };
+            /** @description Refused or failed: unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "unauthorized";
+                    };
+                };
+            };
+            /** @description Refused or failed: forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "forbidden";
+                    };
+                };
+            };
+            /** @description Refused or failed: failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"] & {
+                        /** @enum {unknown} */
+                        code?: "failed";
                     };
                 };
             };

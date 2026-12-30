@@ -686,6 +686,22 @@ A session the host issues and keeps standing itself, for a process that calls en
 - **A schedule whose pattern names no time to come is not listed,** since the host will make no call of it.
 - **A token sees a schedule** where it sees the schedule's entry.
 
+## The catalogue
+
+`GET /catalogue/{account}`, `/installed`, `/apps/{appId}/source`, `/apps/{appId}/pictures/{sha256}`,
+`POST /catalogue/{account}/seen` and `GET /catalogue-promotions` stand on the control socket and under the console
+face alike; `PUT /item-receiver` and `PUT /catalogue-handover` on the control socket, the issuer's alone
+(`docs/catalogue.md`, 「The receiver」 and 「The handover」).
+
+- **Who may call:** the issuer's or the console's token; a tool session, for its own account; or a unit's key that
+  holds `viewer` (to read) or `editor` (to write) on `pocket/host:root` and acts for the path's account. A person
+  named in `Owner-Key` is the path's account, else 403 `forbidden`. A removal here asks no `admin`.
+- **Refusals** answer `{ "code", "error" }`; beside the host's own codes: `not-found`, `other-company`,
+  `forbidden`, `access-unchecked` (503, the account service did not answer) and `no-receiver` (503).
+- **`no-receiver`** says the host cannot serve the catalogue yet, and a caller goes on where it was served before:
+  no receiver is registered, or the account service does not yet let this host act for the person
+  (`act_for` on `web/user:<id>`) or read the account model (`viewer` on `web/account-model:root`).
+
 ## The variables
 
 | Variable | Read by | Meaning |

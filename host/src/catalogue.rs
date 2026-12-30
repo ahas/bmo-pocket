@@ -10,6 +10,7 @@ use std::{fs, io};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use bmo_pocket_client::catalogue::{RegistryRow, RepositoryRow};
 use bmo_tool::manifest::{APP_KEY_MOST, AppPart, LOCALES, MANIFEST, Text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -20,13 +21,21 @@ use crate::files::{self, Locked};
 use crate::records::{now_ms, sha256_hex};
 use crate::registry::{owner_name, version_name};
 
+mod builtins_view;
 mod bundle;
 mod foreign;
+pub mod handover;
 pub mod index;
+pub mod judge;
 pub(crate) mod listing;
+pub(crate) mod owners;
 pub(crate) mod picture;
 pub mod public;
+pub mod receiver;
+pub mod refused;
 pub mod repository;
+pub mod store;
+pub mod view;
 mod voice;
 
 pub(crate) use bundle::front_matter_description;
@@ -207,6 +216,12 @@ pub struct Record {
   pub installs: BTreeMap<String, Install>,
   #[serde(default)]
   pub promotion: Option<Promotion>,
+  /// The GitHub repository the plugin was installed from, none where it came from none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub origin: Option<store::Sourced<RepositoryRow>>,
+  /// The outside registry the plugin was installed from, none where it came from none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub registry_origin: Option<store::Sourced<RegistryRow>>,
   pub shared_at: u64,
   pub updated_at: u64,
 }
@@ -672,6 +687,8 @@ pub fn share(
     withdrawn: None,
     installs: BTreeMap::new(),
     promotion: None,
+    origin: None,
+    registry_origin: None,
     shared_at: now,
     updated_at: now,
   });
@@ -896,6 +913,30 @@ pub fn set_listing(
   catalogue.put(&mut record)?;
   catalogue.drop_pictures(&record, said);
   Ok(record)
+}
+
+/// The host's own word of the repository the plugin came from, none taking it away.
+pub fn set_origin(
+  catalogue: &Catalogue,
+  id: &str,
+  origin: Option<RepositoryRow>,
+) -> Result<Record, String> {
+  catalogue.change(id, |record| {
+    record.origin = Some(store::Sourced::own(origin));
+    Ok(())
+  })
+}
+
+/// The same for the outside registry it came from.
+pub fn set_registry_origin(
+  catalogue: &Catalogue,
+  id: &str,
+  origin: Option<RegistryRow>,
+) -> Result<Record, String> {
+  catalogue.change(id, |record| {
+    record.registry_origin = Some(store::Sourced::own(origin));
+    Ok(())
+  })
 }
 
 /// The app withdrawn: no new install from now; every copy goes on.

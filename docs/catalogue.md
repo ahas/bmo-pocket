@@ -413,3 +413,49 @@
   regardless, so the list's repository stays active.
 - **A run that cannot search whole writes nothing.** A repository the search leaves out is dropped only where it is
   gone, private, blocked or no longer carries the topic.
+
+## Who sees what
+
+A company's catalogue is judged at each call by the account service; nothing of a person's place or rights is kept.
+
+- A plugin is seen by its maker, its owner, a head of the maker's home unit, whoever a target takes in, whoever
+  holds a copy, and a platform administrator, who names the company read.
+- The owner of a plugin is the relation `owner` on `pocket/plugin:<company>-<id>`, written from the record; whoever
+  holds `editor` there sets its listing.
+
+## The receiver
+
+Items installed for a person are kept by another service, which registers itself with `PUT /item-receiver`
+(`{ "address" }`, an `http` address of this machine); the address is kept in `tool-host/receiver.json`. The host
+calls it with its own key:
+
+- `POST /installed-items/{account}/{appId}/check`: whether `parts` could be placed.
+- `.../place`: the copy moved onto `version`: its `hash`, the bundle's `files`, that version's `parts`, the parts of
+  `every` version, the memory pack's `lessons`, and `first` where the account holds no copy.
+- `.../remove`, `.../adopt`: the copy taken away, or its items made the account's own (`key`, `every`).
+- `.../settle`: the `lessons` and voices held for the account set to the installed copy.
+- `GET /own-items/{account}/{kind}/{name}`: the files of an item of the account's own, to share it.
+- `POST /review-runs` and `POST /translation-runs`: a model's review of a text, and its translation.
+
+A refusal of the receiver's (status, code and sentence) reaches the caller as it was said.
+
+## The handover
+
+`PUT /catalogue-handover` takes the repository and registry origins and the public lists' setting kept elsewhere
+so far; it is sent again and again. Which side wins, per item:
+
+- The host holds none, or one it was handed: the row is taken.
+- The host wrote its own since: the host's stands, unless the row differs from the one handed before, which is a
+  change made where it was kept before: it is taken and logged. A look upstream (`checkedAt`, `upstream`,
+  `waiting`) is no change.
+- The host removed it: it stays removed, and a changed row is logged.
+- The list setting goes by the same rule, its additions, switches and removals merged into the host's own.
+- A handover of fewer rows deletes nothing, and a row whose plugin does not stand is counted `missing`. What was
+  handed over is kept in `tool-host/catalogue-store/handed-over.json`. A setting no longer handed over at all leaves
+  the one taken standing.
+
+## The public lists on disk
+
+Under `tool-host/catalogue-store/`: `lists.json`, the setting (the default stands in `host/src/catalogue/lists.toml`);
+`read/`, each list's file as last read; `pictures/`, the pictures read off them, the longest unread dropped past
+`kept_bytes`.

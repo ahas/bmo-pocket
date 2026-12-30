@@ -13,6 +13,7 @@ use mcp_host::async_calls::{AsyncCalls, WakeTries};
 use mcp_host::handler::Host;
 use mcp_host::placed::Placed;
 use mcp_host::records::Records;
+use mcp_host::registry::Registry;
 use mcp_host::schedule::Schedules;
 use mcp_host::server::{self, Screen};
 use serde_json::Value;
@@ -115,6 +116,20 @@ impl Fixture {
 
   /// The same, the host judging as `account` says.
   pub fn judged_by(manifest: &str, account: Account) -> Self {
+    Self::standing(manifest, account, false)
+  }
+
+  /// A host with a data root of its own, judging as `account` says: what keeps files there is served.
+  pub fn rooted(account: Account) -> Self {
+    Self::standing(MANIFEST_TEXT, account, true)
+  }
+
+  /// The data root of a `rooted` host.
+  pub fn data_root(&self) -> PathBuf {
+    self.dir.path().join("data")
+  }
+
+  fn standing(manifest: &str, account: Account, rooted: bool) -> Self {
     let dir = tempfile::tempdir().unwrap();
     let sockets = tempfile::Builder::new().prefix("ct").tempdir_in("/tmp").unwrap();
     let placed = dir.path().join("tools/almanac").join(PLACED);
@@ -124,7 +139,11 @@ impl Fixture {
     std::fs::write(placed.join("note.json"), SCHEMA).unwrap();
     std::fs::write(placed.join("almanac.py"), SCRIPT).unwrap();
 
-    let placed = Placed::new(Some(dir.path().join("tools")), sockets.path().to_owned());
+    let mut placed = Placed::new(Some(dir.path().join("tools")), sockets.path().to_owned());
+
+    if rooted {
+      placed = placed.registered(Registry::of(&dir.path().join("data")));
+    }
 
     placed.reread();
 

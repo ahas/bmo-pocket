@@ -11,11 +11,11 @@ use std::time::Instant;
 
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{Extension, Path, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, Extension, Path, Query, Request, State};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use bmo_pocket_client::{
   CallInHand, CancelRequest, Claim, ClaimRequest, Health, Line, NameQuery, Namespace, NamespacePage,
@@ -36,6 +36,7 @@ use crate::records::{Reach, Records};
 use crate::schedule::Schedules;
 use crate::screens::{self, ScreenFiles, read_screen};
 
+mod catalogue;
 mod console;
 mod events;
 mod tools_face;
@@ -979,6 +980,7 @@ pub fn control(
   calls: Arc<AsyncCalls>,
   issuer: String,
 ) -> Router {
+  let catalogue = catalogue::routes(records.clone(), host.clone(), &issuer);
   let gate = (records.clone(), Arc::<str>::from(issuer), host.clone());
   let state = Control {
     records,
@@ -1009,8 +1011,14 @@ pub fn control(
     .route("/uses", get(use_page))
     .route("/uses/{id}/cancel", post(cancel_use))
     .route("/calls/{id}/cancel", post(cancel_call))
+    .route("/item-receiver", put(catalogue::item_receiver))
+    .route(
+      "/catalogue-handover",
+      put(catalogue::handover).layer(DefaultBodyLimit::max(catalogue::BODY_MOST)),
+    )
     .fallback(unknown_route)
     .method_not_allowed_fallback(method_not_allowed)
     .layer(middleware::from_fn_with_state(gate, authorise_control))
     .with_state(state)
+    .merge(catalogue)
 }

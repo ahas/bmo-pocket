@@ -13,6 +13,7 @@ pub use bmo_tool::{Granted, Runner, Session, SessionRequest};
 pub use client::{Failure, Pocket, default_socket};
 pub use error::{ErrorCode, WireError};
 pub use openapi::{openapi, openapi_json};
+pub use wire::catalogue;
 pub use wire::{
   Booked, CallInHand, CancelRequest, Claim, ClaimRequest, Connection, Event, EventKind, EventPage,
   EventQuery, Health, KeptCall, Line, LineTaken, Listing, NameQuery, Namespace, NamespacePage,
