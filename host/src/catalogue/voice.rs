@@ -74,6 +74,8 @@ struct ReadingTable {
   #[serde(rename = "breaths")]
   _breaths: Option<bool>,
   gain_db: Option<f64>,
+  speed: Option<f64>,
+  pauses: Option<f64>,
   #[serde(default)]
   names: Vec<NameRow>,
 }
@@ -223,6 +225,8 @@ impl ReadingTable {
       ("temperature", self.temperature, 0.1, 1.0),
       ("top_p", self.top_p, 0.1, 1.0),
       ("gain_db", self.gain_db, -24.0, 24.0),
+      ("speed", self.speed, 0.7, 1.5),
+      ("pauses", self.pauses, 0.1, 1.0),
     ] {
       if given.is_some_and(|number| !(least..=most).contains(&number)) {
         return Err(format!(

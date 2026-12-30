@@ -83,8 +83,9 @@
     written in; `speaks`, the tag of the language it speaks; `source`, where it comes from, and `license`, the terms of
     its use, both required; and `license_url`, an `https` address;
   - `[reading]`, how it is read after its reference clip: `reference_words`, the words the clip says, required;
-    `temperature` and `top_p`, 0.1 to 1; `breaths`, true or false; `gain_db`, -24 to 24; and `names`, each what is
-    `written` with a `latin` or `other` reading, and `address`, true or false;
+    `temperature` and `top_p`, 0.1 to 1; `breaths`, true or false; `gain_db`, -24 to 24; `speed`, 0.7 to 1.5;
+    `pauses`, 0.1 to 1; and `names`, each what is `written` with a `latin` or `other` reading, and `address`,
+    true or false;
   - `[[file]]`: `name`, `reference.wav`, required, of at most 20 MiB, or `adapter.safetensors`, of at most 100 MiB,
     each once; `path`, from the repository's root; `sha256`, in lower-case hex; and `bytes`;
   - `[origin]`, where it is given: `repository`, `https://github.com/<owner>/<name>`, and `commit`, its 40 hex digits.

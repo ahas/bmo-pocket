@@ -1248,6 +1248,8 @@ license_url = "https://example.com/terms"
 [reading]
 reference_words = "The morning is quiet."
 temperature = 0.7
+speed = 1.2
+pauses = 0.5
 names = [{ written = "BMO", latin = "Beemo" }]
 
 [[file]]
@@ -1329,6 +1331,8 @@ fn a_voice_without_its_source_or_terms_or_naming_what_it_may_not_is_refused() {
     ("speaks = \"en\"", "speaks = \"en\"\ncolour = \"red\"", "unknown field"),
     ("[reading]", "[effect]\nfilter = \"anull\"\n\n[reading]", "unknown field"),
     ("temperature = 0.7", "temperature = 2.0", "reading.temperature"),
+    ("speed = 1.2", "speed = 1.6", "reading.speed"),
+    ("pauses = 0.5", "pauses = 0.05", "reading.pauses"),
     (", latin = \"Beemo\"", "", "reading.names"),
     ("audio/calm.wav", "../calm.wav", "inside the repository"),
     ("audio/calm.wav", "/audio/calm.wav", "inside the repository"),
