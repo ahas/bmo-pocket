@@ -484,7 +484,7 @@ async fn health(State(state): State<Control>) -> Json<Health> {
 
 /// The paragraph on finding and using tools a session's system prompt carries (docs/toolbook.md, 「The rules a
 /// prompt carries」), built into the host so the text served is the version's own.
-pub const DISCIPLINE: &str = include_str!("../../prompts/tool-use.md");
+pub const DISCIPLINE: &str = include_str!("../../deploy/guidance/tool-use.md");
 
 async fn discipline() -> Response {
   ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], DISCIPLINE).into_response()

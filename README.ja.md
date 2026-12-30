@@ -20,13 +20,12 @@
 |---|---|
 | `client/` | 制御ソケットのクライアントです。`docs/openapi.json` を生成する Rust クレート `bmo-pocket-client` と、そこから生成される TypeScript の型パッケージ `@bmo/pocket-client` があります |
 | `console/` | ホストの画面をまとめたコンソールバンドル `bmo-pocket-console` です。取り込んだ固定の bmo-ui リリースの上に作られ、コンソール画面が配信するファイルとしてビルドされます。マニフェストに関するホストの宣言もここにあります(`docs/api.md`、「The console face」) |
-| `deploy/` | デプロイがデプロイツリーからリンクするホストのユーザーユニット `bmo-mcp-host.service` です |
+| `deploy/` | デプロイがデプロイツリーからリンクするホストのユーザーユニット `bmo-mcp-host.service` です、および `guidance/` の `tool-use.md`。ホストが配信しブレインに宣言するプロンプトテキストで、セッションのシステムプロンプトに含まれる、ツールの探し方と使い方の段落です |
 | `docs/` | 正典となるドキュメントです。ツールの作り方(`authoring.md`)、ホスト(`mcp-host.md`)、ツールブック(`toolbook.md`)、レジストリ(`registry.md`)、会社内で共有された個人アプリのカタログ(`catalogue.md`)、プラグインの公開と公開一覧の運営(`publishing.md`)、他のすべてのユニットが合わせる境界(`api.md`)とその OpenAPI ドキュメント(`openapi.json`)があります |
 | `examples/` | Rust、TypeScript、Python でそれぞれ書かれた例のツールで、リポジトリのテストがそれぞれを登録して呼び出します |
 | `host/` | ツールホスト `mcp-host` とコマンド `bmo-pocket`(レジストリのサブコマンドと `mcp`)で、テストは `host/tests/` にあります |
 | `index-repository/` | 公開プラグイン一覧リポジトリの中身すべてです。一覧を作って公開するワークフロー、`index.toml`、通報フォーム、README があります（`docs/publishing.md`） |
 | `plugin/` | ハーネスプラグイン `bmo-pocket-plugin` です。`bmo-pocket mcp` が提供する MCP サーバーと `bmo-pocket` スキルがあります |
-| `prompts/` | ホストが配信するプロンプトテキスト `tool-use.md` です。セッションのシステムプロンプトに含まれる、ツールの探し方と使い方の段落です |
 | `sdk/` | ツール SDK です。ホストが読む呼び出しプロトコルとマニフェストスキーマを持つ `bmo-tool` クレート `sdk/contract/`、そして TypeScript や Python のツールがインポートするヘルパー `sdk/ts-kit/` と `sdk/py-kit/` があります |
 | `tests/` | リポジトリ全体にまたがる検査と、インストール済みの CLI がホストから読み取る内容にホストを合わせる `tests/host-contract/` があります |
 

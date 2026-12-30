@@ -8,3 +8,13 @@ type = "tip"
 situations = ["a tool that is missing, or a task repeated by hand"]
 always = true
 text = "Check pocket_tools first; otherwise make a tool as the bmo-pocket authoring skill says."
+
+# This service's share of the agents' prompts: each piece stands where the composer's place of the name `part`
+# is, among other holders' pieces by `order`.
+
+[[prompt]]
+key = "pocket.tool-use"
+line = "chat"
+part = "disciplines"
+order = 20
+file = "guidance/tool-use.md"

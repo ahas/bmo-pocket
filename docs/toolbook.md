@@ -67,7 +67,7 @@
   - long work is not waited on: `bmo use <tool> --async` starts it, its result comes back as a message, and the
     session goes on rather than calling again to see whether it is done;
   - a refusal of the arguments carries the tool's schema, so the session mends them and calls once more.
-- **It is one English paragraph under a heading,** kept as `prompts/tool-use.md` and built into the host, so the
+- **It is one English paragraph under a heading,** kept as `deploy/guidance/tool-use.md` and built into the host, so the
   text a host serves is the text of the version it runs. It moves no running session's prefix: an issuer reads it
   when it builds a session's prompt.
 
