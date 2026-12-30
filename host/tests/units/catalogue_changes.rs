@@ -72,8 +72,9 @@ async fn shelved(stand: &StandIn) -> (Fixture, Shelf) {
 
 async fn posted(socket: &std::path::Path, path: &str, person: &str, body: Value) -> (u16, Value) {
   let headers: &[(&str, &str)] = &[("owner-key", person)];
-  let reply =
-    request_with(socket, Method::POST, path, Some("console-key"), Some(&body), headers).await.unwrap();
+  let reply = request_with(socket, Method::POST, path, Some("console-key"), Some(&body), headers)
+    .await
+    .unwrap();
 
   (reply.status.as_u16(), serde_json::from_slice(&reply.body).unwrap_or(Value::Null))
 }
@@ -99,7 +100,10 @@ fn share_app(data_root: &std::path::Path, version: &str, more: &str, extension: 
     unit: "2",
     version,
     targets: json!([{ "company": true }]),
-    bundle: Bundle { files, pictures: None },
+    bundle: Bundle {
+      files,
+      pictures: None,
+    },
     review_required: false,
     language: None,
     repository_name: None,

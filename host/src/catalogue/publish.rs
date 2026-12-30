@@ -16,7 +16,8 @@ use super::refused::Refused;
 use super::shop::Shop;
 use super::view::{self, MCP, PERSONA, SKILL, VOICE, on_pc};
 use super::{
-  Bundle, FALLBACK_LANGUAGE, LOCALES, ListingEdit, Record, Share, app_name, keep, owners, review, skill_name,
+  Bundle, FALLBACK_LANGUAGE, LOCALES, ListingEdit, Record, Share, app_name, keep, owners, review,
+  skill_name,
 };
 
 const APP: &str = "app";
@@ -358,7 +359,9 @@ async fn needs(
     return Ok(all);
   }
 
-  Err(Refused::bad(format!("{target} is no target: team, heads, company, a person, a group or a unit")))
+  Err(Refused::bad(format!(
+    "{target} is no target: team, heads, company, a person, a group or a unit"
+  )))
 }
 
 fn outside(what: String) -> Refused {
@@ -452,7 +455,12 @@ fn asking(asked: &CatalogueShare) -> Result<Asking<'_>, Refused> {
 }
 
 // The items' files as the plugin's bundle holds them.
-async fn bundle(shop: &Shop, records: &[Record], account: &str, asked: &Asking<'_>) -> Result<Bundle, Refused> {
+async fn bundle(
+  shop: &Shop,
+  records: &[Record],
+  account: &str,
+  asked: &Asking<'_>,
+) -> Result<Bundle, Refused> {
   let mut items = Vec::new();
 
   for part in &asked.parts {
@@ -471,7 +479,10 @@ async fn bundle(shop: &Shop, records: &[Record], account: &str, asked: &Asking<'
     _ => filed(asked.name, items, kept)?,
   };
 
-  Ok(Bundle { files, pictures: None })
+  Ok(Bundle {
+    files,
+    pictures: None,
+  })
 }
 
 // The maker's version kept in the catalogue, its settings declared on the chain.
@@ -525,7 +536,9 @@ pub(super) async fn offer_to_company(judge: Judge<'_>, key: &str, maker: &Place)
 
   match written.status {
     status if (200..300).contains(&status) => Ok(()),
-    403 => Err(Refused::forbidden(format!("the account service lets nobody offer {key} in this person's name"))),
+    403 => Err(Refused::forbidden(format!(
+      "the account service lets nobody offer {key} in this person's name"
+    ))),
     409 => Err(Refused::new(
       http::StatusCode::CONFLICT,
       "recalled",

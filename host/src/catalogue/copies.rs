@@ -18,7 +18,8 @@ use super::view::{self, CONTENT, INSTALL, approved, on_pc, part_wire, setting};
 use super::{Catalogue, Part, Record, Version};
 
 // One change of an account's copy of one plugin at a time.
-static HELD: LazyLock<Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+static HELD: LazyLock<Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+  LazyLock::new(Default::default);
 
 async fn hold(account: &str, id: &str) -> OwnedMutexGuard<()> {
   let held = HELD
@@ -36,7 +37,10 @@ fn conflict(code: &'static str, why: String) -> Refused {
 }
 
 fn latest_of(record: &Record) -> Result<&Version, Refused> {
-  record.versions.last().ok_or_else(|| Refused::not_found(format!("the app {} has no version", record.id)))
+  record
+    .versions
+    .last()
+    .ok_or_else(|| Refused::not_found(format!("the app {} has no version", record.id)))
 }
 
 fn version_of<'a>(record: &'a Record, version: &str) -> Result<&'a Version, Refused> {
@@ -80,7 +84,9 @@ async fn record_now(catalogue: &Catalogue, id: &str) -> Result<Record, Refused> 
   let (catalogue, id) = (catalogue.clone(), id.to_owned());
 
   view::blocking(move || {
-    catalogue.get(&id).ok_or_else(|| Refused::not_found(format!("the catalogue holds no app {id}")))
+    catalogue
+      .get(&id)
+      .ok_or_else(|| Refused::not_found(format!("the catalogue holds no app {id}")))
   })
   .await
 }
@@ -88,7 +94,8 @@ async fn record_now(catalogue: &Catalogue, id: &str) -> Result<Record, Refused> 
 async fn record_uninstalled(catalogue: &Catalogue, id: &str, account: &str) -> Result<(), Refused> {
   let (catalogue, id, account) = (catalogue.clone(), id.to_owned(), account.to_owned());
 
-  view::blocking(move || super::uninstall(&catalogue, &id, &account).map_err(Refused::app).map(|_| ())).await
+  view::blocking(move || super::uninstall(&catalogue, &id, &account).map_err(Refused::app).map(|_| ()))
+    .await
 }
 
 // The version's files as the catalogue keeps them.
@@ -204,7 +211,10 @@ async fn write_own(judge: Judge<'_>, record: &Record, person: i64, on: bool) -> 
 
   match written.status {
     status if (200..300).contains(&status) => Ok(()),
-    409 => Err(conflict("locked", format!("the person's organisation keeps the app {} as it set it", record.id))),
+    409 => Err(conflict(
+      "locked",
+      format!("the person's organisation keeps the app {} as it set it", record.id),
+    )),
     403 => Err(Refused::forbidden(format!("the app {} is not the person's to switch", record.id))),
     _ => Err(Refused::unchecked()),
   }
@@ -220,7 +230,10 @@ async fn own_is_open(judge: Judge<'_>, record: &Record, person: i64) -> Result<(
     .map_err(|_| Refused::unchecked())?;
 
   if read.ok() && read.body["writable"] == false {
-    return Err(conflict("locked", format!("the person's organisation keeps the app {} on for them", record.id)));
+    return Err(conflict(
+      "locked",
+      format!("the person's organisation keeps the app {} on for them", record.id),
+    ));
   }
 
   Ok(())
@@ -257,7 +270,10 @@ impl Needs<'_> {
   async fn member(&mut self, of: &Record, named: &str) -> Result<Record, Refused> {
     let missing = |why: String| conflict("dependency-missing", why);
     let Some((publisher, name)) = named.split_once('.') else {
-      return Err(missing(format!("the app {} names the member {named}, which is no <publisher>.<name>", of.id)));
+      return Err(missing(format!(
+        "the app {} names the member {named}, which is no <publisher>.<name>",
+        of.id
+      )));
     };
     let member = self
       .resolver
@@ -463,7 +479,8 @@ pub async fn update(shop: &Shop, reader: &Reader, id: &str) -> Result<CatalogueA
   if copy.version != latest.version {
     let catalogue = shop.catalogue(reader)?;
 
-    install_version(shop, &catalogue, &account, id, &latest.version, &copy.how, Some(&copy.version)).await?;
+    install_version(shop, &catalogue, &account, id, &latest.version, &copy.how, Some(&copy.version))
+      .await?;
     settle(shop, &catalogue, &account, id).await;
   }
 

@@ -204,12 +204,17 @@ pub async fn approve(
   let (record, view) = view::seen_app(judge, shop.data_root(), reader, id).await?;
 
   if !view.may.approve || !record.versions.iter().any(|one| one.version == version) {
-    return Err(Refused::forbidden(format!("the version {version} of {id} is not the person's to approve")));
+    return Err(Refused::forbidden(format!(
+      "the version {version} of {id} is not the person's to approve"
+    )));
   }
 
   let (app, version, by) = (id.to_owned(), version.to_owned(), reader.account());
 
-  changed(shop, reader, move |catalogue| super::approve(catalogue, &app, &version, &by).map(|_| ())).await?;
+  changed(shop, reader, move |catalogue| {
+    super::approve(catalogue, &app, &version, &by).map(|_| ())
+  })
+  .await?;
   view::entry(judge, shop.data_root(), reader, id).await
 }
 

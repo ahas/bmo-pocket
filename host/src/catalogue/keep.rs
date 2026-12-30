@@ -12,7 +12,8 @@ use super::view::{self, INSTALL, PERSONA, VOICE, approved, grows, setting};
 use super::{Catalogue, Record, copies};
 
 // One keeping of an account's copies at a time: a keeping asked while one runs waits for it, then keeps again.
-static KEEPING: LazyLock<Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+static KEEPING: LazyLock<Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+  LazyLock::new(Default::default);
 
 /// The accounts' copies kept in the background; what fails is logged, since nobody waits on it.
 pub fn spawn_keep(shop: &Shop, accounts: Vec<String>) {
@@ -80,7 +81,8 @@ impl Keeping<'_> {
 
         let seen = Some(copy.version.as_str());
 
-        copies::install_version(shop, catalogue, account, &record.id, &latest.version, &copy.how, seen).await
+        copies::install_version(shop, catalogue, account, &record.id, &latest.version, &copy.how, seen)
+          .await
       }
       Some(_) => Ok(()),
       None if offered && self.may_install && record.withdrawn.is_none() && approved(latest) => {
@@ -110,7 +112,8 @@ fn holds_content(record: &Record) -> bool {
 }
 
 async fn keep_now(shop: &Shop, account: &str) -> Result<(), Refused> {
-  let person: i64 = account.parse().map_err(|_| Refused::bad(format!("{account} is no person's account")))?;
+  let person: i64 =
+    account.parse().map_err(|_| Refused::bad(format!("{account} is no person's account")))?;
   let judge = shop.judge()?;
   let company = judge.place(person).await?.company;
   let catalogue = Catalogue::of(shop.data_root(), &company.to_string()).map_err(Refused::bad)?;

@@ -350,7 +350,12 @@ async fn switch_unit(
   sharing::switch_unit(&shop, &reader, &app, unit, switch.on, switch.lock).await.map(Json)
 }
 
-async fn recall(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+async fn recall(
+  State(gate): State<Gate>,
+  Path((account, app)): Named,
+  asked: Company,
+  sent: Bytes,
+) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
   let recall: CatalogueRecall = body(&sent)?;
 
@@ -363,29 +368,51 @@ async fn withdraw(State(gate): State<Gate>, Path((account, app)): Named, asked: 
   sharing::withdraw(&shop, &reader, &app).await.map(Json)
 }
 
-async fn approve(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+async fn approve(
+  State(gate): State<Gate>,
+  Path((account, app)): Named,
+  asked: Company,
+  sent: Bytes,
+) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
   let approve: CatalogueApprove = body(&sent)?;
 
   sharing::approve(&shop, &reader, &app, approve.version.trim()).await.map(Json)
 }
 
-async fn promote(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+async fn promote(
+  State(gate): State<Gate>,
+  Path((account, app)): Named,
+  asked: Company,
+  sent: Bytes,
+) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
   let promote: CataloguePromote = body(&sent)?;
 
   sharing::promote(&shop, &reader, &app, promote.note.trim()).await.map(Json)
 }
 
-async fn text(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+async fn text(
+  State(gate): State<Gate>,
+  Path((account, app)): Named,
+  asked: Company,
+  sent: Bytes,
+) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
   let text: CatalogueText = body(&sent)?;
   let (title, description) = (text.title.as_deref(), text.description.as_deref());
 
-  texts::text(&shop, &reader, &app, text.locale.trim(), title, description).await.map(Json)
+  texts::text(&shop, &reader, &app, text.locale.trim(), title, description)
+    .await
+    .map(Json)
 }
 
-async fn listing(State(gate): State<Gate>, Path((account, app)): Named, asked: Company, sent: Bytes) -> Changed {
+async fn listing(
+  State(gate): State<Gate>,
+  Path((account, app)): Named,
+  asked: Company,
+  sent: Bytes,
+) -> Changed {
   let (shop, reader) = changing(&gate, &account, asked).await?;
   let edit: CatalogueListingEdit = body(&sent)?;
 
@@ -407,7 +434,9 @@ async fn builtin(
   let (shop, reader) = changing(&gate, &account, asked).await?;
   let switch: CatalogueBuiltin = body(&sent)?;
 
-  sharing::switch_builtin(&shop, &reader, name.trim(), switch.unit, switch.on).await.map(Json)
+  sharing::switch_builtin(&shop, &reader, name.trim(), switch.unit, switch.on)
+    .await
+    .map(Json)
 }
 
 // The account's copies kept now; answered once the keeping is over, its lessons and voices left to settle.

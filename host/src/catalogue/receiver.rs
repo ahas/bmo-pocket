@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use bmo_console_face::OWNER_KEY_HEADER;
 use bmo_pocket_client::catalogue::{
-  CheckRequest, HeldRequest, ItemReceiver, OwnItem, OwnItemQuery, PlaceRequest, ReviewRun, ReviewRunRequest,
-  SettleRequest, TranslationRun, TranslationRunRequest,
+  CheckRequest, HeldRequest, ItemReceiver, OwnItem, OwnItemQuery, PlaceRequest, ReviewRun,
+  ReviewRunRequest, SettleRequest, TranslationRun, TranslationRunRequest,
 };
 use http::StatusCode;
 use serde::Serialize;
@@ -165,7 +165,11 @@ impl Receiver {
   async fn sent(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, Refused> {
     let answer = request.bearer_auth(&self.key).send().await.map_err(|why| {
       eprintln!("catalogue: the receiver was not reached: {why}");
-      Refused::new(StatusCode::BAD_GATEWAY, "upstream-failed", "The receiver of installed items was not reached")
+      Refused::new(
+        StatusCode::BAD_GATEWAY,
+        "upstream-failed",
+        "The receiver of installed items was not reached",
+      )
     })?;
     let status = answer.status();
 

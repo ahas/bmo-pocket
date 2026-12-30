@@ -478,8 +478,11 @@ fn share_kit(data_root: &std::path::Path) -> (String, String) {
   let service = AccountService::start(false);
   let catalogue = Catalogue::of(data_root, "1").unwrap();
   let weekly = bundle("weekly", "weekly_summary", "");
-  let mut files: BTreeMap<String, String> =
-    weekly.files.iter().map(|(path, text)| (format!("apps/weekly/{path}"), text.clone())).collect();
+  let mut files: BTreeMap<String, String> = weekly
+    .files
+    .iter()
+    .map(|(path, text)| (format!("apps/weekly/{path}"), text.clone()))
+    .collect();
 
   files.insert(
     "mcp/tracker/mcp.toml".to_owned(),
@@ -495,7 +498,10 @@ fn share_kit(data_root: &std::path::Path) -> (String, String) {
     unit: "2",
     version: "1.0.0",
     targets: json!([{ "company": true }]),
-    bundle: Bundle { files, pictures: None },
+    bundle: Bundle {
+      files,
+      pictures: None,
+    },
     review_required: false,
     language: None,
     repository_name: None,
@@ -517,7 +523,8 @@ fn a_tool_listing_says_what_the_shared_item_under_each_key_is() {
 
   let registry = Registry::of(root);
 
-  for (name, app) in [("weekly", Some(key)), ("tracker", Some("part-20-tracker".to_owned())), ("own", None)] {
+  for (name, app) in [("weekly", Some(key)), ("tracker", Some("part-20-tracker".to_owned())), ("own", None)]
+  {
     registry
       .owned("20")
       .point(&Pointer {

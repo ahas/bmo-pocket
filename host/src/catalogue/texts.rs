@@ -32,7 +32,9 @@ async fn write_text(
       details: details.as_deref(),
     });
 
-    super::set_text(&catalogue, &id, &locale, text, machine).map_err(Refused::app).map(|_| ())
+    super::set_text(&catalogue, &id, &locale, text, machine)
+      .map_err(Refused::app)
+      .map(|_| ())
   })
   .await
 }
@@ -59,11 +61,9 @@ pub async fn text(
 
   let text = match (title, description) {
     (None, None) => None,
-    (title, description) => Some((
-      title.unwrap_or_default().to_owned(),
-      description.unwrap_or_default().to_owned(),
-      None,
-    )),
+    (title, description) => {
+      Some((title.unwrap_or_default().to_owned(), description.unwrap_or_default().to_owned(), None))
+    }
   };
 
   write_text(shop, reader, id, locale, text, false).await?;
@@ -87,7 +87,9 @@ pub async fn set_listing(
   let app = id.to_owned();
 
   view::blocking(move || {
-    super::set_listing(&catalogue, &app, &edit, &mut Vec::new()).map_err(Refused::picture).map(|_| ())
+    super::set_listing(&catalogue, &app, &edit, &mut Vec::new())
+      .map_err(Refused::picture)
+      .map(|_| ())
   })
   .await?;
   view::entry(judge, shop.data_root(), reader, id).await

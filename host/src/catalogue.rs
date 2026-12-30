@@ -629,7 +629,9 @@ fn declare_settings(chain: &Chain, record: &Record, key: &str) -> Result<Vec<Str
     on: false,
   };
 
-  chain.declare(&app).map_err(|why| format!("the settings of the app {key} could not be declared: {why}"))
+  chain
+    .declare(&app)
+    .map_err(|why| format!("the settings of the app {key} could not be declared: {why}"))
 }
 
 /// A version of a maker's plugin shared into the catalogue: the bundle checked, its two settings declared on the

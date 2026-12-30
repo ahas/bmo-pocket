@@ -19,7 +19,8 @@ use serde_json::Value;
 use super::judge::{Asked, Judge, Place, Reader};
 use super::refused::Refused;
 use super::{
-  Catalogue, FALLBACK_LANGUAGE, Install, McpFile, Part, Record, Version, builtins_view, every_catalogue, owners, pass,
+  Catalogue, FALLBACK_LANGUAGE, Install, McpFile, Part, Record, Version, builtins_view, every_catalogue,
+  owners, pass,
 };
 
 /// The head of the key an MCP server held in a shared plugin stands under.
@@ -56,7 +57,8 @@ pub fn every_record(data_root: &Path) -> Vec<Record> {
 pub fn item_of_key(records: &[Record], account: &str, key: &str, name: &str) -> Option<ItemFacts> {
   let named = |record: &Record| {
     let installed = record.installs.get(account);
-    let installed = installed.and_then(|copy| record.versions.iter().find(|one| one.version == copy.version));
+    let installed =
+      installed.and_then(|copy| record.versions.iter().find(|one| one.version == copy.version));
 
     installed.into_iter().chain(record.versions.iter().rev()).find_map(|version| {
       let part = version.parts.iter().find(|part| part.name == name && on_pc(part))?;
@@ -68,7 +70,9 @@ pub fn item_of_key(records: &[Record], account: &str, key: &str, name: &str) -> 
     records
       .iter()
       .filter(|record| record.installs.contains_key(account))
-      .find_map(|record| named(record).filter(|(part, _)| part.kind == MCP).map(|held| (record, Some(held))))?
+      .find_map(|record| {
+        named(record).filter(|(part, _)| part.kind == MCP).map(|held| (record, Some(held)))
+      })?
   } else {
     let record = records.iter().find(|record| record.key == key)?;
 
@@ -89,7 +93,11 @@ pub fn item_of_key(records: &[Record], account: &str, key: &str, name: &str) -> 
     None => (record.title.clone(), record.titles.clone()),
   };
 
-  Some(ItemFacts { kind, title, titles })
+  Some(ItemFacts {
+    kind,
+    title,
+    titles,
+  })
 }
 
 /// Disk work and file locks, off the runtime's own threads.

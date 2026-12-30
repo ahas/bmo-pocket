@@ -99,7 +99,10 @@ pub fn review_inputs(
     .map(|part| {
       let files = json!(files_of(part, files));
 
-      (format!("{} {}", part.kind, part.name), review_input(&part.kind, &part.permissions, 0, &files))
+      (
+        format!("{} {}", part.kind, part.name),
+        review_input(&part.kind, &part.permissions, 0, &files),
+      )
     })
     .collect();
 
@@ -144,7 +147,9 @@ async fn reviewed(shop: &Shop, catalogue: &Catalogue, asked: &Asked) -> Result<S
   let said = |why: Refused| why.message;
   let (kept, id, version) = (catalogue.clone(), asked.id.clone(), asked.version.clone());
   let (record, source): (Record, Value) = view::blocking(move || {
-    let record = kept.get(&id).ok_or_else(|| Refused::not_found(format!("the catalogue holds no app {id}")))?;
+    let record = kept
+      .get(&id)
+      .ok_or_else(|| Refused::not_found(format!("the catalogue holds no app {id}")))?;
     let source = kept.source(&id, Some(&version)).map_err(Refused::app)?;
 
     Ok((record, source))
@@ -199,8 +204,7 @@ pub(super) fn spawn_review(
 
   tokio::spawn(async move {
     let written = async {
-      let catalogue =
-        Catalogue::of(shop.data_root(), &asked.company.to_string()).map_err(Refused::bad)?;
+      let catalogue = Catalogue::of(shop.data_root(), &asked.company.to_string()).map_err(Refused::bad)?;
       let (state, report) = match reviewed(&shop, &catalogue, &asked).await {
         Ok(report) => ("written", report),
         Err(why) => ("failed", why),
@@ -208,13 +212,18 @@ pub(super) fn spawn_review(
       let (id, version) = (asked.id.clone(), asked.version.clone());
 
       view::blocking(move || {
-        super::review(&catalogue, &id, &version, state, &report).map_err(Refused::app).map(|_| ())
+        super::review(&catalogue, &id, &version, state, &report)
+          .map_err(Refused::app)
+          .map(|_| ())
       })
       .await
     };
 
     if let Err(why) = written.await {
-      eprintln!("catalogue: the review of {} {} was not written: {}", asked.id, asked.version, why.message);
+      eprintln!(
+        "catalogue: the review of {} {} was not written: {}",
+        asked.id, asked.version, why.message
+      );
     }
   });
 }
