@@ -1015,7 +1015,7 @@ fn the_platform_mode_decides_whether_the_delegation_chain_is_asked() {
       String::from_utf8_lossy(&refused.stderr)
     );
   };
-  let gone = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+  let gone = bmo_app_testing::HeldPort::take().number;
 
   refused("WEB_TOKEN=chain-token\n".to_owned(), "no account service is named");
   refused(format!("WEB_ADDRESS={address}\nWEB_TOKEN=\n"), "no account service token is named");
