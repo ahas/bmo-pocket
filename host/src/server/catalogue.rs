@@ -196,7 +196,8 @@ async fn installed(
 
   Judge::of(&gate.host.account)?.ready(person).await?;
 
-  let items = view::installed(&data_root(&gate.host)?, &account)?;
+  let root = data_root(&gate.host)?;
+  let items = view::blocking(move || view::installed(&root, &account)).await?;
 
   Ok(Json(CatalogueInstalledList { items }))
 }
@@ -244,7 +245,9 @@ async fn seen(
 ) -> Result<Json<CatalogueSeen>, Refused> {
   let (_, root, reader, _) = reading(&gate, &account, asked).await?;
 
-  view::seen(&root, &reader).map(|at| Json(CatalogueSeen { at }))
+  view::blocking(move || view::seen(&root, &reader))
+    .await
+    .map(|at| Json(CatalogueSeen { at }))
 }
 
 // The requests to make a plugin a platform app: a platform administrator's, or the calling service's own reading.
@@ -265,7 +268,8 @@ async fn requests(
     }
   }
 
-  let found = promotions(&data_root(&gate.host)?);
+  let root = data_root(&gate.host)?;
+  let found = view::blocking(move || Ok(promotions(&root))).await?;
 
   serde_json::from_value(json!({ "items": found }))
     .map(Json)

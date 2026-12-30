@@ -697,7 +697,8 @@ face alike; `PUT /item-receiver` and `PUT /catalogue-handover` on the control so
   holds `viewer` (to read) or `editor` (to write) on `pocket/host:root` and acts for the path's account. A person
   named in `Owner-Key` is the path's account, else 403 `forbidden`. A removal here asks no `admin`.
 - **Refusals** answer `{ "code", "error" }`; beside the host's own codes: `not-found`, `other-company`,
-  `forbidden`, `access-unchecked` (503, the account service did not answer) and `no-receiver` (503).
+  `forbidden`, `app-refused` (422, the record or its files would not give it), the picture codes,
+  `access-unchecked` (503, the account service did not answer) and `no-receiver` (503).
 - **`no-receiver`** says the host cannot serve the catalogue yet, and a caller goes on where it was served before:
   no receiver is registered, or the account service does not yet let this host act for the person
   (`act_for` on `web/user:<id>`) or read the account model (`viewer` on `web/account-model:root`).

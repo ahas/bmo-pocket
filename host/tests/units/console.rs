@@ -24,7 +24,7 @@ use crate::units::fixture::{CONSOLE, Fixture, ISSUER, MANIFEST_TEXT};
 use crate::support::{MODULE, console_bundle, vendored_release};
 
 // The host's face over a bundle as the build of `console/` writes it, on the layer `console/vendor/` holds.
-fn face() -> ConsoleFace {
+pub(crate) fn face() -> ConsoleFace {
   let folder = console_bundle();
 
   console::face(folder.path(), CONSOLE, &Account::default()).unwrap_or_else(|why| panic!("{why}"))

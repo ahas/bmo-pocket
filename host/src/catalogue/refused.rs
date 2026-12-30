@@ -35,6 +35,27 @@ impl Refused {
     Self::new(StatusCode::INTERNAL_SERVER_ERROR, "failed", why)
   }
 
+  /// What the record or its files would not give, the sentence as it was said.
+  pub fn app(why: impl Into<String>) -> Self {
+    Self::new(StatusCode::UNPROCESSABLE_ENTITY, "app-refused", why)
+  }
+
+  /// Why a listing's picture was not read.
+  pub fn picture(why: String) -> Self {
+    const CODES: [&str; 3] = ["picture-unreadable", "picture-too-large", "picture-too-many"];
+
+    let said = why.split_once(": ").map(|(said, _)| said);
+
+    if said == Some("picture-missing") {
+      return Self::not_found(why);
+    }
+
+    match CODES.into_iter().find(|code| said == Some(*code)) {
+      Some(code) => Self::new(StatusCode::UNPROCESSABLE_ENTITY, code, why),
+      None => Self::app(why),
+    }
+  }
+
   /// The account service did not answer, so nothing is guessed.
   pub fn unchecked() -> Self {
     Self::new(

@@ -421,7 +421,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       ],
       request: None,
       answer: (200, Answer::Json(schema::<CatalogueList>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
+      codes: &[Unauthorized],
     },
     Route {
       method: "get",
@@ -433,7 +433,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       parameters: vec![path_parameter("account", "The account, a user's id.")],
       request: None,
       answer: (200, Answer::Json(schema::<CatalogueInstalledList>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
+      codes: &[Unauthorized],
     },
     Route {
       method: "get",
@@ -450,7 +450,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       ],
       request: None,
       answer: (200, Answer::Json(schema::<CatalogueSource>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
+      codes: &[Unauthorized],
     },
     Route {
       method: "get",
@@ -467,7 +467,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       ],
       request: None,
       answer: (200, Answer::Bytes),
-      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
+      codes: &[Unauthorized],
     },
     Route {
       method: "post",
@@ -482,7 +482,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       ],
       request: None,
       answer: (200, Answer::Json(schema::<CatalogueSeen>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
+      codes: &[Unauthorized],
     },
     Route {
       method: "get",
@@ -494,7 +494,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       parameters: vec![],
       request: None,
       answer: (200, Answer::Json(schema::<CataloguePromotions>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
+      codes: &[Unauthorized],
     },
     Route {
       method: "put",
@@ -655,6 +655,36 @@ impl Route {
   }
 }
 
+// The catalogue's refusals carry codes of their own beside the host's (docs/api.md, 「The catalogue」), so they are
+// stated on its routes apart from the host's table.
+fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
+  const REFUSALS: [(&str, &[&str]); 6] = [
+    ("400", &["bad-request"]),
+    ("403", &["forbidden", "other-company"]),
+    ("404", &["not-found"]),
+    ("422", &["app-refused", "picture-unreadable", "picture-too-large", "picture-too-many"]),
+    ("500", &["failed"]),
+    ("503", &["access-unchecked", "no-receiver"]),
+  ];
+
+  let read = paths
+    .iter_mut()
+    .filter(|(path, _)| path.starts_with("/catalogue") && *path != "/catalogue-handover");
+
+  for operation in read.filter_map(|(_, item)| item.as_object_mut()).flat_map(|item| item.values_mut()) {
+    for (status, codes) in REFUSALS {
+      operation["responses"][status] = json!({
+        "description": format!("Refused or failed: {}.", codes.join(", ")),
+        "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["code", "error"],
+          "properties": { "code": { "enum": codes }, "error": { "type": "string" } },
+        } } },
+      });
+    }
+  }
+}
+
 /// The control socket's OpenAPI document.
 pub fn openapi() -> Value {
   let mut generator = SchemaSettings::draft2020_12()
@@ -676,6 +706,8 @@ pub fn openapi() -> Value {
   let tools: Vec<Value> = harness_tools()
     .iter()
     .map(|tool| {
+      state_catalogue_refusals(&mut paths);
+
       json!({
         "name": tool.name,
         "description": tool.description,

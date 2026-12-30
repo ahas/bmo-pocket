@@ -44,7 +44,7 @@ async fn hand(judge: Judge<'_>, object: &str, owner: &str) -> Result<(), String>
 
   let owners = said["subjects"].as_array().into_iter().flatten().filter_map(|one| one.as_str());
 
-  for other in owners.filter(|other| *other != owner) {
+  for other in owners.filter(|other| *other != owner && other.starts_with("user:") && *other != "user:*") {
     let line = json!({ "subject": other, "relation": "owner", "object": object });
     let (status, _) = relations.send("DELETE", "/relations", &[], Some(&line)).await?;
 

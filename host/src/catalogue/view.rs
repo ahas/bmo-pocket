@@ -34,6 +34,15 @@ const CONTENT: [&str; 4] = [PERSONA, SYSTEM_PROMPT, MEMORY_PACK, VOICE];
 /// The settings a copy's offer and install are judged by.
 const INSTALL: &str = "personal-apps.install";
 
+/// Disk work and file locks, off the runtime's own threads.
+pub async fn blocking<T: Send + 'static>(
+  work: impl FnOnce() -> Result<T, Refused> + Send + 'static,
+) -> Result<T, Refused> {
+  tokio::task::spawn_blocking(work)
+    .await
+    .map_err(|why| Refused::failed(why.to_string()))?
+}
+
 // What a record's JSON reads as on the wire: the record's own shapes are what callers were answered all along.
 fn wire<T: DeserializeOwned>(held: &impl Serialize) -> Result<T, Refused> {
   serde_json::to_value(held)
@@ -423,26 +432,29 @@ async fn reading<'a>(
 // Every plugin whose owner left passed to a head of the maker's home unit, the nearest unit up its line holding one
 // who has not left; a plugin whose maker no longer stands in that unit, or whose unit cannot be read, stays.
 async fn pass_departed(judge: Judge<'_>, catalogue: &Catalogue, records: &mut [Record]) {
-  let mut leavers: BTreeMap<String, Option<String>> = BTreeMap::new();
+  let mut asked: BTreeMap<(i64, String), Option<Option<String>>> = BTreeMap::new();
+  let mut leavers: BTreeMap<String, String> = BTreeMap::new();
 
-  for record in records.iter() {
-    if record.owner != record.maker || leavers.contains_key(&record.owner) {
-      continue;
-    }
+  for record in records.iter().filter(|record| record.owner == record.maker) {
+    let of = (unit_of(record), record.owner.clone());
 
-    let unit = unit_of(record);
+    if !asked.contains_key(&of) {
+      let found = heir(judge, of.0, &of.1).await;
 
-    if let Some(heir) = heir(judge, unit, &record.owner).await {
-      leavers.insert(record.owner.clone(), heir);
+      if let Some(Some(head)) = &found {
+        leavers.insert(of.1.clone(), head.clone());
+      }
+
+      asked.insert(of, found);
     }
   }
 
-  for (leaver, heir) in leavers {
-    let Some(heir) = heir else { continue };
+  for (leaver, head) in leavers {
+    let (catalogue, from, to) = (catalogue.clone(), leaver.clone(), head.clone());
 
-    if pass(catalogue, &leaver, &heir).is_ok() {
+    if blocking(move || pass(&catalogue, &from, &to).map_err(Refused::failed)).await.is_ok() {
       for record in records.iter_mut().filter(|record| record.owner == leaver) {
-        record.owner = heir.clone();
+        record.owner = head.clone();
       }
     }
   }
@@ -538,7 +550,8 @@ pub async fn list(judge: Judge<'_>, data_root: &Path, reader: &Reader) -> Result
   let account = reader.account();
   let mut asked = Asked::default();
   let reading = reading(judge, data_root, &mut asked, reader).await?;
-  let mut records = reading.catalogue.list();
+  let catalogue = reading.catalogue.clone();
+  let mut records = blocking(move || Ok(catalogue.list())).await?;
 
   pass_departed(judge, &reading.catalogue, &mut records).await;
   owners::file_owners(judge, data_root, &company, &records).await;
@@ -600,7 +613,8 @@ pub async fn source(
   version: Option<&str>,
 ) -> Result<CatalogueSource, Refused> {
   let (catalogue, _) = seen_record(judge, data_root, reader, id).await?;
-  let read = catalogue.source(id, version).map_err(Refused::bad)?;
+  let (id, version) = (id.to_owned(), version.map(str::to_owned));
+  let read = blocking(move || catalogue.source(&id, version.as_deref()).map_err(Refused::app)).await?;
 
   serde_json::from_value(read).map_err(|why| Refused::failed(format!("the source does not read: {why}")))
 }
@@ -614,7 +628,8 @@ pub async fn picture(
   sha256: &str,
 ) -> Result<(String, Vec<u8>), Refused> {
   let (catalogue, _) = seen_record(judge, data_root, reader, id).await?;
-  let read = catalogue.picture(id, sha256).map_err(Refused::not_found)?;
+  let (id, sha256) = (id.to_owned(), sha256.to_owned());
+  let read = blocking(move || catalogue.picture(&id, &sha256).map_err(Refused::picture)).await?;
   let unread = || Refused::failed("the picture does not read");
   let kind = read["type"].as_str().ok_or_else(unread)?.to_owned();
   let bytes = read["data"].as_str().and_then(|data| STANDARD.decode(data).ok()).ok_or_else(unread)?;

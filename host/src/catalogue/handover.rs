@@ -180,10 +180,6 @@ fn lists_of(
   last: Option<&CatalogueIndexes>,
 ) -> Result<HandoverCounts, String> {
   let Some(asked) = asked else {
-    if last.is_some() {
-      eprintln!("catalogue: no list setting is handed over any more; the one taken stands");
-    }
-
     return Ok(HandoverCounts::default());
   };
   let held = store::held_lists(data_root)?;

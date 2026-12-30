@@ -3509,20 +3509,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "bad-request"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -3555,47 +3556,126 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "forbidden"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Refused or failed: forbidden."
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "failed"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
             "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
           }
         },
         "summary": "Every company's requests to make a plugin a platform app, for a platform administrator.",
@@ -3603,10 +3683,7 @@
           "catalogue"
         ],
         "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "forbidden",
-          "failed"
+          "unauthorized"
         ],
         "x-token": "either"
       }
@@ -3649,20 +3726,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "bad-request"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -3695,47 +3773,126 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "forbidden"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Refused or failed: forbidden."
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "failed"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
             "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
           }
         },
         "summary": "The company's catalogue as the account sees it (docs/api.md, 「The catalogue」).",
@@ -3743,10 +3900,7 @@
           "catalogue"
         ],
         "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "forbidden",
-          "failed"
+          "unauthorized"
         ],
         "x-token": "either"
       }
@@ -3808,20 +3962,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "bad-request"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -3854,47 +4009,126 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "forbidden"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Refused or failed: forbidden."
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "failed"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
             "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
           }
         },
         "summary": "One picture of the plugin's listing, for a reader who sees the plugin.",
@@ -3902,10 +4136,7 @@
           "catalogue"
         ],
         "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "forbidden",
-          "failed"
+          "unauthorized"
         ],
         "x-token": "either"
       }
@@ -3966,20 +4197,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "bad-request"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -4012,47 +4244,126 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "forbidden"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Refused or failed: forbidden."
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "failed"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
             "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
           }
         },
         "summary": "A version's source, for a reader who sees the plugin.",
@@ -4060,10 +4371,7 @@
           "catalogue"
         ],
         "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "forbidden",
-          "failed"
+          "unauthorized"
         ],
         "x-token": "either"
       }
@@ -4097,20 +4405,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "bad-request"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -4143,47 +4452,126 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "forbidden"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Refused or failed: forbidden."
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "failed"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
             "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
           }
         },
         "summary": "The personas and voices installed for the account.",
@@ -4191,10 +4579,7 @@
           "catalogue"
         ],
         "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "forbidden",
-          "failed"
+          "unauthorized"
         ],
         "x-token": "either"
       }
@@ -4237,20 +4622,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad-request"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "bad-request"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -4283,47 +4669,126 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "other-company"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "forbidden"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Refused or failed: forbidden."
+            "description": "Refused or failed: forbidden, other-company."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: not-found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "app-refused",
+                        "picture-unreadable",
+                        "picture-too-large",
+                        "picture-too-many"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many."
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/WireError"
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "failed"
+                      ]
                     },
-                    {
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "failed"
-                          ]
-                        }
-                      }
+                    "error": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
                 }
               }
             },
             "description": "Refused or failed: failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access-unchecked",
+                        "no-receiver"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Refused or failed: access-unchecked, no-receiver."
           }
         },
         "summary": "The account has looked at what was shared with it.",
@@ -4331,10 +4796,7 @@
           "catalogue"
         ],
         "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "forbidden",
-          "failed"
+          "unauthorized"
         ],
         "x-token": "either"
       }

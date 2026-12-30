@@ -14,6 +14,9 @@ use bmo_pocket_client::catalogue::{
 };
 use bmo_pocket_client::transport::request_with;
 use bmo_pocket_client::{Failure, Pocket, SessionRequest};
+use http_body_util::Empty;
+use hyper::Request;
+use hyper::body::Bytes;
 use mcp_host::account::Account;
 use mcp_host::catalogue::{self, Catalogue, Share, handover, receiver, store};
 use mcp_host::chain::Chain;
@@ -21,6 +24,7 @@ use mcp_host::platform_mode::PlatformMode;
 use mcp_host::schedule::Schedules;
 use serde_json::{Value, json};
 
+use super::console::{face, send};
 use super::fixture::{Fixture, ISSUER};
 use crate::registry::AccountService;
 use crate::support::bundle;
@@ -28,6 +32,8 @@ use crate::support::bundle;
 #[derive(Default)]
 struct Stood {
   relations: BTreeSet<(String, String, String)>,
+  owners: Vec<String>,
+  written: Vec<(String, String)>,
 }
 
 type Shared = Arc<Mutex<Stood>>;
@@ -44,11 +50,25 @@ async fn checked(State(stood): State<Shared>, Json(asked): Json<Value>) -> Json<
   Json(json!({ "allowed": allowed }))
 }
 
-// The unit behind `console-key` views and edits the host and acts for everyone.
+// The unit behind `console-key` views and edits the host and acts for everyone; the one behind `host-key` views and
+// edits the host and acts for nobody.
 async fn callers(Json(asked): Json<Value>) -> Json<Value> {
-  let known = asked["key"] == "console-key";
+  let known = asked["key"] == "console-key" || asked["key"] == "host-key";
+  let holds = asked["key"] == "console-key" || (known && asked["for"].is_null());
 
-  Json(json!({ "caller": known.then_some("service:web"), "holds": known }))
+  Json(json!({ "caller": known.then_some("service:web"), "holds": holds }))
+}
+
+async fn owners(State(stood): State<Shared>) -> Json<Value> {
+  Json(json!({ "subjects": stood.lock().unwrap().owners }))
+}
+
+// A relation written or taken away, as the method and the person it names.
+async fn wrote(State(stood): State<Shared>, method: Method, Json(line): Json<Value>) -> StatusCode {
+  let subject = line["subject"].as_str().unwrap_or_default().to_owned();
+
+  stood.lock().unwrap().written.push((method.to_string(), subject));
+  StatusCode::NO_CONTENT
 }
 
 // Person 10 and 20 stand in unit 2 of company 1, person 30 beside them, person 40 in company 9.
@@ -80,8 +100,8 @@ impl StandIn {
       .route("/callers/check", post(callers))
       .route("/relations/check", post(checked))
       .route("/relations/objects", post(|| async { Json(json!({ "every": false, "objects": [] })) }))
-      .route("/relations/subjects", post(|| async { Json(json!({ "subjects": [] })) }))
-      .route("/relations", put(|| async { StatusCode::NO_CONTENT }))
+      .route("/relations/subjects", post(owners))
+      .route("/relations", put(wrote).delete(wrote))
       .route("/chain/kinds/{key}/resolve", get(resolved))
       .route("/chain/kinds/{key}/links/{link}", get(|| async { StatusCode::FORBIDDEN }))
       .route("/units/{unit}", get(|| async { Json(json!({ "left": [], "heads": [], "path": [] })) }))
@@ -262,9 +282,14 @@ async fn a_receiver_is_registered_by_the_issuer_alone_and_stands_over_a_restart(
     address: "http://example.com".to_owned(),
   };
 
-  for (asked, caller) in [(&elsewhere, issuer), (&elsewhere, Pocket::at(&socket, &session.token))] {
-    assert!(matches!(caller.set_item_receiver(asked).await, Err(Failure::Refused { .. })));
-  }
+  assert!(matches!(issuer.set_item_receiver(&elsewhere).await, Err(Failure::Refused { .. })));
+
+  let another = ItemReceiver {
+    address: "http://127.0.0.1:4200".to_owned(),
+  };
+  let refused = Pocket::at(&socket, &session.token).set_item_receiver(&another).await;
+
+  assert!(matches!(refused, Err(Failure::Refused { status, .. }) if status == StatusCode::FORBIDDEN));
 
   // Read from the disk, as the next start reads it.
   assert_eq!(receiver::kept(&fixture.data_root()), Some(standing));
@@ -330,4 +355,80 @@ async fn a_catalogue_shows_each_person_what_is_theirs_to_see_and_no_other_accoun
   let source = format!("/catalogue/30/apps/{id}/source");
 
   assert_eq!(called(&socket, Method::GET, &source, "console-key", "30").await.0, 404);
+}
+
+// A host with a receiver registered and an account service that lets it act for people.
+async fn ready(stand: &StandIn) -> Fixture {
+  let fixture = Fixture::rooted(Account::reaching(stand.chain.clone()));
+  let standing = ItemReceiver {
+    address: "http://127.0.0.1:4100".to_owned(),
+  };
+
+  stand.hold("service:pocket", "act_for", "web/user:*");
+  stand.hold("service:pocket", "viewer", "web/account-model:root");
+  std::fs::create_dir_all(fixture.data_root().join("tool-host")).unwrap();
+  receiver::keep(&fixture.data_root(), &standing).unwrap();
+  fixture
+}
+
+#[tokio::test]
+async fn a_unit_that_does_not_act_for_the_person_and_a_session_of_another_account_are_refused() {
+  let stand = StandIn::start().await;
+  let fixture = ready(&stand).await;
+  let socket = fixture.serve(Arc::new(Schedules::default()));
+  let session = Pocket::at(&socket, ISSUER)
+    .issue(&SessionRequest {
+      holder_name: "tester".to_owned(),
+      owner_account: Some("20".to_owned()),
+      ..SessionRequest::default()
+    })
+    .await
+    .unwrap();
+  let read = async |account: &str, token: &str| {
+    called(&socket, Method::GET, &format!("/catalogue/{account}"), token, account).await.0
+  };
+
+  assert_eq!(read("20", "host-key").await, 403);
+  assert_eq!(read("20", &session.token).await, 200);
+  assert_eq!(read("30", &session.token).await, 403);
+}
+
+#[tokio::test]
+async fn under_the_console_face_a_person_writes_their_own_catalogue_and_no_admin_is_asked() {
+  let stand = StandIn::start().await;
+  let fixture = ready(&stand).await;
+  let (_, port) = fixture.serve_with_console(face());
+  let ask = async |method: Method, path: &str| {
+    let asked = Request::builder()
+      .method(method)
+      .uri(path)
+      .header("host", "127.0.0.1")
+      .header("authorization", "Bearer console-key")
+      .header("owner-key", "20")
+      .body(Empty::<Bytes>::new())
+      .unwrap();
+
+    send(port, asked).await.status
+  };
+
+  assert_eq!(ask(Method::GET, "/catalogue/20").await, StatusCode::OK);
+  assert_eq!(ask(Method::POST, "/catalogue/20/seen").await, StatusCode::OK);
+  // No removal stands on these paths yet; the console's own guard, which asks `admin` of one, is not in front.
+  assert_eq!(ask(Method::DELETE, "/catalogue/20").await, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_plugin_that_changed_hands_takes_its_old_owner_off() {
+  let stand = StandIn::start().await;
+  let fixture = ready(&stand).await;
+  let socket = fixture.serve(Arc::new(Schedules::default()));
+
+  share(&fixture.data_root(), json!([{ "company": true }]));
+  stand.stood.lock().unwrap().owners = vec!["user:99".to_owned()];
+  called(&socket, Method::GET, "/catalogue/20", "console-key", "20").await;
+
+  assert_eq!(
+    stand.stood.lock().unwrap().written,
+    [("DELETE".to_owned(), "user:99".to_owned()), ("PUT".to_owned(), "user:10".to_owned())]
+  );
 }

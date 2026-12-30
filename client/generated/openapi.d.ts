@@ -1858,9 +1858,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "bad-request";
+                        code: "bad-request";
+                        error: string;
                     };
                 };
             };
@@ -1876,15 +1877,42 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden. */
+            /** @description Refused or failed: forbidden, other-company. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "forbidden";
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
                     };
                 };
             };
@@ -1894,9 +1922,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "failed";
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
                     };
                 };
             };
@@ -1932,9 +1974,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "bad-request";
+                        code: "bad-request";
+                        error: string;
                     };
                 };
             };
@@ -1950,15 +1993,42 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden. */
+            /** @description Refused or failed: forbidden, other-company. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "forbidden";
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
                     };
                 };
             };
@@ -1968,9 +2038,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "failed";
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
                     };
                 };
             };
@@ -2010,9 +2094,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "bad-request";
+                        code: "bad-request";
+                        error: string;
                     };
                 };
             };
@@ -2028,15 +2113,42 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden. */
+            /** @description Refused or failed: forbidden, other-company. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "forbidden";
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
                     };
                 };
             };
@@ -2046,9 +2158,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "failed";
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
                     };
                 };
             };
@@ -2088,9 +2214,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "bad-request";
+                        code: "bad-request";
+                        error: string;
                     };
                 };
             };
@@ -2106,15 +2233,42 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden. */
+            /** @description Refused or failed: forbidden, other-company. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "forbidden";
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
                     };
                 };
             };
@@ -2124,9 +2278,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "failed";
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
                     };
                 };
             };
@@ -2159,9 +2327,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "bad-request";
+                        code: "bad-request";
+                        error: string;
                     };
                 };
             };
@@ -2177,15 +2346,42 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden. */
+            /** @description Refused or failed: forbidden, other-company. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "forbidden";
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
                     };
                 };
             };
@@ -2195,9 +2391,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "failed";
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
                     };
                 };
             };
@@ -2233,9 +2443,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "bad-request";
+                        code: "bad-request";
+                        error: string;
                     };
                 };
             };
@@ -2251,15 +2462,42 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden. */
+            /** @description Refused or failed: forbidden, other-company. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "forbidden";
+                        code: "forbidden" | "other-company";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "not-found";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: app-refused, picture-unreadable, picture-too-large, picture-too-many. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "app-refused" | "picture-unreadable" | "picture-too-large" | "picture-too-many";
+                        error: string;
                     };
                 };
             };
@@ -2269,9 +2507,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WireError"] & {
+                    "application/json": {
                         /** @enum {unknown} */
-                        code?: "failed";
+                        code: "failed";
+                        error: string;
+                    };
+                };
+            };
+            /** @description Refused or failed: access-unchecked, no-receiver. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        code: "access-unchecked" | "no-receiver";
+                        error: string;
                     };
                 };
             };
