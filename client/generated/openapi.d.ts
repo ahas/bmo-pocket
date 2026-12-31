@@ -1840,28 +1840,6 @@ export interface components {
         Granted: {
             resource: string;
         };
-        /** @description One origin handed over, of an item of a company. */
-        Handed2: {
-            account: string;
-            /**
-             * Format: int64
-             * @default 0
-             */
-            checkedAt: number;
-            /** Format: int64 */
-            company: number;
-            item: string;
-            publisher: string;
-            registry: string;
-            slug: string;
-            sourceHash: string;
-            /** @default  */
-            upstream: string;
-            verdict: string;
-            version: string;
-            /** @default false */
-            waiting: boolean;
-        };
         /**
          * @description What `GET /health` answers: whether the host is ready, why not where it is not, its version, and how many calls
          *     stand in hand and which: those a stop of the host would wait on, and those the hosts stopped before it still end.

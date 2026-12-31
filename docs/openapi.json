@@ -2571,67 +2571,6 @@
         ],
         "type": "object"
       },
-      "Handed2": {
-        "description": "One origin handed over, of an item of a company.",
-        "properties": {
-          "account": {
-            "type": "string"
-          },
-          "checkedAt": {
-            "default": 0,
-            "format": "int64",
-            "type": "integer"
-          },
-          "company": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "item": {
-            "type": "string"
-          },
-          "publisher": {
-            "type": "string"
-          },
-          "registry": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "sourceHash": {
-            "type": "string"
-          },
-          "upstream": {
-            "default": "",
-            "type": "string"
-          },
-          "verdict": {
-            "type": "string"
-          },
-          "version": {
-            "type": "string"
-          },
-          "waiting": {
-            "default": false,
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "company",
-          "item",
-          "registry",
-          "publisher",
-          "slug",
-          "version",
-          "sourceHash",
-          "verdict",
-          "account",
-          "checkedAt",
-          "upstream",
-          "waiting"
-        ],
-        "type": "object"
-      },
       "Health": {
         "description": "What `GET /health` answers: whether the host is ready, why not where it is not, its version, and how many calls\nstand in hand and which: those a stop of the host would wait on, and those the hosts stopped before it still end.",
         "properties": {
