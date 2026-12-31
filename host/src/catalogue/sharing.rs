@@ -178,7 +178,7 @@ async fn changed(
   view::blocking(move || change(&catalogue).map_err(Refused::app)).await
 }
 
-/// The app withdrawn by its owner, its maker or the administrator.
+/// The app withdrawn by whoever its reading says may withdraw it.
 pub async fn withdraw(shop: &Shop, reader: &Reader, id: &str) -> Result<CatalogueApp, Refused> {
   let judge = shop.judge()?;
   let (_, view) = view::seen_app(judge, shop.data_root(), reader, id).await?;

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use bmo_pocket_client::transport::request_with;
 use http_body_util::Empty;
 use hyper::body::Bytes;
 use hyper::{Method, Request, StatusCode};
@@ -28,6 +29,14 @@ fn account(stand: &StandIn, account: &str, status: u16, code: &str) {
   let said = (status, json!({ "code": code }));
 
   stand.stood.lock().unwrap().users.insert(account.to_owned(), said);
+}
+
+// A head who stands in unit 3, below the company, and has left.
+fn left_from_below(stand: &StandIn, head: &str) {
+  let mut stood = stand.stood.lock().unwrap();
+
+  stood.users.insert(head.to_owned(), (200, json!({ "unit": { "id": 3 } })));
+  stood.units.insert("3".to_owned(), (200, json!({ "left": [head] })));
 }
 
 fn owner(fixture: &Fixture, id: &str) -> String {
@@ -77,7 +86,8 @@ async fn a_deleted_accounts_app_passes_to_the_companys_first_head_and_other_copi
   let id = installed(&fixture);
   let (_, port) = fixture.serve_with_console(face());
 
-  company(&stand, 200, &["10", "60", "70"], &["60"]);
+  company(&stand, 200, &["10", "50", "55", "70"], &["50"]);
+  left_from_below(&stand, "55");
 
   assert_eq!(deleted(port, "10").await, StatusCode::OK);
   assert_eq!(owner(&fixture, &id), "70");
@@ -128,12 +138,23 @@ async fn whoever_sets_the_listing_withdraws_an_app_passed_on_and_no_other_person
   let socket = fixture.serve(Arc::new(Schedules::default()));
   let withdraw = format!("/catalogue/80/apps/{id}/withdraw");
   let asked = async || called(&socket, Method::POST, &withdraw, "console-key", "80").await;
+  let text = format!("/catalogue/80/apps/{id}/text");
+  let edit = json!({ "locale": "en", "title": "Weekly notes", "description": "A week in one page." });
+
+  stand.hold("user:80", "editor", &format!("pocket/plugin:1-{id}"));
 
   stand.stood.lock().unwrap().editable = vec![format!("pocket/plugin:1-{id}")];
 
   assert_eq!(asked().await.0, 403);
 
   catalogue::pass(&Catalogue::of(&fixture.data_root(), "1").unwrap(), "10", "70").unwrap();
+  let edited =
+    request_with(&socket, Method::POST, &text, Some("console-key"), Some(&edit), &[("owner-key", "80")])
+      .await
+      .unwrap();
+
+  assert_eq!(edited.status, StatusCode::OK);
+
   let (status, said) = asked().await;
 
   assert_eq!(status, 200, "{said}");

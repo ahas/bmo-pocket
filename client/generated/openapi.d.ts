@@ -321,7 +321,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The plugin withdrawn by its owner or maker. */
+        /** The plugin withdrawn by its owner or maker, or, once passed on, by whoever sets its listing. */
         post: operations["withdrawCatalogueApp"];
         delete?: never;
         options?: never;

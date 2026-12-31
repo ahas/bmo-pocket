@@ -390,27 +390,46 @@ impl Chain {
   /// Whether the account stands: false only where the account service says it names no user, and an error where it
   /// did not say either.
   pub async fn stands(&self, account: &str) -> Result<bool, String> {
-    let (status, said) = self.send("GET", &format!("/users/{account}/unit"), &[], None).await?;
-
-    match status {
-      200 => Ok(true),
-      404 if said["code"] == "no-such-user" => Ok(false),
-      _ => Err(format!("the account service answered {status} to the account {account} asked")),
-    }
+    Ok(self.home_of(account).await?.is_some())
   }
 
   /// The first head of the company who has not left and is not `gone`; none where it has no such head.
   pub async fn head(&self, company: &str, gone: &str) -> Result<Option<String>, String> {
-    let (status, said) = self.send("GET", &format!("/units/{company}"), &[], None).await?;
+    let said = self.unit(company).await?;
 
-    if status != 200 {
-      return Err(format!("the account service answered {status} to the unit {company} asked"));
+    for head in ids(&said["heads"]).filter(|head| *head != gone) {
+      // A head standing in a unit below is named as left by that unit alone.
+      let Some(home) = self.home_of(head).await? else {
+        continue;
+      };
+
+      if !ids(&self.unit(&home.to_string()).await?["left"]).any(|left| left == head) {
+        return Ok(Some(head.to_owned()));
+      }
     }
 
-    let ids = |name: &str| said[name].as_array().into_iter().flatten().filter_map(Value::as_str);
-    let left: BTreeSet<&str> = ids("left").collect();
+    Ok(None)
+  }
 
-    Ok(ids("heads").find(|head| *head != gone && !left.contains(head)).map(str::to_owned))
+  // The unit the account stands in; none only where the account service says it names no user.
+  async fn home_of(&self, account: &str) -> Result<Option<i64>, String> {
+    let (status, said) = self.send("GET", &format!("/users/{account}/unit"), &[], None).await?;
+
+    match (status, said["unit"]["id"].as_i64()) {
+      (200, Some(unit)) => Ok(Some(unit)),
+      (404, _) if said["code"] == "no-such-user" => Ok(None),
+      _ => Err(format!("the account service answered {status} to the account {account} asked")),
+    }
+  }
+
+  async fn unit(&self, unit: &str) -> Result<Value, String> {
+    let (status, said) = self.send("GET", &format!("/units/{unit}"), &[], None).await?;
+
+    if status != 200 {
+      return Err(format!("the account service answered {status} to the unit {unit} asked"));
+    }
+
+    Ok(said)
   }
 
   /// A relation written on an object of this unit's own (`PUT /relations` under its key): why where the account
@@ -474,6 +493,11 @@ pub enum Held {
   Every,
   /// These ids alone.
   Only(BTreeSet<String>),
+}
+
+// The user ids of a list the account service answers.
+fn ids(list: &Value) -> impl Iterator<Item = &str> {
+  list.as_array().into_iter().flatten().filter_map(Value::as_str)
 }
 
 // The `KEY=VALUE` lines of the deployment's env file, each value verbatim after its line's first `=`, as the data

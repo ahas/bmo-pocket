@@ -206,7 +206,7 @@ fn change_table(generator: &mut SchemaGenerator) -> [Change; 15] {
       "withdrawCatalogueApp",
       vec![app],
       None,
-      "The plugin withdrawn by its owner or maker.",
+      "The plugin withdrawn by its owner or maker, or, once passed on, by whoever sets its listing.",
     ),
     (
       "post",

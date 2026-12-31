@@ -105,7 +105,7 @@ async fn user_unit(State(stood): State<Shared>, Path(user): Path<String>) -> (St
   let mut stood = stood.lock().unwrap();
 
   stood.accounts_asked += 1;
-  answered(stood.users.get(&user), json!({}))
+  answered(stood.users.get(&user), json!({ "unit": { "id": 1 } }))
 }
 
 async fn unit(State(stood): State<Shared>, Path(unit): Path<String>) -> (StatusCode, Json<Value>) {

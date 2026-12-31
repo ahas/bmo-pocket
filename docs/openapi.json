@@ -9546,7 +9546,7 @@
             "description": "Refused or failed: access-unchecked, no-receiver; or the receiver's own refusal, passed through as it was said."
           }
         },
-        "summary": "The plugin withdrawn by its owner or maker.",
+        "summary": "The plugin withdrawn by its owner or maker, or, once passed on, by whoever sets its listing.",
         "tags": [
           "catalogue"
         ],
