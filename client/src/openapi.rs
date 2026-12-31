@@ -13,10 +13,11 @@ use serde_json::{Map, Value, json};
 use crate::error::{ErrorCode, WireError};
 use crate::harness::{ENTRY, MCP_COMMAND, PLUGIN, harness_tools};
 use crate::wire::catalogue::{
-  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CatalogueIndexes, CatalogueInstalledList, CatalogueList, CatalogueListingEdit,
-  CataloguePreview, CataloguePromote, CataloguePromotions, CataloguePublicPage, CatalogueRecall,
-  CatalogueRegistries, CatalogueRegistryHits, CatalogueRegistryPick, CatalogueRegistryPreview,
-  CatalogueSeen, CatalogueShare, CatalogueSource, CatalogueText, CatalogueUnitSwitch, ItemReceiver,
+  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CatalogueIndexes,
+  CatalogueInstalledList, CatalogueList, CatalogueListingEdit, CataloguePreview, CataloguePromote,
+  CataloguePromotions, CataloguePublicPage, CatalogueRecall, CatalogueRegistries, CatalogueRegistryHits,
+  CatalogueRegistryPick, CatalogueRegistryPreview, CatalogueSeen, CatalogueShare, CatalogueSource,
+  CatalogueText, CatalogueUnitSwitch, ItemReceiver,
 };
 use crate::wire::{
   CallInHand, CancelRequest, Claim, ClaimRequest, Event, EventPage, Health, KeptCall, Line, Namespace,
@@ -1059,9 +1060,7 @@ fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
     ("503", &["access-unchecked", "no-receiver"]),
   ];
 
-  let catalogue = paths
-    .iter_mut()
-    .filter(|(path, _)| path.starts_with("/catalogue"));
+  let catalogue = paths.iter_mut().filter(|(path, _)| path.starts_with("/catalogue"));
 
   for (path, item) in catalogue {
     for (method, operation) in item.as_object_mut().into_iter().flatten() {

@@ -13,9 +13,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use bmo_pocket_client::catalogue::{
-  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueInstalledList, CatalogueList, CatalogueListingEdit, CataloguePromote, CataloguePromotions,
-  CatalogueRecall, CatalogueSeen, CatalogueShare, CatalogueSource, CatalogueText, CatalogueUnitSwitch,
-  ItemReceiver,
+  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueInstalledList, CatalogueList,
+  CatalogueListingEdit, CataloguePromote, CataloguePromotions, CatalogueRecall, CatalogueSeen,
+  CatalogueShare, CatalogueSource, CatalogueText, CatalogueUnitSwitch, ItemReceiver,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -26,9 +26,7 @@ use crate::account::{Admission, HOST, subject_of};
 use crate::catalogue::judge::{Judge, Reader};
 use crate::catalogue::refused::Refused;
 use crate::catalogue::shop::Shop;
-use crate::catalogue::{
-  copies, keep, promotions, publish, receiver, sharing, store, texts, view,
-};
+use crate::catalogue::{copies, keep, promotions, publish, receiver, sharing, store, texts, view};
 use crate::error::HostError;
 use crate::handler::Host;
 use crate::records::Records;
