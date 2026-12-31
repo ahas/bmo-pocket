@@ -368,8 +368,16 @@
 
 ## When an account or a company is deleted for good
 
-- **An account's removal uninstalls its copies and forgets its seen marks** in every company's catalogue; the apps it
-  made stay, as they stay when it leaves (`docs/api.md`, 「The console face」).
+- **An account's removal first passes every app the account owns to a head of the app's company:** the first of the
+  company unit's heads who has not left. The maker stays the maker and every copy standing goes on. A company with
+  no such head leaves the app with no owner, and the next listing or start passes it once a head stands. Where no
+  account service judges, nothing passes.
+- **It then uninstalls the account's copies and forgets its seen marks** in every company's catalogue
+  (`docs/api.md`, 「The console face」).
+- **A starting host passes the apps whose owner stands no longer:** an owner the account service answers 404
+  `no-such-user` for, or none. Any other answer says nothing yet, and the host asks again until every owner is judged.
+- **An app that passed on from its maker is withdrawn** by its owner, its maker, the administrator, and whoever sets
+  its listing.
 - **A company's removal takes its catalogue folder whole,** its records, its source bundles and its seen marks.
 
 ## A promotion

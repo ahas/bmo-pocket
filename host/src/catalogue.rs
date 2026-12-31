@@ -46,6 +46,7 @@ pub(crate) mod settings;
 pub mod sharing;
 pub mod shop;
 pub mod store;
+pub(crate) mod succession;
 pub mod texts;
 pub mod upstreams;
 pub mod view;
@@ -1046,9 +1047,9 @@ pub fn uninstall(catalogue: &Catalogue, id: &str, account: &str) -> Result<Recor
   })
 }
 
-/// Every app the leaver owns passed to the account taking them over; answers the ids passed.
+/// Every app `from` owns passed to the account taking them over, either empty for no owner; answers the ids passed.
 pub fn pass(catalogue: &Catalogue, from: &str, to: &str) -> Result<Vec<String>, String> {
-  if !owner_name(to) {
+  if !to.is_empty() && !owner_name(to) {
     return Err(format!("{to:?} is no account's name"));
   }
 

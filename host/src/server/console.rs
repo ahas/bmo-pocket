@@ -20,6 +20,7 @@ use super::{
 };
 use crate::account::subject_of;
 use crate::async_calls::AsyncCalls;
+use crate::catalogue::succession;
 use crate::error::HostError;
 use crate::handler::Host;
 use crate::records::Records;
@@ -112,6 +113,9 @@ async fn remove_account(
   Path(account): Path<String>,
 ) -> Result<Json<Value>, HostError> {
   let (root, account) = removal_ground(&control, &account)?;
+  succession::pass_deleted(&control.host.account, &root, account)
+    .await
+    .map_err(HostError::Unremoved)?;
   let removed = crate::removal::remove_account(&root, account).map_err(HostError::Unremoved)?;
   Ok(Json(serde_json::json!({ "removed": removed })))
 }

@@ -12,7 +12,9 @@ use std::time::Duration;
 use bmo_chain::{Designed, opens_to_anyone, read_designed};
 use bmo_tool::{Kept, Reach, Session, Withheld};
 
+use crate::catalogue::judge::Judge;
 use crate::catalogue::owners;
+use crate::catalogue::succession::Sweep;
 use crate::chain::{
   CAPABILITY_RELATION, Chain, Held, NAMESPACE, Unwritten, capability_object, capability_subject,
 };
@@ -215,12 +217,14 @@ impl Account {
     };
     let mut seen: Option<Arc<Catalogue>> = None;
     let mut pause = judging.pace.first;
-
-    if let Some(data_root) = host.placed.registry.as_ref().and_then(|registry| registry.data_root()) {
-      judging.rows.owe(owners::rows(data_root));
-    }
+    let data_root = host.placed.registry.as_ref().and_then(|registry| registry.data_root());
+    let mut sweep = data_root.map(|data_root| (data_root, Sweep::default()));
 
     while !host.drain.is_stopping() {
+      if self.sweep_turn(&judging, &mut sweep).await {
+        sweep = None;
+      }
+
       let catalogue = host.placed.current();
 
       if !seen.as_ref().is_some_and(|seen| Arc::ptr_eq(seen, &catalogue)) {
@@ -228,13 +232,27 @@ impl Account {
         seen = Some(catalogue);
       }
 
-      pause = if self.write_owed().await {
+      pause = if self.write_owed().await && sweep.is_none() {
         judging.pace.first
       } else {
         judging.pace.after_failure(pause)
       };
       tokio::time::sleep(pause).await;
     }
+  }
+
+  // One turn at the apps whose owner stands no longer, and the rows of the catalogues' owners owed, but for those not
+  // judged yet. True where nothing is left to judge.
+  async fn sweep_turn(&self, judging: &Judging, sweep: &mut Option<(&Path, Sweep)>) -> bool {
+    let (Some((data_root, sweep)), Ok(judge)) = (sweep, Judge::of(self)) else {
+      return true;
+    };
+    let unjudged = sweep.turn(judge, data_root).await;
+    let left_out: BTreeSet<String> = unjudged.iter().filter_map(|owner| subject_of(owner)).collect();
+    let rows = owners::rows(data_root);
+
+    judging.rows.owe(rows.into_iter().filter(|(subject, _, _)| !left_out.contains(subject)));
+    unjudged.is_empty()
   }
 
   /// Every row owed written once: true where none is owed after it. A row the account service did not answer for

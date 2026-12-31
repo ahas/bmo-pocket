@@ -20,7 +20,7 @@ use super::judge::{Asked, Judge, Place, Reader};
 use super::refused::Refused;
 use super::{
   Catalogue, FALLBACK_LANGUAGE, Install, McpFile, Part, Record, Version, builtins_view, every_catalogue,
-  owners, pass,
+  owners, pass, succession,
 };
 
 /// The head of the key an MCP server held in a shared plugin stands under.
@@ -297,7 +297,10 @@ impl Reading<'_> {
       may.promote = owns || heads_maker;
     }
 
-    may.withdraw = record.withdrawn.is_none() && (administrator || owns);
+    // An app that passed on from its maker is also withdrawn by whoever sets its listing.
+    let inherited = record.owner != record.maker && editable;
+
+    may.withdraw = record.withdrawn.is_none() && (administrator || owns || inherited);
     may.text = editable;
     may.translate = may.text || heads_maker;
     may.recall = self.headed.clone();
@@ -621,6 +624,7 @@ pub async fn list(judge: Judge<'_>, data_root: &Path, reader: &Reader) -> Result
   let mut records = blocking(move || Ok(catalogue.list())).await?;
 
   pass_departed(judge, &reading.catalogue, &mut records).await;
+  succession::pass_ownerless(judge, data_root, &reading.catalogue, &mut records).await;
   owners::file_owners(judge, data_root, &company, &records).await;
 
   let editable = owners::editable(judge, reader, &records).await;

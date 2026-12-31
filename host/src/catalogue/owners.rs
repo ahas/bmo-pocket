@@ -11,7 +11,7 @@ use super::judge::{Judge, Reader};
 use super::refused::Refused;
 use super::{Record, every_catalogue, store};
 use crate::account::subject_of;
-use crate::chain::{Held, NAMESPACE};
+use crate::chain::{Held, NAMESPACE, Unwritten};
 use crate::files;
 
 const KIND: &str = "pocket/plugin";
@@ -34,27 +34,35 @@ fn written(data_root: &Path) -> BTreeMap<String, String> {
 }
 
 // One owner written, and whoever else owned the object taken off.
-async fn hand(judge: Judge<'_>, object: &str, owner: &str) -> Result<(), String> {
+async fn hand(judge: Judge<'_>, object: &str, owner: &str) -> Result<(), Unwritten> {
   let relations = judge.relations();
   let asked = json!({ "object": object, "relation": "owner" });
-  let (status, said) = relations.send("POST", "/relations/subjects", &[], Some(&asked)).await?;
+  let (status, said) = relations
+    .send("POST", "/relations/subjects", &[], Some(&asked))
+    .await
+    .map_err(Unwritten::Later)?;
 
   if status != 200 {
-    return Err(format!("the account service answered {status} to the owners asked"));
+    return Err(Unwritten::Later(format!("the account service answered {status} to the owners asked")));
   }
 
   let owners = said["subjects"].as_array().into_iter().flatten().filter_map(|one| one.as_str());
 
   for other in owners.filter(|other| *other != owner && other.starts_with("user:") && *other != "user:*") {
     let line = json!({ "subject": other, "relation": "owner", "object": object });
-    let (status, _) = relations.send("DELETE", "/relations", &[], Some(&line)).await?;
+    let (status, _) = relations
+      .send("DELETE", "/relations", &[], Some(&line))
+      .await
+      .map_err(Unwritten::Later)?;
 
     if !(200..300).contains(&status) {
-      return Err(format!("the account service answered {status} to taking {other} off {object}"));
+      let why = format!("the account service answered {status} to taking {other} off {object}");
+
+      return Err(Unwritten::Later(why));
     }
   }
 
-  relations.relate((owner, "owner", object)).await.map(|_| ())
+  relations.write((owner, "owner", object)).await.map(|_| ())
 }
 
 /// The owner relation of every plugin standing, which the host owes the account service as it starts.
@@ -71,8 +79,8 @@ pub(crate) fn rows(data_root: &Path) -> Vec<(String, String, String)> {
     .collect()
 }
 
-/// Each record's owner written as the owner of its plugin where it changed. What cannot be written is said and left
-/// to the next reading.
+/// Each record's owner written as the owner of its plugin where it changed. What cannot be written for now is said
+/// and left to the next reading; a write the account service refused is said once and kept as asked.
 pub(super) async fn file_owners(judge: Judge<'_>, data_root: &Path, company: &str, records: &[Record]) {
   let mut known = written(data_root);
   let mut changed = false;
@@ -85,13 +93,18 @@ pub(super) async fn file_owners(judge: Judge<'_>, data_root: &Path, company: &st
       continue;
     }
 
-    match hand(judge, &object, &owner).await {
-      Ok(()) => {
-        known.insert(object, owner);
-        changed = true;
+    if let Err(unwritten) = hand(judge, &object, &owner).await {
+      let again = matches!(unwritten, Unwritten::Later(_));
+
+      eprintln!("catalogue: the owner of {} was not filed: {}", record.id, unwritten.said());
+
+      if again {
+        continue;
       }
-      Err(why) => eprintln!("catalogue: the owner of {} was not filed: {why}", record.id),
     }
+
+    known.insert(object, owner);
+    changed = true;
   }
 
   if changed

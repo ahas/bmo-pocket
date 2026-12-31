@@ -35,7 +35,15 @@ use crate::support::bundle;
 pub(super) struct Stood {
   relations: BTreeSet<(String, String, String)>,
   owners: Vec<String>,
-  written: Vec<(String, String)>,
+  pub(super) written: Vec<(String, String)>,
+  /// Whether a relation written is refused as naming nobody.
+  pub(super) refuses_writes: bool,
+  /// The objects a subject is answered as holding.
+  pub(super) editable: Vec<String>,
+  /// What an account's home unit and a unit are answered with, by their ids.
+  pub(super) users: BTreeMap<String, (u16, Value)>,
+  pub(super) units: BTreeMap<String, (u16, Value)>,
+  pub(super) accounts_asked: usize,
   /// What a setting resolves to, none where the chain does not answer.
   pub(super) answers: BTreeMap<String, Option<Value>>,
   /// Each write on a setting's link: the setting, the link, which part of it and the body.
@@ -75,8 +83,33 @@ async fn owners(State(stood): State<Shared>) -> Json<Value> {
 async fn wrote(State(stood): State<Shared>, method: Method, Json(line): Json<Value>) -> StatusCode {
   let subject = line["subject"].as_str().unwrap_or_default().to_owned();
 
-  stood.lock().unwrap().written.push((method.to_string(), subject));
-  StatusCode::NO_CONTENT
+  let mut stood = stood.lock().unwrap();
+  let refused = stood.refuses_writes && method == Method::PUT;
+
+  stood.written.push((method.to_string(), subject));
+  if refused { StatusCode::NOT_FOUND } else { StatusCode::NO_CONTENT }
+}
+
+async fn objects(State(stood): State<Shared>) -> Json<Value> {
+  Json(json!({ "every": false, "objects": stood.lock().unwrap().editable }))
+}
+
+fn answered(said: Option<&(u16, Value)>, otherwise: Value) -> (StatusCode, Json<Value>) {
+  match said {
+    Some((status, said)) => (StatusCode::from_u16(*status).unwrap(), Json(said.clone())),
+    None => (StatusCode::OK, Json(otherwise)),
+  }
+}
+
+async fn user_unit(State(stood): State<Shared>, Path(user): Path<String>) -> (StatusCode, Json<Value>) {
+  let mut stood = stood.lock().unwrap();
+
+  stood.accounts_asked += 1;
+  answered(stood.users.get(&user), json!({}))
+}
+
+async fn unit(State(stood): State<Shared>, Path(unit): Path<String>) -> (StatusCode, Json<Value>) {
+  answered(stood.lock().unwrap().units.get(&unit), json!({ "left": [], "heads": [], "path": [] }))
 }
 
 // Whether the caller writes a link, as the chain answers it to its writers alone.
@@ -139,14 +172,15 @@ impl StandIn {
     let router = Router::new()
       .route("/callers/check", post(callers))
       .route("/relations/check", post(checked))
-      .route("/relations/objects", post(|| async { Json(json!({ "every": false, "objects": [] })) }))
+      .route("/relations/objects", post(objects))
       .route("/relations/subjects", post(owners))
       .route("/relations", put(wrote).delete(wrote))
       .route("/chain/kinds/{key}", put(|| async { StatusCode::NO_CONTENT }))
       .route("/chain/kinds/{key}/resolve", get(resolved))
       .route("/chain/kinds/{key}/links/{link}/{part}", put(linked))
       .route("/chain/kinds/{key}/links/{link}", get(read_link))
-      .route("/units/{unit}", get(|| async { Json(json!({ "left": [], "heads": [], "path": [] })) }))
+      .route("/units/{unit}", get(unit))
+      .route("/users/{user}/unit", get(user_unit))
       .with_state(stood.clone());
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -163,6 +197,11 @@ impl StandIn {
         key: "pocket-key".to_owned(),
       },
     }
+  }
+
+  /// The account service as a host reaches it.
+  pub(super) fn chain(&self) -> Chain {
+    self.chain.clone()
   }
 
   pub(super) fn hold(&self, subject: &str, relation: &str, object: &str) {
@@ -337,7 +376,7 @@ async fn a_receiver_is_registered_by_the_issuer_alone_and_stands_over_a_restart(
   assert_eq!(receiver::kept(&fixture.data_root()), Some(standing));
 }
 
-async fn called(
+pub(super) async fn called(
   socket: &std::path::Path,
   method: Method,
   path: &str,

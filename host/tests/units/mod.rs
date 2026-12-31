@@ -17,4 +17,5 @@ mod records;
 mod running;
 mod schedule;
 mod server;
+mod succession;
 mod toolbook;

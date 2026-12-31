@@ -387,6 +387,32 @@ impl Chain {
     ))
   }
 
+  /// Whether the account stands: false only where the account service says it names no user, and an error where it
+  /// did not say either.
+  pub async fn stands(&self, account: &str) -> Result<bool, String> {
+    let (status, said) = self.send("GET", &format!("/users/{account}/unit"), &[], None).await?;
+
+    match status {
+      200 => Ok(true),
+      404 if said["code"] == "no-such-user" => Ok(false),
+      _ => Err(format!("the account service answered {status} to the account {account} asked")),
+    }
+  }
+
+  /// The first head of the company who has not left and is not `gone`; none where it has no such head.
+  pub async fn head(&self, company: &str, gone: &str) -> Result<Option<String>, String> {
+    let (status, said) = self.send("GET", &format!("/units/{company}"), &[], None).await?;
+
+    if status != 200 {
+      return Err(format!("the account service answered {status} to the unit {company} asked"));
+    }
+
+    let ids = |name: &str| said[name].as_array().into_iter().flatten().filter_map(Value::as_str);
+    let left: BTreeSet<&str> = ids("left").collect();
+
+    Ok(ids("heads").find(|head| *head != gone && !left.contains(head)).map(str::to_owned))
+  }
+
   /// A relation written on an object of this unit's own (`PUT /relations` under its key): why where the account
   /// service did not take it. In standalone mode nothing is written, said as such.
   pub async fn relate(&self, line: (&str, &str, &str)) -> Result<String, String> {

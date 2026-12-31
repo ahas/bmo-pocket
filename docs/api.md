@@ -236,15 +236,15 @@ flowchart TD
 | Removal | Answer |
 |---|---|
 | `GET /accounts/{account}/removal` | `{"counts": {"personal-tools", "installs", "seen-marks"}}`: what the removal below would take now, changing nothing |
-| `DELETE /accounts/{account}` | `{"removed": {...}}`: the account's registry of personal tools taken whole, its pointers first under its lock (`docs/registry.md`, 「Personal tools」); its copy of every app of every company's catalogue uninstalled; and its seen marks forgotten (`docs/catalogue.md`) |
+| `DELETE /accounts/{account}` | `{"removed": {...}}`: first, every app of a company's catalogue the account owns passed to that company's head (`docs/catalogue.md`, 「When an account or a company is deleted for good」), failing with nothing taken where the account service does not answer; then the account's registry of personal tools taken whole, its pointers first under its lock (`docs/registry.md`, 「Personal tools」); its copy of every app of every company's catalogue uninstalled; and its seen marks forgotten (`docs/catalogue.md`) |
 | `GET /org-units/{unit}/removal?company={company}` | `{"counts": {"catalogue-apps"}}`: for a company, `unit` equal to `company`, the apps of its catalogue; zero for a unit below a company |
 | `DELETE /org-units/{unit}?company={company}` | `{"removed": {...}}`: a company's catalogue folder taken whole; nothing for a unit below one |
 
 - **A removal is the platform administrator's,** the screen's role. An account, a unit and a company are their ids
   as the account service names them, positive decimal digits; any other is refused 400 `bad-request`. Every kind is
   always answered, zero where nothing stands, and a second removal takes nothing, so a removal broken half-way is
-  finished by calling again. An app an account made stays in its company's catalogue (`docs/catalogue.md`, 「When the
-  maker leaves」).
+  finished by calling again. An app an account made stays in its company's catalogue, its owner passed on
+  (`docs/catalogue.md`, 「When an account or a company is deleted for good」).
 - **A read asked with no token, or one that is neither the console token nor a unit's key,** is refused 401
   `unauthorized`, any path or method no route names
   404 `no-route`, each in the common error shape.
