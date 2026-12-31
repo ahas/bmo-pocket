@@ -948,7 +948,7 @@ system and is never withheld.
   one line on standard error. Nothing else decides it: never whether `WEB_ADDRESS` or a token is named. Each
   deployment writes the input's default, `console`, there before the flip where the file holds no word (the
   `platform-mode` deploy step), and leaves a word standing there as it is.
-- **In standalone mode no account service is asked for or called:** `put`, `app`, `app-remove`, `catalogue share`
+- **In standalone mode no account service is asked for or called:** `put`, `app`, `app-remove`
   and `extension declare` and `withdraw` go on, each saying the settings it did not declare or left be.
 - **In console mode every declaration and withdrawal is made, and refused where it cannot be:** an unnamed address
   or token refuses before anything is asked, so no call carries an empty bearer, and so does a token file
@@ -1145,7 +1145,6 @@ name is refused, naming it.
 | `list [--json]` | Every registered tool: its name, its version, where it was put from, the service it is registered for and its entries, or an external server's namespace and address; `--json` prints the pointers (`docs/registry.md`, 「A pointer」) as a JSON array |
 | `list --owner <account> [--json]` | Every personal tool of the owner's: its name, its version and its entries; `--json` prints each pointer with `entries`, each `{name, title, description}` by full name, and `permissions`, `{network, secrets}`, as a JSON array |
 | `catalogue index --config <file> --state <file> --out <folder> [--repository <owner>/<name>] [--api <address>] [--git <address>]` | Builds a public index (`docs/catalogue.md`, 「The public index」), asking GitHub with `GITHUB_TOKEN` where it is set; `--repository` is read from `GITHUB_REPOSITORY` where left out, and the data root is not touched |
-| `catalogue promotions` | Every company's requests to make an app a platform app, as a JSON array of `{company, id, title, maker, by, at, note}` |
 | `app <file>` | Declares a screen-only app's two settings on the delegation chain from a file holding the `[app]` table alone (「An app on the delegation chain」), printing each; it refuses a file holding anything else or an `[app]` that does not read, and places nothing in the registry |
 | `extension declare <file> [--service <repo>]` | Stands a built-in extension from the `bmo-extension.toml` in a service's own repository (`docs/catalogue.md`, 「Built-in extensions」): its record written under `tool-host/built-in/`, and its app's two settings declared on the delegation chain, offered and on where no link says otherwise; `--service` names the declaring service, `bmo` where it is left out |
 | `extension check <file> [--service <repo>]` | Reads and checks such a manifest, writing nothing and declaring nothing |
