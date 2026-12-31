@@ -1,6 +1,6 @@
-//! The catalogue as the host serves it (docs/catalogue.md, 「Who sees what」, 「The receiver」 and 「The handover」):
-//! the receiver's registration, what a handover takes, and who reads which plugin. The account service is a
-//! stand-in on a port of the test's own.
+//! The catalogue as the host serves it (docs/catalogue.md, 「Who sees what」 and 「The receiver」): the receiver's
+//! registration, what a record on disk reads as, and who reads which plugin. The account service is a stand-in on a
+//! port of the test's own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -9,16 +9,14 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use bmo_pocket_client::catalogue::{
-  CatalogueHandover, CatalogueIndexList, CatalogueIndexes, Handed, ItemReceiver, RepositoryRow,
-};
+use bmo_pocket_client::catalogue::ItemReceiver;
 use bmo_pocket_client::transport::request_with;
 use bmo_pocket_client::{Failure, Pocket, SessionRequest};
 use http_body_util::Empty;
 use hyper::Request;
 use hyper::body::Bytes;
 use mcp_host::account::Account;
-use mcp_host::catalogue::{self, Bundle, Catalogue, Share, handover, receiver, store};
+use mcp_host::catalogue::{self, Bundle, Catalogue, Share, receiver};
 use mcp_host::chain::Chain;
 use mcp_host::install;
 use mcp_host::platform_mode::PlatformMode;
@@ -232,113 +230,23 @@ pub(super) fn share(data_root: &std::path::Path, targets: Value) -> String {
   catalogue::share(&catalogue, &service.chain(), &asked, &mut Vec::new()).unwrap().id
 }
 
-fn row(commit: &str, checked_at: i64) -> Handed<RepositoryRow> {
-  Handed {
-    company: 1,
-    item: String::new(),
-    row: RepositoryRow {
-      repository: "https://example.com/tester/weekly".to_owned(),
-      git_ref: "main".to_owned(),
-      commit: commit.to_owned(),
-      account: "10".to_owned(),
-      checked_at,
-      ..RepositoryRow::default()
-    },
-  }
-}
-
-fn handing(id: &str, commit: &str, checked_at: i64) -> CatalogueHandover {
-  CatalogueHandover {
-    github: vec![Handed {
-      item: id.to_owned(),
-      ..row(commit, checked_at)
-    }],
-    ..CatalogueHandover::default()
-  }
-}
-
-fn commit_held(data_root: &std::path::Path, id: &str) -> Option<String> {
-  let record = Catalogue::of(data_root, "1").unwrap().get(id).unwrap();
-
-  record.origin?.value.map(|origin| origin.commit)
-}
-
+// Records on disk carry a `handed` mark beside an origin, which reads as the origin alone.
 #[test]
-fn a_handover_leaves_what_the_host_wrote_or_removed_and_takes_a_change_made_where_it_was_kept() {
+fn an_origin_kept_with_a_mark_beside_it_is_still_read() {
   let dir = tempfile::tempdir().unwrap();
   let root = dir.path();
   let id = share(root, json!([{ "company": true }]));
-  let catalogue = Catalogue::of(root, "1").unwrap();
-  let first = handover::take(root, &handing(&id, "aaa", 1)).unwrap();
+  let file = Catalogue::of(root, "1").unwrap().root.join(format!("apps/{id}.json"));
+  let mut record: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
 
-  assert_eq!((first.github.given, first.github.held), (1, 1));
-  assert_eq!(handover::take(root, &handing(&id, "aaa", 1)).unwrap(), first);
+  record["origin"] = json!({ "handed": true, "value": {
+    "repository": "https://example.com/tester/weekly", "gitRef": "main", "commit": "aaa",
+    "account": "10", "checkedAt": 1, "upstream": "", "waiting": false, "listed": false } });
+  std::fs::write(&file, record.to_string()).unwrap();
 
-  let mut own = row("bbb", 5).row;
+  let origin = Catalogue::of(root, "1").unwrap().get(&id).unwrap().origin.and_then(|kept| kept.value);
 
-  catalogue::set_origin(&catalogue, &id, Some(own.clone())).unwrap();
-
-  // Only the look upstream moved there, so the host's own stands.
-  assert_eq!(handover::take(root, &handing(&id, "aaa", 9)).unwrap().github.kept, 1);
-  assert_eq!(commit_held(root, &id).as_deref(), Some("bbb"));
-
-  // A new commit there is an update made after the host's write.
-  assert_eq!(handover::take(root, &handing(&id, "ccc", 10)).unwrap().github.held, 1);
-  assert_eq!(commit_held(root, &id).as_deref(), Some("ccc"));
-
-  own.commit = "ddd".to_owned();
-  catalogue::set_origin(&catalogue, &id, Some(own)).unwrap();
-  catalogue::set_origin(&catalogue, &id, None).unwrap();
-  handover::take(root, &handing(&id, "ccc", 11)).unwrap();
-  assert_eq!(commit_held(root, &id), None);
-
-  assert_eq!(handover::take(root, &handing("no-such", "aaa", 1)).unwrap().github.missing, 1);
-}
-
-#[test]
-fn a_handover_of_fewer_rows_deletes_nothing() {
-  let dir = tempfile::tempdir().unwrap();
-  let root = dir.path();
-  let id = share(root, json!([{ "company": true }]));
-
-  handover::take(root, &handing(&id, "aaa", 1)).unwrap();
-  handover::take(root, &CatalogueHandover::default()).unwrap();
-
-  assert_eq!(commit_held(root, &id).as_deref(), Some("aaa"));
-}
-
-fn lists(addresses: &[&str]) -> CatalogueIndexes {
-  CatalogueIndexes {
-    lists: addresses
-      .iter()
-      .map(|address| CatalogueIndexList {
-        address: (*address).to_owned(),
-        on: true,
-      })
-      .collect(),
-    blocked: Vec::new(),
-  }
-}
-
-#[test]
-fn a_list_the_host_removed_is_not_brought_back_and_one_added_where_it_was_kept_is_taken() {
-  let dir = tempfile::tempdir().unwrap();
-  let root = dir.path();
-  let handed = |addresses: &[&str]| CatalogueHandover {
-    indexes: Some(lists(addresses)),
-    ..CatalogueHandover::default()
-  };
-  let one = "https://example.com/one";
-  let two = "https://example.com/two";
-  let three = "https://example.com/three";
-
-  handover::take(root, &handed(&[one, two])).unwrap();
-  store::write_lists(root, Some(&lists(&[one]))).unwrap();
-  handover::take(root, &handed(&[one, two])).unwrap();
-  assert_eq!(store::lists(root).unwrap(), lists(&[one]));
-
-  handover::take(root, &handed(&[one, two, three])).unwrap();
-  assert_eq!(store::lists(root).unwrap(), lists(&[one, three]));
+  assert_eq!(origin.map(|origin| origin.commit).as_deref(), Some("aaa"));
 }
 
 #[tokio::test]

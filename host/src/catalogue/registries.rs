@@ -555,7 +555,6 @@ async fn looked_at(
           row.upstream = upstream;
         }
 
-        // The host's own now, or the row handed over again would undo what was seen.
         record.registry_origin = Some(Sourced::own(Some(row)));
         true
       })

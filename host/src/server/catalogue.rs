@@ -13,8 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use bmo_pocket_client::catalogue::{
-  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueHandover, CatalogueHandoverAnswer,
-  CatalogueInstalledList, CatalogueList, CatalogueListingEdit, CataloguePromote, CataloguePromotions,
+  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueInstalledList, CatalogueList, CatalogueListingEdit, CataloguePromote, CataloguePromotions,
   CatalogueRecall, CatalogueSeen, CatalogueShare, CatalogueSource, CatalogueText, CatalogueUnitSwitch,
   ItemReceiver,
 };
@@ -28,7 +27,7 @@ use crate::catalogue::judge::{Judge, Reader};
 use crate::catalogue::refused::Refused;
 use crate::catalogue::shop::Shop;
 use crate::catalogue::{
-  copies, handover as taking, keep, promotions, publish, receiver, sharing, store, texts, view,
+  copies, keep, promotions, publish, receiver, sharing, store, texts, view,
 };
 use crate::error::HostError;
 use crate::handler::Host;
@@ -511,24 +510,4 @@ pub(super) async fn item_receiver(
 
   receiver::keep(&root, &asked).map_err(HostError::Unwritable)?;
   Ok(StatusCode::NO_CONTENT)
-}
-
-/// `PUT /catalogue-handover`: the issuer's alone.
-pub(super) async fn handover(
-  State(control): State<super::Control>,
-  Extension(caller): Extension<Caller>,
-  body: Bytes,
-) -> Result<Json<CatalogueHandoverAnswer>, HostError> {
-  caller.issuer()?;
-
-  let asked: CatalogueHandover =
-    serde_json::from_slice(&body).map_err(|why| HostError::MalformedRequest(why.to_string()))?;
-  let root = data_root(&control.host).map_err(|why| HostError::Unwritable(why.message))?;
-
-  tokio::task::spawn_blocking(move || taking::take(&root, &asked))
-    .await
-    .map_err(|why| why.to_string())
-    .and_then(|taken| taken)
-    .map(Json)
-    .map_err(HostError::Unwritable)
 }

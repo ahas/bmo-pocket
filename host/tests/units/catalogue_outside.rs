@@ -5,19 +5,16 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::extract::Query;
 use axum::http::Method;
 use axum::routing::get;
 use axum::{Json, Router};
-use bmo_pocket_client::catalogue::{
-  CatalogueHandover, CatalogueIndexList, CatalogueIndexes, Handed, RepositoryRow,
-};
+use bmo_pocket_client::catalogue::{CatalogueIndexList, CatalogueIndexes, RepositoryRow};
 use bmo_pocket_client::transport::request_with;
 use bmo_pocket_client::{Pocket, SessionRequest};
 use mcp_host::catalogue::upstreams::Upstreams;
-use mcp_host::catalogue::{Catalogue, handover, store};
+use mcp_host::catalogue::{Catalogue, store};
 use mcp_host::records::sha256_hex;
 use mcp_host::schedule::Schedules;
 use serde_json::{Value, json};
@@ -357,61 +354,6 @@ async fn the_lists_and_a_registry_are_searched_and_a_clean_skill_installs_as_sho
 
   assert_eq!(status, 200, "{said}");
   assert!(Catalogue::of(&root, "1").unwrap().get(NOTES).is_some());
-}
-
-#[tokio::test]
-async fn a_look_upstream_of_a_handed_row_outlives_the_next_handover() {
-  let stand = StandIn::start().await;
-  let host = outside(&stand, &[]).await;
-  let root = host.fixture.data_root();
-  let socket = host.fixture.serve(Arc::new(Schedules::default()));
-  let (status, said) = posted(&socket, INSTALL, "20", json!({ "url": "maker/notes" })).await;
-
-  assert_eq!(status, 200, "{said}");
-
-  let row = RepositoryRow {
-    checked_at: 0,
-    ..held(&root, NOTES).unwrap()
-  };
-  let handed = CatalogueHandover {
-    github: vec![Handed {
-      company: 1,
-      item: NOTES.to_owned(),
-      row,
-    }],
-    ..CatalogueHandover::default()
-  };
-  let catalogue = Catalogue::of(&root, "1").unwrap();
-
-  mcp_host::catalogue::set_origin(&catalogue, NOTES, None).unwrap();
-  std::fs::remove_file(store::folder(&root).join("handed-over.json")).ok();
-
-  // Stood as taken over: the record holds no origin of its own.
-  let mut record = catalogue.get(NOTES).unwrap();
-
-  record.origin = None;
-  std::fs::write(
-    catalogue.root.join(format!("apps/{NOTES}.json")),
-    serde_json::to_string(&record).unwrap(),
-  )
-  .unwrap();
-  handover::take(&root, &handed).unwrap();
-
-  let newest = published(&host.repositories, &SKILL.replace("said.", "said, briefly."));
-  let (status, said) = called(&socket, Method::GET, "/catalogue/20", "20", Value::Null).await;
-
-  assert_eq!(status, 200, "{said}");
-
-  tokio::time::timeout(Duration::from_secs(30), async {
-    while !held(&root, NOTES).unwrap().waiting {
-      tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-  })
-  .await
-  .expect("the look upstream is kept");
-
-  handover::take(&root, &handed).unwrap();
-  assert_eq!(held(&root, NOTES).unwrap().upstream, newest);
 }
 
 #[tokio::test]

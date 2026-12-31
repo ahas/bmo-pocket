@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{DefaultBodyLimit, Extension, Path, Query, Request, State};
+use axum::extract::{Extension, Path, Query, Request, State};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -1012,10 +1012,6 @@ pub fn control(
     .route("/uses/{id}/cancel", post(cancel_use))
     .route("/calls/{id}/cancel", post(cancel_call))
     .route("/item-receiver", put(catalogue::item_receiver))
-    .route(
-      "/catalogue-handover",
-      put(catalogue::handover).layer(DefaultBodyLimit::max(catalogue::BODY_MOST)),
-    )
     .fallback(unknown_route)
     .method_not_allowed_fallback(method_not_allowed)
     .layer(middleware::from_fn_with_state(gate, authorise_control))

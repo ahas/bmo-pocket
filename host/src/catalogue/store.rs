@@ -37,28 +37,15 @@ pub fn default_lists() -> CatalogueIndexes {
   }
 }
 
-/// What the host holds of a thing also kept elsewhere for a while: `handed` where it was taken over from there, and
-/// else the host's own, whose `value` is none once the host removed it.
+/// A thing as the host's files hold it under `value`, none once the host removed it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sourced<T> {
-  #[serde(default)]
-  pub handed: bool,
   pub value: Option<T>,
 }
 
 impl<T> Sourced<T> {
   pub fn own(value: Option<T>) -> Self {
-    Self {
-      handed: false,
-      value,
-    }
-  }
-
-  pub fn taken(value: T) -> Self {
-    Self {
-      handed: true,
-      value: Some(value),
-    }
+    Self { value }
   }
 }
 

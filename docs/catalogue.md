@@ -16,12 +16,12 @@
   - `pictures/<id>/<sha256>`, the pictures an app's listing names, but an SVG icon (「The listing」);
   - `seen/<account>.json`, the moment a reader last looked at what was shared with them;
   - `catalogue.lock`, the lock every change to the company's catalogue is made under.
-- **Only `bmo-pocket` reads or writes it,** through its `catalogue` verbs (`docs/api.md`, 「The CLI」), and the host's
+- **Only the host reads or writes it,** through its catalogue's routes (`docs/api.md`, 「The catalogue」), and its
   call path reads none of it: a received app reaches a session as a personal tool of its receiver's
   (`docs/registry.md`, 「Personal tools」), and nothing else. Whoever issues the sessions judges who may share, see,
   install, turn on and recall an app; the catalogue keeps what they decided.
-- **A company's catalogue never names another company's account,** and no verb copies or moves an app from one
-  company's catalogue to another's: a verb names the company it acts in, and an app's record stands in that company's
+- **A company's catalogue never names another company's account,** and nothing copies or moves an app from one
+  company's catalogue to another's: a change names the company it acts in, and an app's record stands in that company's
   folder alone. An app good for several companies is asked to be made a platform app (「A promotion」), which ships
   as a platform tool through `put`, never as a copy of the record.
 
@@ -291,7 +291,7 @@
   - its memory pack reads, where it carries one (「Kinds」);
   - the version is not one of the app's already;
   - a new plugin's key is not another record's (「The app on the delegation chain」);
-  - the app is not another company's, which no verb could name.
+  - the app is not another company's, which no change could name.
 - **`preview` runs the same checks and keeps nothing,** answering the plugin as a share would record it, with
   `pictureFiles`, the path of each picture of its listing by SHA-256. Whoever
   installs an item from outside the catalogue — from a repository a person names, say — shows what it is and what it
@@ -514,21 +514,6 @@ A head switches a plugin on or off for a unit, and recalls it there; an administ
 which also removes the rule offering it to its company. A version waiting for approval or a withdrawn plugin is
 switched on for nobody. The maker's heads approve a version, the owner withdraws, and the owner or a head puts it
 forward as a platform app. A built-in extension is switched off or on by a person or a head.
-
-## The handover
-
-`PUT /catalogue-handover` takes the repository and registry origins and the public lists' setting kept elsewhere
-so far; it is sent again and again. Which side wins, per item:
-
-- The host holds none, or one it was handed: the row is taken.
-- The host wrote its own since: the host's stands, unless the row differs from the one handed before, which is a
-  change made where it was kept before: it is taken and logged. A look upstream (`checkedAt`, `upstream`,
-  `waiting`) is no change.
-- The host removed it: it stays removed, and a changed row is logged.
-- The list setting goes by the same rule, its additions, switches and removals merged into the host's own.
-- A handover of fewer rows deletes nothing, and a row whose plugin does not stand is counted `missing`. What was
-  handed over is kept in `tool-host/catalogue-store/handed-over.json`. A setting no longer handed over at all leaves
-  the one taken standing.
 
 ## The public lists on disk
 

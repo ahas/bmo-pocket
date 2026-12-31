@@ -75,9 +75,9 @@ pub fn holds_setting(asked: &CatalogueIndexes) -> bool {
   lists && blocked
 }
 
-/// The host's own setting written, or forgotten for the default, under the lock a handover writes it under.
+/// The host's own setting written, or forgotten for the default, under its lock.
 pub fn write_setting(data_root: &Path, asked: Option<&CatalogueIndexes>) -> Result<(), String> {
-  let _locked = crate::files::lock(&store::folder(data_root), "handover.lock")
+  let _locked = crate::files::lock(&store::folder(data_root), "lists.lock")
     .map_err(|why| format!("the setting of the public lists could not be locked: {why}"))?;
 
   store::write_lists(data_root, asked)?;

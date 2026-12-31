@@ -13,8 +13,7 @@ use serde_json::{Map, Value, json};
 use crate::error::{ErrorCode, WireError};
 use crate::harness::{ENTRY, MCP_COMMAND, PLUGIN, harness_tools};
 use crate::wire::catalogue::{
-  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CatalogueHandover,
-  CatalogueHandoverAnswer, CatalogueIndexes, CatalogueInstalledList, CatalogueList, CatalogueListingEdit,
+  CatalogueApp, CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CatalogueIndexes, CatalogueInstalledList, CatalogueList, CatalogueListingEdit,
   CataloguePreview, CataloguePromote, CataloguePromotions, CataloguePublicPage, CatalogueRecall,
   CatalogueRegistries, CatalogueRegistryHits, CatalogueRegistryPick, CatalogueRegistryPreview,
   CatalogueSeen, CatalogueShare, CatalogueSource, CatalogueText, CatalogueUnitSwitch, ItemReceiver,
@@ -591,19 +590,6 @@ fn catalogue_reads(generator: &mut SchemaGenerator) -> Vec<Route> {
       answer: (204, Answer::Empty),
       codes: &[Unauthorized, BadRequest, Forbidden, Failed],
     },
-    Route {
-      method: "put",
-      path: "/catalogue-handover",
-      operation: "writeCatalogueHandover",
-      tag: "catalogue",
-      summary: "The catalogue's origins and list setting kept elsewhere, taken into the host's records; nothing is \
-        deleted (docs/catalogue.md, 「The handover」).",
-      token: Token::Issuer,
-      parameters: Vec::new(),
-      request: Some(schema::<CatalogueHandover>(generator)),
-      answer: (200, Answer::Json(schema::<CatalogueHandoverAnswer>(generator))),
-      codes: &[Unauthorized, BadRequest, Forbidden, Failed],
-    },
   ]
 }
 
@@ -1075,7 +1061,7 @@ fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
 
   let catalogue = paths
     .iter_mut()
-    .filter(|(path, _)| path.starts_with("/catalogue") && *path != "/catalogue-handover");
+    .filter(|(path, _)| path.starts_with("/catalogue"));
 
   for (path, item) in catalogue {
     for (method, operation) in item.as_object_mut().into_iter().flatten() {

@@ -1002,45 +1002,6 @@ pub struct RegistryRow {
   pub waiting: bool,
 }
 
-/// One origin handed over, of an item of a company.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Handed<T> {
-  pub company: i64,
-  pub item: String,
-  #[serde(flatten)]
-  pub row: T,
-}
-
-/// CatalogueHandover: `PUT /catalogue-handover`: the origins and the list setting kept elsewhere so far, handed to
-/// the host; `indexes` is left out where no setting is kept.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct CatalogueHandover {
-  #[serde(default)]
-  pub github: Vec<Handed<RepositoryRow>>,
-  #[serde(default)]
-  pub registry: Vec<Handed<RegistryRow>>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub indexes: Option<CatalogueIndexes>,
-}
-
-/// What became of one kind of thing handed over: `given` of them, `held` as given, `kept` where the host's own
-/// stood against it, and `missing` where no such item stands.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct HandoverCounts {
-  pub given: u64,
-  pub held: u64,
-  pub kept: u64,
-  pub missing: u64,
-}
-
-/// CatalogueHandoverAnswer: the counts of each kind handed over.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct CatalogueHandoverAnswer {
-  pub github: HandoverCounts,
-  pub registry: HandoverCounts,
-  pub indexes: HandoverCounts,
-}
-
 /// CatalogueInstalled: a persona or voice installed for an account: the name it is chosen by (`item`), its titles
 /// by locale, the plugin holding it and that plugin's icon.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

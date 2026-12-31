@@ -1,8 +1,7 @@
 //! A company's catalogue of the plugins its people share (docs/catalogue.md), each holding personal apps, skills, MCP
 //! servers, personas, system prompts, voices or a memory pack. Under `tool-host/catalogue/<company>/` stand one record
 //! a plugin, the source bundle of each version shared and the moment each reader last looked; each change is made
-//! under the catalogue's lock and each file written whole. The verbs of `bmo-pocket catalogue` stand here; the
-//! host's call path reads none of it.
+//! under the catalogue's lock and each file written whole. The host's call path reads none of it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -26,7 +25,6 @@ mod bundle;
 pub mod copies;
 mod foreign;
 pub mod github;
-pub mod handover;
 pub mod index;
 pub mod judge;
 pub mod keep;
@@ -942,19 +940,7 @@ pub fn set_listing(
   Ok(record)
 }
 
-/// The host's own word of the repository the plugin came from, none taking it away.
-pub fn set_origin(
-  catalogue: &Catalogue,
-  id: &str,
-  origin: Option<RepositoryRow>,
-) -> Result<Record, String> {
-  catalogue.change(id, |record| {
-    record.origin = Some(store::Sourced::own(origin));
-    Ok(())
-  })
-}
-
-/// The same for the outside registry it came from.
+/// The outside registry the plugin came from, none taking it away.
 pub fn set_registry_origin(
   catalogue: &Catalogue,
   id: &str,

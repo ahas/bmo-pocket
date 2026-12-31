@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use crate::registry::AccountService;
 
-use crate::support::{bundle, pocket_command};
+use crate::support::bundle;
 
 fn share_of<'a>(version: &'a str, bundle: Bundle) -> Share<'a> {
   Share {
@@ -305,25 +305,6 @@ fn a_received_tool_is_read_as_of_the_shared_app_its_pointer_names() {
 
   assert_eq!(tool.manifest.app.as_ref().unwrap().key, "shared-3-17-weekly");
   assert_eq!(tool.manifest.app.as_ref().unwrap().name, "Weekly".into());
-}
-
-#[test]
-fn the_cli_prints_what_the_catalogue_keeps_as_json() {
-  let dir = tempfile::tempdir().unwrap();
-  let pocket = |words: &[&str]| pocket_command(dir.path()).args(words).output().unwrap();
-  let listed = pocket(&["catalogue", "list", "--company", "3", "--reader", "21"]);
-
-  assert_eq!(listed.status.code(), Some(0));
-
-  let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
-
-  assert_eq!(listed, json!({ "apps": [], "seenAt": null }));
-  assert_eq!(pocket(&["catalogue", "show", "--company", "3", "17-weekly"]).status.code(), Some(1));
-  assert_eq!(pocket(&["catalogue", "frobnicate"]).status.code(), Some(2));
-
-  let promotions: Value = serde_json::from_slice(&pocket(&["catalogue", "promotions"]).stdout).unwrap();
-
-  assert_eq!(promotions, json!([]));
 }
 
 #[test]
@@ -727,50 +708,6 @@ fn text_stands_by_locale_a_plain_string_in_the_makers_language_and_one_locale_is
 
   assert_eq!(read.kind, "app");
   assert!(read.titles.is_empty());
-}
-
-#[test]
-fn the_cli_sets_a_locales_text() {
-  let dir = tempfile::tempdir().unwrap();
-  let service = AccountService::start(false);
-  let kept = Catalogue::of(dir.path(), "3").unwrap();
-
-  shared(&kept, &service, &share_of("v1", bundle("weekly", "weekly_summary", ""))).unwrap();
-
-  let pocket = |words: &[&str]| pocket_command(dir.path()).args(words).output().unwrap();
-  let set = pocket(&[
-    "catalogue",
-    "text",
-    "--company",
-    "3",
-    "17-weekly",
-    "--locale",
-    "ko",
-    "--title",
-    "Weekly in ko",
-    "--description",
-    "Sums up the week, in ko.",
-    "--machine",
-  ]);
-
-  assert_eq!(set.status.code(), Some(0), "{}", String::from_utf8_lossy(&set.stderr));
-
-  let record: Value = serde_json::from_slice(&set.stdout).unwrap();
-
-  assert_eq!(record["titles"]["ko"], "Weekly in ko");
-  assert_eq!(record["machine"], json!(["ko"]));
-  assert_eq!(
-    pocket(&["catalogue", "text", "--company", "3", "17-weekly", "--locale", "ko", "--clear"])
-      .status
-      .code(),
-    Some(0)
-  );
-  assert_eq!(
-    pocket(&["catalogue", "text", "--company", "3", "17-weekly", "--locale", "ko"])
-      .status
-      .code(),
-    Some(2)
-  );
 }
 
 #[test]
@@ -1217,14 +1154,10 @@ fn a_listing_out_of_shape_is_refused_and_changes_nothing() {
 
   shared(&kept, &service, &share_of("v1", note("week-kit"))).unwrap();
 
-  let file = dir.path().join("listing.json");
   let set = |listing: Value| {
-    fs::write(&file, listing.to_string()).unwrap();
+    let edit = catalogue::ListingEdit::read(&listing.to_string())?;
 
-    let file = file.to_str().unwrap();
-    let words = ["catalogue", "listing", "--company", "3", "17-week-kit", "--listing", file];
-
-    pocket_command(dir.path()).args(words).output().unwrap()
+    catalogue::set_listing(&kept, "17-week-kit", &edit, &mut Vec::new()).map(|_| ())
   };
   let large = "x".repeat(64 * 1024 + 1);
 
@@ -1233,14 +1166,13 @@ fn a_listing_out_of_shape_is_refused_and_changes_nothing() {
     (json!({ "icon": { "svg": large } }), "more than"),
     (json!({ "category": "widgets" }), "no category"),
   ] {
-    let done = set(listing);
-    let said = String::from_utf8_lossy(&done.stderr).into_owned();
+    let said = set(listing).unwrap_err();
 
-    assert!(done.status.code() == Some(1) && said.contains(why), "{said}");
+    assert!(said.contains(why), "{said}");
   }
 
   assert_eq!(kept.get("17-week-kit").unwrap().listing, Listing::default());
-  assert_eq!(set(json!({ "category": "utilities" })).status.code(), Some(0));
+  set(json!({ "category": "utilities" })).unwrap();
   assert!(
     shared(&kept, &service, &share_of("v2", described("category = \"widgets\"")))
       .unwrap_err()
@@ -1536,10 +1468,7 @@ fn a_shared_picture_is_kept_and_handed_out_only_for_the_listing_that_names_it() 
   let other = shared(&kept, &service, &share_of("v1", other)).unwrap();
 
   for hash in [other.listing.pictures[0].sha256.as_str(), "../../apps/17-week-kit.json"] {
-    let words = ["catalogue", "picture", "--company", "3", "17-week-kit", "--sha256", hash];
-    let done = pocket_command(dir.path()).args(words).output().unwrap();
-
-    assert_eq!(done.status.code(), Some(1), "{hash}");
+    assert!(kept.picture("17-week-kit", hash).is_err(), "{hash}");
   }
 }
 

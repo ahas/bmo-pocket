@@ -21,23 +21,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/catalogue-handover": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** The catalogue's origins and list setting kept elsewhere, taken into the host's records; nothing is deleted (docs/catalogue.md, 「The handover」). */
-        put: operations["writeCatalogueHandover"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/catalogue-lists": {
         parameters: {
             query?: never;
@@ -1144,23 +1127,6 @@ export interface components {
             /** @description `https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`. */
             url: string;
         };
-        /**
-         * @description CatalogueHandover: `PUT /catalogue-handover`: the origins and the list setting kept elsewhere so far, handed to
-         *     the host; `indexes` is left out where no setting is kept.
-         */
-        CatalogueHandover: {
-            /** @default [] */
-            github: components["schemas"]["Handed"][];
-            indexes?: components["schemas"]["CatalogueIndexes"] | null;
-            /** @default [] */
-            registry: components["schemas"]["Handed2"][];
-        };
-        /** @description CatalogueHandoverAnswer: the counts of each kind handed over. */
-        CatalogueHandoverAnswer: {
-            github: components["schemas"]["HandoverCounts"];
-            indexes: components["schemas"]["HandoverCounts"];
-            registry: components["schemas"]["HandoverCounts"];
-        };
         /** @description CatalogueIcon: an SVG's text, the name of an icon the screen draws, or a PNG or JPEG; one of the three. */
         CatalogueIcon: {
             name?: string | null;
@@ -1875,27 +1841,6 @@ export interface components {
             resource: string;
         };
         /** @description One origin handed over, of an item of a company. */
-        Handed: {
-            account: string;
-            /**
-             * Format: int64
-             * @default 0
-             */
-            checkedAt: number;
-            commit: string;
-            /** Format: int64 */
-            company: number;
-            gitRef: string;
-            item: string;
-            /** @default false */
-            listed: boolean;
-            repository: string;
-            /** @default  */
-            upstream: string;
-            /** @default false */
-            waiting: boolean;
-        };
-        /** @description One origin handed over, of an item of a company. */
         Handed2: {
             account: string;
             /**
@@ -1916,20 +1861,6 @@ export interface components {
             version: string;
             /** @default false */
             waiting: boolean;
-        };
-        /**
-         * @description What became of one kind of thing handed over: `given` of them, `held` as given, `kept` where the host's own
-         *     stood against it, and `missing` where no such item stands.
-         */
-        HandoverCounts: {
-            /** Format: uint64 */
-            given: number;
-            /** Format: uint64 */
-            held: number;
-            /** Format: uint64 */
-            kept: number;
-            /** Format: uint64 */
-            missing: number;
         };
         /**
          * @description What `GET /health` answers: whether the host is ready, why not where it is not, its version, and how many calls
@@ -2473,78 +2404,6 @@ export interface operations {
                     "application/json": components["schemas"]["WireError"] & {
                         /** @enum {unknown} */
                         code?: "not-found";
-                    };
-                };
-            };
-            /** @description Refused or failed: failed. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"] & {
-                        /** @enum {unknown} */
-                        code?: "failed";
-                    };
-                };
-            };
-        };
-    };
-    writeCatalogueHandover: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CatalogueHandover"];
-            };
-        };
-        responses: {
-            /** @description The route's answer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CatalogueHandoverAnswer"];
-                };
-            };
-            /** @description Refused or failed: bad-request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"] & {
-                        /** @enum {unknown} */
-                        code?: "bad-request";
-                    };
-                };
-            };
-            /** @description Refused or failed: unauthorized. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"] & {
-                        /** @enum {unknown} */
-                        code?: "unauthorized";
-                    };
-                };
-            };
-            /** @description Refused or failed: forbidden. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"] & {
-                        /** @enum {unknown} */
-                        code?: "forbidden";
                     };
                 };
             };

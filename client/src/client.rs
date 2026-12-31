@@ -13,7 +13,7 @@ use url::Url;
 
 use crate::error::WireError;
 use crate::transport::{Reply, request, request_with};
-use crate::wire::catalogue::{CatalogueHandover, CatalogueHandoverAnswer, ItemReceiver};
+use crate::wire::catalogue::ItemReceiver;
 use crate::wire::{
   Claim, ClaimRequest, EventPage, EventQuery, Health, Line, NameQuery, Namespace, NamespacePage,
   SchedulePage, ServerPage, SessionPage, SessionQuery, StandingSession, TimeQuery, Tool, ToolCall,
@@ -296,17 +296,6 @@ impl Pocket {
       StatusCode::NO_CONTENT => Ok(()),
       _ => Err(refusal(&reply)),
     }
-  }
-
-  /// `PUT /catalogue-handover`: the catalogue's origins and list setting handed to the host, with the issuer's
-  /// token.
-  pub async fn hand_over_catalogue(
-    &self,
-    handover: &CatalogueHandover,
-  ) -> Result<CatalogueHandoverAnswer, Failure> {
-    let reply = self.ask(Method::PUT, "/catalogue-handover", Some(&json(handover)?)).await?;
-
-    body(reply, StatusCode::OK)
   }
 
   // A `DELETE` the host answers with no body.

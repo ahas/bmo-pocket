@@ -100,7 +100,7 @@ enum Rooted {
     #[arg(long, requires = "owner")]
     app: Option<String>,
   },
-  /// A company's catalogue of the personal apps its people share (docs/catalogue.md).
+  /// The public index of plugin repositories (docs/catalogue.md, 「The public index」).
   #[command(arg_required_else_help = true)]
   Catalogue {
     #[command(subcommand)]
@@ -364,7 +364,7 @@ fn main() -> ExitCode {
 // A verb standing on the data root, run there.
 fn rooted(verb: Rooted, data_root: &Path, issuer_token_file: Option<&Path>) -> ExitCode {
   match verb {
-    Rooted::Catalogue { verb } => catalogue_verb(data_root, verb),
+    Rooted::Catalogue { verb } => catalogue_verb(verb),
     Rooted::Tool { noun } => tool(noun, data_root, issuer_token_file),
     Rooted::Cancel { id, reason } => cancel(data_root, issuer_token_file, &id, reason.as_deref()),
     Rooted::Put {
