@@ -46,6 +46,8 @@ pub(super) struct Stood {
   pub(super) answers: BTreeMap<String, Option<Value>>,
   /// Each write on a setting's link: the setting, the link, which part of it and the body.
   pub(super) links: Vec<(String, String, String, Value)>,
+  /// Whether a link written is of a setting no longer declared.
+  pub(super) undeclared: bool,
   /// Each person heading a link, by the person and the link.
   pub(super) heads: BTreeSet<(String, String)>,
 }
@@ -154,9 +156,15 @@ async fn linked(
   State(stood): State<Shared>,
   Path((key, link, part)): Path<(String, String, String)>,
   Json(body): Json<Value>,
-) -> StatusCode {
-  stood.lock().unwrap().links.push((key, link, part, body));
-  StatusCode::NO_CONTENT
+) -> (StatusCode, Json<Value>) {
+  let mut stood = stood.lock().unwrap();
+
+  if stood.undeclared {
+    return (StatusCode::NOT_FOUND, Json(json!({ "code": "no-such-kind" })));
+  }
+
+  stood.links.push((key, link, part, body));
+  (StatusCode::NO_CONTENT, Json(Value::Null))
 }
 
 pub(super) struct StandIn {

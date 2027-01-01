@@ -4188,7 +4188,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -4203,7 +4204,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -4434,7 +4435,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -4456,7 +4457,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -4670,7 +4671,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -4685,7 +4687,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -4911,7 +4913,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -4926,7 +4929,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -5172,7 +5175,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -5194,7 +5197,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -5457,7 +5460,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -5479,7 +5482,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -5732,7 +5735,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -5754,7 +5757,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -6007,7 +6010,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -6029,7 +6032,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -6280,7 +6283,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -6302,7 +6305,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -6565,7 +6568,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -6587,7 +6590,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -6840,7 +6843,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -6855,7 +6859,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -7110,7 +7114,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -7132,7 +7136,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -7395,7 +7399,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -7417,7 +7421,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -7669,7 +7673,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -7684,7 +7689,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -7939,7 +7944,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -7961,7 +7966,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -8214,7 +8219,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -8236,7 +8241,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -8508,7 +8513,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -8530,7 +8535,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -8783,7 +8788,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -8805,7 +8810,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -9058,7 +9063,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -9080,7 +9085,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -9343,7 +9348,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -9365,7 +9370,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -9619,7 +9624,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -9641,7 +9646,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -9895,7 +9900,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -9917,7 +9922,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -10142,7 +10147,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -10157,7 +10163,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -10377,7 +10383,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -10399,7 +10405,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -10687,7 +10693,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -10702,7 +10709,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -10938,7 +10945,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -10953,7 +10961,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -11179,7 +11187,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -11194,7 +11203,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -11449,7 +11458,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -11471,7 +11480,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -11734,7 +11743,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said."
           },
           "404": {
             "content": {
@@ -11756,7 +11765,7 @@
                 }
               }
             },
-            "description": "Refused or failed: not-found; or the receiver's own refusal, passed through as it was said."
+            "description": "Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said."
           },
           "409": {
             "content": {
@@ -12017,7 +12026,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -12032,7 +12042,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {
@@ -12258,7 +12268,8 @@
                     "code": {
                       "enum": [
                         "forbidden",
-                        "other-company"
+                        "other-company",
+                        "registry-detached"
                       ]
                     },
                     "error": {
@@ -12273,7 +12284,7 @@
                 }
               }
             },
-            "description": "Refused or failed: forbidden, other-company."
+            "description": "Refused or failed: forbidden, other-company, registry-detached."
           },
           "404": {
             "content": {

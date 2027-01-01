@@ -276,6 +276,17 @@ impl Asked {
   // A flag resolved for the person, `fallback` where the chain says nothing; a chain that does not answer allows
   // nothing, whatever the fallback.
   pub(super) async fn flag(&mut self, judge: Judge<'_>, person: i64, key: &str, fallback: bool) -> bool {
+    self.checked(judge, person, key, fallback).await.unwrap_or(false)
+  }
+
+  // The flag as `flag` reads it, a chain that does not answer said apart from one that says no.
+  pub(super) async fn checked(
+    &mut self,
+    judge: Judge<'_>,
+    person: i64,
+    key: &str,
+    fallback: bool,
+  ) -> Result<bool, Refused> {
     if !self.flags.contains_key(key) {
       let answer = match judge.chain.resolve(key, bmo_chain::Subject::Person(person)).await {
         Ok(bmo_chain::Resolution::Resolved(answer)) => Ok(Some(answer)),
@@ -289,6 +300,9 @@ impl Asked {
       self.flags.insert(key.to_owned(), answer);
     }
 
-    self.flags[key].as_ref().is_ok_and(|answer| bmo_chain::flag(answer.as_ref(), fallback))
+    self.flags[key]
+      .as_ref()
+      .map(|answer| bmo_chain::flag(answer.as_ref(), fallback))
+      .map_err(|()| Refused::unchecked())
   }
 }

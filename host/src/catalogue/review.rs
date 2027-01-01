@@ -2,15 +2,18 @@
 //! what a review is handed; the receiver asks a model.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use bmo_pocket_client::catalogue::{CatalogueReviewRoad, ReviewRunRequest};
 use futures_util::stream::{self, StreamExt};
 use serde_json::{Value, json};
 
+use super::receiver::Receiver;
 use super::refused::Refused;
 use super::shop::Shop;
 use super::view::{self, MCP, MEMORY_PACK, PERSONA, SKILL, SYSTEM_PROMPT, VOICE};
-use super::{Catalogue, Part, Permissions, Record};
+use super::{Catalogue, Part, Permissions, Record, copies, store};
+use crate::records::sha256_hex;
 
 // How many of a version's items are reviewed at once.
 const REVIEWS_AT_ONCE: usize = 3;
@@ -169,7 +172,37 @@ async fn reviewed(shop: &Shop, catalogue: &Catalogue, asked: &Asked) -> Result<S
   joined(reports)
 }
 
-/// Each input reviewed by the receiver, its report or why none came back under its heading.
+// One input's report: the one that ruled this content for the account, else the receiver's, kept where it ends on a
+// verdict. Whoever asks of one content at once waits for the first.
+async fn one(
+  data_root: &Path,
+  receiver: &Receiver,
+  account: &str,
+  road: Option<&CatalogueReviewRoad>,
+  input: String,
+) -> Result<String, String> {
+  let hash = sha256_hex(input.as_bytes());
+  let _held = copies::hold(account, &format!("verdict/{hash}")).await;
+
+  if let Some(kept) = store::verdict(data_root, account, &hash)? {
+    return Ok(kept);
+  }
+
+  let asked = ReviewRunRequest {
+    account: Some(account.to_owned()),
+    road: road.cloned(),
+    input,
+  };
+  let report = receiver.review_run(&asked).await.map_err(|why| why.message)?.report;
+
+  if verdict(&report).is_some() {
+    store::keep_verdict(data_root, account, &hash, &report)?;
+  }
+
+  Ok(report)
+}
+
+/// Each input reviewed, its report or why none came back under its heading.
 pub(super) async fn run(
   shop: &Shop,
   account: &str,
@@ -182,14 +215,7 @@ pub(super) async fn run(
   Ok(
     stream::iter(inputs)
       .map(|(heading, input)| async move {
-        let asked = ReviewRunRequest {
-          account: Some(account.to_owned()),
-          road: road.cloned(),
-          input,
-        };
-        let report = receiver.review_run(&asked).await;
-
-        (heading, report.map(|run| run.report).map_err(|why| why.message))
+        (heading, one(shop.data_root(), receiver, account, road, input).await)
       })
       .buffered(REVIEWS_AT_ONCE)
       .collect()
@@ -197,11 +223,29 @@ pub(super) async fn run(
   )
 }
 
-/// Whether a report's last line says the item is installed.
-pub(super) fn installs(report: &str) -> bool {
-  let last = report.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or_default();
+// What a report's last line rules, none where it is no verdict.
+fn verdict(report: &str) -> Option<String> {
+  let last = report.lines().rev().find(|line| !line.trim().is_empty())?;
+  let line = last.replace(['*', '_', '`'], "").trim().to_ascii_lowercase();
 
-  last.replace(['*', '_', '`'], "").trim().eq_ignore_ascii_case("verdict: install")
+  line
+    .strip_prefix("verdict:")
+    .map(|ruled| ruled.trim().to_owned())
+    .filter(|ruled| !ruled.is_empty())
+}
+
+/// What an install is gated on: the reports as one and whether every one says install; why there is no ruling where
+/// one failed or ends on no verdict.
+pub(super) fn ruled(reports: Vec<(String, Result<String, String>)>) -> Result<(String, bool), String> {
+  let rulings: Vec<Option<String>> =
+    reports.iter().map(|(_, report)| report.as_deref().ok().and_then(verdict)).collect();
+  let report = joined(reports)?;
+
+  if rulings.iter().any(Option::is_none) {
+    return Err(format!("a report ends on no verdict:\n{report}"));
+  }
+
+  Ok((report, rulings.iter().all(|one| one.as_deref() == Some("install"))))
 }
 
 /// A report written onto a version; a failure is said, and the install it stands beside goes on.

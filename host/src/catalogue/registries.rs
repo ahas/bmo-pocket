@@ -135,11 +135,19 @@ async fn attached(judge: Judge<'_>, person: i64, registry: Registry) -> bool {
 }
 
 async fn held_to(shop: &Shop, reader: &Reader, registry: Registry) -> Result<(), Refused> {
-  if attached(shop.judge()?, reader.person(), registry).await {
+  let attached = Asked::default()
+    .checked(shop.judge()?, reader.person(), &registry.attached_key(), registry.attached_by_default())
+    .await?;
+
+  if attached {
     return Ok(());
   }
 
-  Err(Refused::forbidden(format!("{} is not attached to the store here", registry.title())))
+  Err(Refused::new(
+    StatusCode::FORBIDDEN,
+    "registry-detached",
+    format!("{} is not attached to the store here", registry.title()),
+  ))
 }
 
 /// The registries attached for the reader.
@@ -334,13 +342,17 @@ pub async fn preview(
   serde_json::from_value(one).map_err(|why| Refused::bad(format!("the preview does not hold: {why}")))
 }
 
+fn review_refused(why: String) -> Refused {
+  Refused::new(StatusCode::FORBIDDEN, "review-refused", why)
+}
+
 // The two gates past the hashes: the registry's malware flag, then the review, which refuses where none comes back.
 // Answers the report.
 async fn judged(shop: &Shop, reader: &Reader, read: &Read) -> Result<String, Refused> {
   let (slug, version) = (&read.described.slug, &read.described.version);
 
   if read.described.verdict.state == "malicious" {
-    return Err(Refused::forbidden(format!(
+    return Err(review_refused(format!(
       "{slug} {version} is flagged as malware: {}",
       read.described.page
     )));
@@ -351,16 +363,16 @@ async fn judged(shop: &Shop, reader: &Reader, read: &Read) -> Result<String, Ref
   let lessons = read.item["memories"].as_array().map_or(0, Vec::len);
   let input = review::review_input(read.word("kind"), &asks, lessons, &json!(read.files));
   let reports = review::run(shop, &reader.account(), None, vec![(slug.clone(), input)]).await?;
-  let report = review::joined(reports).map_err(|why| {
-    Refused::bad(format!("{slug} {version} was not reviewed, so it is not installed: {why}"))
+  let (report, installs) = review::ruled(reports).map_err(|why| {
+    Refused::new(
+      StatusCode::BAD_GATEWAY,
+      "review-unavailable",
+      format!("{slug} {version} was not reviewed, so it is not installed: {why}"),
+    )
   })?;
 
-  if !review::installs(&report) {
-    return Err(Refused::new(
-      StatusCode::FORBIDDEN,
-      "forbidden",
-      format!("the review refused {slug} {version}:\n{report}"),
-    ));
+  if !installs {
+    return Err(review_refused(format!("the review refused {slug} {version}:\n{report}")));
   }
 
   Ok(report)
@@ -378,25 +390,20 @@ fn came_from(record: &Record, registry: Registry, described: &Described) -> bool
   })
 }
 
-// The record a skill of this name would take as the reader's own item, where one stands: a skill takes its id, so
-// one that stands for anything else is left alone.
-async fn claimed(
-  shop: &Shop,
-  reader: &Reader,
-  registry: Registry,
-  read: &Read,
-) -> Result<Option<Record>, Refused> {
+// A skill takes the id of its name as the reader's own item, so one that stands for anything else is left alone.
+async fn claimed(shop: &Shop, reader: &Reader, registry: Registry, read: &Read) -> Result<(), Refused> {
   let id = outside::own_id(reader, &read.item);
   let kept = view::record_of(shop.data_root(), reader, &id).await?;
 
   if kept.as_ref().is_some_and(|kept| !came_from(kept, registry, &read.described)) {
-    return Err(Refused::bad(format!(
-      "you already have an item named {}, which this skill would overwrite",
-      read.word("name")
-    )));
+    return Err(Refused::new(
+      StatusCode::CONFLICT,
+      "name-taken",
+      format!("you already have an item named {}, which this skill would overwrite", read.word("name")),
+    ));
   }
 
-  Ok(kept)
+  Ok(())
 }
 
 async fn stand(
@@ -427,8 +434,7 @@ async fn stand(
 }
 
 // The judged version kept as the reader's own item aimed at them alone, pinned, offered to their company and
-// carrying the report it passed on. A version the catalogue already holds as its newest, byte for byte, is taken as
-// it stands, since one name is shared once.
+// carrying the report it passed on.
 async fn keep(
   shop: &Shop,
   reader: &Reader,
@@ -438,19 +444,17 @@ async fn keep(
   language: &str,
 ) -> Result<String, Refused> {
   let place = outside::installer(reader)?.clone();
-  let version = read.described.version.clone();
-  let held = claimed(shop, reader, registry, read)
-    .await?
-    .filter(|kept| outside::standing_as(kept, &version, &read.hash).is_some());
-  let record = match held {
-    Some(record) => record,
-    None => outside::share_own(shop, reader, bundle_of(&read.files), &version, language, None).await?,
-  };
+
+  claimed(shop, reader, registry, read).await?;
+
+  let id = outside::own_id(reader, &read.item);
+  let (bundle, version) = (bundle_of(&read.files), &read.described.version);
+  let record = outside::keep_own(shop, reader, &id, bundle, version, language, None).await?;
   let catalogue = shop.catalogue(reader)?;
 
   stand(&catalogue, &record.id, registry, read, &reader.account()).await?;
   publish::offer_to_company(shop.judge()?, &record.key, &place).await?;
-  review::write(&catalogue, &record.id, &version, "written", report).await;
+  review::write(&catalogue, &record.id, &outside::newest_version(&record), "written", report).await;
   Ok(record.id)
 }
 

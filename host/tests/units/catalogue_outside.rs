@@ -19,7 +19,7 @@ use mcp_host::records::sha256_hex;
 use mcp_host::schedule::Schedules;
 use serde_json::{Value, json};
 
-use super::catalogue_changes::{Shelf, posted, shelved};
+use super::catalogue_changes::{Shelf, posted, removed, shelved};
 use super::catalogue_service::StandIn;
 use super::fixture::{Fixture, ISSUER};
 
@@ -243,16 +243,29 @@ async fn a_listed_repository_leaves_nothing_unless_the_review_says_install_and_s
   let socket = host.fixture.serve(Arc::new(Schedules::default()));
   let url = json!({ "url": "maker/notes" });
 
+  // A report without a verdict rules nothing and is not kept.
+  host.shelf.lock().unwrap().verdict = Some("I cannot tell.");
+
+  let (status, said) = posted(&socket, INSTALL, "20", url.clone()).await;
+
+  assert_eq!((status, said["code"].as_str()), (502, Some("review-unavailable")), "{said}");
+
   host.shelf.lock().unwrap().verdict = Some("Verdict: do not install");
 
   let (status, said) = posted(&socket, INSTALL, "20", url.clone()).await;
 
   assert_eq!((status, said["code"].as_str()), (403, Some("review-refused")), "{said}");
   assert!(Catalogue::of(&root, "1").unwrap().get(NOTES).is_none());
-  assert_eq!(host.shelf.lock().unwrap().asked, ["review"]);
 
+  // The verdict stands for these bytes, whatever the reviewer would say now.
   host.shelf.lock().unwrap().verdict = None;
 
+  let (status, said) = posted(&socket, INSTALL, "20", url.clone()).await;
+
+  assert_eq!((status, said["code"].as_str()), (403, Some("review-refused")), "{said}");
+  assert_eq!(host.shelf.lock().unwrap().asked, ["review", "review"]);
+
+  let first = published(&host.repositories, &SKILL.replace("said.", "said, once."));
   let (status, said) = posted(&socket, INSTALL, "20", url).await;
 
   assert_eq!(status, 200, "{said}");
@@ -267,14 +280,55 @@ async fn a_listed_repository_leaves_nothing_unless_the_review_says_install_and_s
   let (status, said) = posted(&socket, &update, "20", json!({})).await;
 
   assert_eq!((status, said["code"].as_str()), (403, Some("review-refused")), "{said}");
-  assert_eq!(held(&root, NOTES).unwrap().commit, host.commit);
+  assert_eq!(held(&root, NOTES).unwrap().commit, first);
 
+  published(&host.repositories, &SKILL.replace("said.", "said, shortly."));
   host.shelf.lock().unwrap().verdict = None;
 
   let (status, said) = posted(&socket, &update, "20", json!({})).await;
 
   assert_eq!(status, 200, "{said}");
-  assert_ne!(held(&root, NOTES).unwrap().commit, host.commit);
+  assert_ne!(held(&root, NOTES).unwrap().commit, first);
+}
+
+#[tokio::test]
+async fn an_item_removed_and_withdrawn_installs_again_from_the_same_source() {
+  for (listed, registry) in [(&["maker/notes"][..], false), (&[][..], false), (&[][..], true)] {
+    let stand = StandIn::start().await;
+    let host = outside(&stand, listed).await;
+    let root = host.fixture.data_root();
+    let socket = host.fixture.serve(Arc::new(Schedules::default()));
+    let (install, asked) = if registry {
+      let base = "/catalogue/20/registries/clawhub";
+      let mut pick =
+        json!({ "publisher": "maker", "slug": "notes", "version": "1.0.0", "sourceHash": "x" });
+      let (_, shown) = posted(&socket, &format!("{base}/preview"), "20", pick.clone()).await;
+
+      pick["sourceHash"] = shown["sourceHash"].clone();
+      (format!("{base}/install"), pick)
+    } else {
+      (INSTALL.to_owned(), json!({ "url": "maker/notes" }))
+    };
+    let (status, said) = posted(&socket, &install, "20", asked.clone()).await;
+
+    assert_eq!(status, 200, "{said}");
+
+    let (status, said) = removed(&socket, NOTES).await;
+
+    assert_eq!(status, 200, "{said}");
+
+    let withdraw = format!("/catalogue/20/apps/{NOTES}/withdraw");
+    let (status, said) = posted(&socket, &withdraw, "20", json!({})).await;
+
+    assert_eq!(status, 200, "{said}");
+
+    let (status, said) = posted(&socket, &install, "20", asked).await;
+    let record = Catalogue::of(&root, "1").unwrap().get(NOTES).unwrap();
+
+    assert_eq!(status, 200, "{said}");
+    assert_eq!((record.withdrawn, record.owner.as_str(), record.versions.len()), (None, "20", 1));
+    assert!(record.installs.contains_key("20"));
+  }
 }
 
 #[tokio::test]
@@ -379,8 +433,37 @@ async fn a_registrys_skill_that_fails_a_gate_is_not_installed() {
   });
   let (status, said) = posted(&socket, &format!("{registry}/install"), "20", asked).await;
 
-  assert_eq!((status, said["code"].as_str()), (403, Some("forbidden")), "{said}");
+  assert_eq!((status, said["code"].as_str()), (403, Some("review-refused")), "{said}");
   assert!(Catalogue::of(&root, "1").unwrap().get(NOTES).is_none());
+
+  host.shelf.lock().unwrap().verdict = Some("Verdict: refuse");
+
+  let mut asked = pick("notes");
+  let (_, shown) = posted(&socket, &format!("{registry}/preview"), "20", asked.clone()).await;
+
+  asked["sourceHash"] = shown["sourceHash"].clone();
+
+  let (status, said) = posted(&socket, &format!("{registry}/install"), "20", asked).await;
+
+  assert_eq!((status, said["code"].as_str()), (403, Some("review-refused")), "{said}");
+  assert!(said["error"].as_str().unwrap().contains("Verdict: refuse"), "{said}");
+  assert_eq!(host.shelf.lock().unwrap().asked, ["review"]);
+  assert!(Catalogue::of(&root, "1").unwrap().get(NOTES).is_none());
+  host.shelf.lock().unwrap().verdict = None;
+
+  // A repository's item of the skill's name stands, which the skill would overwrite.
+  let (status, said) = posted(&socket, INSTALL, "20", json!({ "url": "maker/notes" })).await;
+
+  assert_eq!(status, 200, "{said}");
+
+  let mut asked = pick("notes");
+  let (_, shown) = posted(&socket, &format!("{registry}/preview"), "20", asked.clone()).await;
+
+  asked["sourceHash"] = shown["sourceHash"].clone();
+
+  let (status, said) = posted(&socket, &format!("{registry}/install"), "20", asked).await;
+
+  assert_eq!((status, said["code"].as_str()), (409, Some("name-taken")), "{said}");
 
   stand
     .stood
@@ -392,5 +475,16 @@ async fn a_registrys_skill_that_fails_a_gate_is_not_installed() {
   let search = format!("{registry}/search");
   let (status, said) = called(&socket, Method::GET, &search, "20", Value::Null).await;
 
-  assert_eq!((status, said["code"].as_str()), (403, Some("forbidden")), "{said}");
+  assert_eq!((status, said["code"].as_str()), (403, Some("registry-detached")), "{said}");
+
+  stand
+    .stood
+    .lock()
+    .unwrap()
+    .answers
+    .insert("catalogue.registry.clawhub.attached".to_owned(), None);
+
+  let (status, said) = called(&socket, Method::GET, &search, "20", Value::Null).await;
+
+  assert_eq!((status, said["code"].as_str()), (503, Some("access-unchecked")), "{said}");
 }

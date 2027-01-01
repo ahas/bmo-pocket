@@ -36,18 +36,35 @@ pub(super) async fn previewed(shop: &Shop, bundle: &Bundle, name: Option<&str>) 
   view::blocking(move || super::preview(&root, &bundle, name.as_deref()).map_err(Refused::picture)).await
 }
 
-/// The bundle kept in the installer's company's catalogue as their own item, aimed at them alone.
-pub(super) async fn share_own(
+/// The bundle standing in the installer's company's catalogue as their own item `id`: as it stands where its newest
+/// version is these bytes and not withdrawn, its settings declared again; else shared, aimed at them alone, under
+/// `version`, or under that name and the hash where other bytes took it.
+pub(super) async fn keep_own(
   shop: &Shop,
   reader: &Reader,
+  id: &str,
   bundle: Bundle,
   version: &str,
   language: &str,
   repository_name: Option<&str>,
 ) -> Result<Record, Refused> {
   let place = installer(reader)?;
+  let hash = super::source_hash(&bundle.files);
+  let mut version = version.to_owned();
+
+  if let Some(record) = view::record_of(shop.data_root(), reader, id).await? {
+    if record.withdrawn.is_none() && record.versions.last().is_some_and(|latest| latest.source_hash == hash)
+    {
+      return declared(shop, record).await;
+    }
+
+    if record.versions.iter().any(|one| one.version == version && one.source_hash != hash) {
+      version = format!("{version}-{}", &hash[..8]);
+    }
+  }
+
   let filing = publish::Filing {
-    version: version.to_owned(),
+    version,
     language: language.to_owned(),
     targets: vec![json!({ "person": place.person })],
     bundle,
@@ -61,6 +78,22 @@ pub(super) async fn share_own(
   Ok(record)
 }
 
+// The record's two settings declared on the chain, which may have let them go since it was shared.
+async fn declared(shop: &Shop, record: Record) -> Result<Record, Refused> {
+  let chain = shop.judge()?.relations().clone();
+
+  view::blocking(move || {
+    super::declare_settings(&chain, &record, &record.key).map_err(Refused::app)?;
+    Ok(record)
+  })
+  .await
+}
+
+/// The name of the version of a record that stands newest.
+pub(super) fn newest_version(record: &Record) -> String {
+  record.versions.last().map(|one| one.version.clone()).unwrap_or_default()
+}
+
 /// The item installed for the reader and their copies kept.
 pub(super) async fn install(shop: &Shop, reader: &Reader, id: &str) -> Result<CatalogueApp, Refused> {
   let installed = copies::install(shop, reader, id).await?;
@@ -72,12 +105,4 @@ pub(super) async fn install(shop: &Shop, reader: &Reader, id: &str) -> Result<Ca
 /// The id an item of this name takes as the reader's own.
 pub(super) fn own_id(reader: &Reader, previewed: &Value) -> String {
   format!("{}-{}", reader.account(), previewed["name"].as_str().unwrap_or_default())
-}
-
-/// The key of the record where its newest version stands, not withdrawn, as these very bytes.
-pub(super) fn standing_as<'a>(record: &'a Record, version: &str, source_hash: &str) -> Option<&'a str> {
-  let latest = record.versions.last()?;
-  let same = record.withdrawn.is_none() && latest.version == version && latest.source_hash == source_hash;
-
-  same.then_some(record.key.as_str())
 }

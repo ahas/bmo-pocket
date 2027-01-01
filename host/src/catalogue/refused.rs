@@ -42,7 +42,7 @@ impl Refused {
     Self::new(StatusCode::UNPROCESSABLE_ENTITY, "app-refused", why)
   }
 
-  /// Why a listing's picture was not read.
+  /// Why a bundle or a listing's picture was not taken, by the code its sentence opens with.
   pub fn picture(why: String) -> Self {
     const CODES: [&str; 3] = ["picture-unreadable", "picture-too-large", "picture-too-many"];
 
@@ -50,6 +50,10 @@ impl Refused {
 
     if said == Some("picture-missing") {
       return Self::not_found(why);
+    }
+
+    if said == Some("name-taken") {
+      return Self::new(StatusCode::CONFLICT, "name-taken", why);
     }
 
     match CODES.into_iter().find(|code| said == Some(*code)) {

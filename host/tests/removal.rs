@@ -5,7 +5,7 @@
 
 use std::fs;
 
-use mcp_host::catalogue::{self, Catalogue, Share};
+use mcp_host::catalogue::{self, Catalogue, Share, store};
 use mcp_host::registry::Registry;
 use mcp_host::removal;
 use serde_json::json;
@@ -35,6 +35,9 @@ fn an_accounts_tools_copies_and_marks_go_and_nothing_else_does() {
   catalogue::install(&kept, "17-weekly", "21", "v1", "self").unwrap();
   catalogue::install(&kept, "17-weekly", "22", "v1", "self").unwrap();
   kept.seen("21").unwrap();
+  let hash = "0".repeat(64);
+  store::keep_verdict(root, "21", &hash, "Verdict: install").unwrap();
+  store::keep_verdict(root, "22", &hash, "Verdict: install").unwrap();
   let owners = Registry::of(root).owners_root();
   fs::create_dir_all(owners.join("21").join("registry")).unwrap();
   fs::create_dir_all(owners.join("22").join("registry")).unwrap();
@@ -51,6 +54,8 @@ fn an_accounts_tools_copies_and_marks_go_and_nothing_else_does() {
   assert!(!record.installs.contains_key("21"));
   assert!(record.installs.contains_key("22"));
   assert!(kept.seen_at("21").is_none());
+  assert_eq!(store::verdict(root, "21", &hash).unwrap(), None);
+  assert!(store::verdict(root, "22", &hash).unwrap().is_some());
 
   let again = removal::remove_account(root, "21").unwrap();
   assert_eq!(again, json!({ "personal-tools": 0, "installs": 0, "seen-marks": 0 }));

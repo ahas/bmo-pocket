@@ -344,7 +344,7 @@ impl Reading<'_> {
     Ok(parts)
   }
 
-  // The plugin as the reader sees it, none where they do not.
+  // The plugin as the reader is shown it, none where it holds no version.
   async fn view(
     &self,
     asked: &mut Asked,
@@ -354,10 +354,6 @@ impl Reading<'_> {
     let Some(latest) = record.versions.last() else {
       return Ok(None);
     };
-
-    if !sees(self.judge, asked, self.reader, record).await {
-      return Ok(None);
-    }
 
     let copy = record.installs.get(&self.reader.account());
     let from = copy.and_then(|copy| record.versions.iter().find(|one| one.version == copy.version));
@@ -633,6 +629,10 @@ pub async fn list(judge: Judge<'_>, data_root: &Path, reader: &Reader) -> Result
   for record in &records {
     let editable = editable.contains(&record.id);
 
+    if !sees(judge, &mut asked, reader, record).await {
+      continue;
+    }
+
     if let Some(view) = reading.view(&mut asked, record, editable).await? {
       apps.push(view);
     }
@@ -685,11 +685,40 @@ pub(super) async fn seen_app(
   let none = || Refused::not_found(format!("the catalogue holds no app {id}"));
   let record = record_of(data_root, reader, id).await?.ok_or_else(none)?;
   let mut asked = Asked::default();
-  let reading = reading(judge, data_root, &mut asked, reader).await?;
-  let editable = !owners::editable(judge, reader, std::slice::from_ref(&record)).await.is_empty();
-  let view = reading.view(&mut asked, &record, editable).await?.ok_or_else(none)?;
+
+  if !sees(judge, &mut asked, reader, &record).await {
+    return Err(none());
+  }
+
+  let view = shown(judge, data_root, &mut asked, reader, &record).await?.ok_or_else(none)?;
 
   Ok((record, view))
+}
+
+async fn shown(
+  judge: Judge<'_>,
+  data_root: &Path,
+  asked: &mut Asked,
+  reader: &Reader,
+  record: &Record,
+) -> Result<Option<CatalogueApp>, Refused> {
+  let reading = reading(judge, data_root, asked, reader).await?;
+  let editable = !owners::editable(judge, reader, std::slice::from_ref(record)).await.is_empty();
+
+  reading.view(asked, record, editable).await
+}
+
+/// The plugin whose copy the reader just let go, which they may see no longer.
+pub(super) async fn let_go(
+  judge: Judge<'_>,
+  data_root: &Path,
+  reader: &Reader,
+  id: &str,
+) -> Result<CatalogueApp, Refused> {
+  let none = || Refused::not_found(format!("the catalogue holds no app {id}"));
+  let record = record_of(data_root, reader, id).await?.ok_or_else(none)?;
+
+  shown(judge, data_root, &mut Asked::default(), reader, &record).await?.ok_or_else(none)
 }
 
 /// The record of a plugin of the reader's company, as it stands now.

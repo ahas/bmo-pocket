@@ -706,9 +706,10 @@ The changes, under `/catalogue/{account}`: `POST seen`, `keep`, `apps` (share), 
   `forbidden`, `app-refused` (422, the record or its files would not give it), the picture codes,
   `access-unchecked` (503, the account service did not answer) and `no-receiver` (503). A change adds
   `scope-withheld`, `personal-apps-withheld`, `install-withheld`, `not-offered`, `dependency-withheld` (403),
+  `not-installed` (404, no copy is held to remove or update),
   `withdrawn`, `awaiting-approval`, `dependency-missing`, `dependency-cycle`, `locked`, `recalled` (409) and
   `upstream-failed` (502, the receiver was not reached); what comes from outside adds `repository-blocked`,
-  `review-refused` (403), `repository-moved`, `name-taken` (409), `rate-limited` (429) and `review-unavailable`
+  `registry-detached`, `review-refused` (403), `repository-moved`, `name-taken` (409), `rate-limited` (429) and `review-unavailable`
   (502); the receiver's own refusal keeps its status, code and
   sentence.
 - **`no-receiver`** says the host cannot serve the catalogue yet, and a caller goes on where it was served before:

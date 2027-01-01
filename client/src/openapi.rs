@@ -1016,7 +1016,7 @@ impl Route {
 fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
   const READ: [(&str, &[&str]); 7] = [
     ("400", &["bad-request"]),
-    ("403", &["forbidden", "other-company"]),
+    ("403", &["forbidden", "other-company", "registry-detached"]),
     ("404", &["not-found"]),
     ("422", &["app-refused", "picture-unreadable", "picture-too-large", "picture-too-many"]),
     ("429", &["rate-limited"]),
@@ -1037,9 +1037,10 @@ fn state_catalogue_refusals(paths: &mut Map<String, Value>) {
         "dependency-withheld",
         "repository-blocked",
         "review-refused",
+        "registry-detached",
       ],
     ),
-    ("404", &["not-found"]),
+    ("404", &["not-found", "not-installed"]),
     (
       "409",
       &[

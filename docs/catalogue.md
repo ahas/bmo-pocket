@@ -351,11 +351,14 @@
   the report's text, or `failed` with why none was written; and `at`.
 - **The report is shown to the receivers and the heads** beside the permissions the version asks for; it decides
   nothing by itself.
+- **A verdict stays:** a report ending on a `Verdict:` line is kept for the account and what the review was handed,
+  and stands for that content, whoever the reviewer is by then. A report without one and a failed review are not
+  kept.
 
 ## Withdrawal
 
 - **`withdraw` marks the app withdrawn:** no new install is made of it from then, and every copy standing goes on as it
-  is. A later share of a new version by its owner stands it again.
+  is. A later share by its owner stands it again, of a new version or of the same content under its version.
 - **A recall is no withdrawal:** a head's or the administrator's recall is the chain's, the app's `offered` turned off
   and locked at their link, and the issuer takes the copies under it away (agency's `docs/person-nodes.md`, 「Shared
   apps」). The record stays as it is.
@@ -372,7 +375,7 @@
   company unit's heads who has not left. The maker stays the maker and every copy standing goes on. A company with
   no such head leaves the app with no owner, and the next listing or start passes it once a head stands. Where no
   account service judges, nothing passes.
-- **It then uninstalls the account's copies and forgets its seen marks** in every company's catalogue
+- **It then uninstalls the account's copies and forgets its seen marks and review verdicts** in every company's catalogue
   (`docs/api.md`, 「The console face」).
 - **A starting host passes the apps whose owner stands no longer:** an owner the account service answers 404
   `no-such-user` for, or none. Any other answer says nothing yet, and the host asks again until every owner is judged.
@@ -466,7 +469,8 @@ through the receiver.
   any is placed; a copy is recorded only once the receiver has placed it, and a first copy nothing recorded is taken
   back.
 - An update moves a copy onto the approved newest version. An uninstall turns the app off for the person and takes
-  the copy away. A clone makes the items the person's own and drops the copy.
+  the copy away, whether or not the app's settings are still declared; where no copy is held it is refused
+  `not-installed`. A clone makes the items the person's own and drops the copy.
 - One account's copy of one plugin changes one at a time.
 
 ## Installing from outside
@@ -477,6 +481,9 @@ through the receiver.
   One a public list blocks is not read; one a public list names is installed only where the review of every item
   ends on `Verdict: install`, and stays reviewed at every update. Any other is reviewed once installed. The road of
   a review is named by the calling service or a platform administrator alone.
+- **Installing again** what already stands as the installer's item takes it as it is where the newest version is
+  the same content and not withdrawn, and shares it otherwise; content that differs under a version's name stands
+  as `<version>-<first 8 of its hash>`.
 - **A registry's skill** is shown with its version, source hash and the registry's verdict, and installed by the
   version and hash shown: every file is held to the registry's hash, a version flagged `malicious` is refused, and
   the review must end on `Verdict: install`. A registry is attached or detached by
@@ -519,4 +526,4 @@ forward as a platform app. A built-in extension is switched off or on by a perso
 
 Under `tool-host/catalogue-store/`: `lists.json`, the setting (the default stands in `host/src/catalogue/lists.toml`);
 `read/`, each list's file as last read; `pictures/`, the pictures read off them, the longest unread dropped past
-`kept_bytes`.
+`kept_bytes`; `verdicts/<account>/`, the reports that ruled a content for that account, a file to a content.

@@ -174,8 +174,7 @@ async fn judged(
 
   let inputs = review::review_inputs(&parts, &asks, lessons, &bundle.files);
   let reports = review::run(shop, &reader.account(), road, inputs).await?;
-  let every = reports.iter().all(|(_, report)| report.as_ref().is_ok_and(|one| review::installs(one)));
-  let report = review::joined(reports).map_err(unreviewed)?;
+  let (report, every) = review::ruled(reports).map_err(unreviewed)?;
 
   if !every {
     return Err(Refused::new(
@@ -327,10 +326,9 @@ pub async fn install(
   let catalogue = shop.catalogue(reader)?;
   let road = asked.review_road.as_ref();
   let mut report = None;
-  let mut held = None;
+  let id = outside::own_id(reader, &previewed);
 
   if standing.listed {
-    let id = outside::own_id(reader, &previewed);
     let kept = view::record_of(shop.data_root(), reader, &id).await?;
 
     // A stranger's plugin of the same name would otherwise stand as a new version of the reader's own item.
@@ -343,16 +341,10 @@ pub async fn install(
     }
 
     report = Some(judged(shop, reader, &source, &bundle, &previewed, road).await?);
-
-    let hash = super::source_hash(&bundle.files);
-
-    held = kept.filter(|kept| outside::standing_as(kept, &version, &hash).is_some());
   }
 
-  let record = match held {
-    Some(record) => record,
-    None => outside::share_own(shop, reader, bundle, &version, language, Some(&source.name)).await?,
-  };
+  let record = outside::keep_own(shop, reader, &id, bundle, &version, language, Some(&source.name)).await?;
+  let version = outside::newest_version(&record);
 
   pin(&catalogue, &record.id, &source, &commit, &reader.account(), standing.listed).await?;
   publish::offer_to_company(shop.judge()?, &record.key, &place).await?;
@@ -413,7 +405,9 @@ pub(super) async fn share_newest(shop: &Shop, reader: &Reader, record: &Record) 
   let language = record.language.clone().unwrap_or_else(|| super::FALLBACK_LANGUAGE.to_owned());
   let version: String = commit.chars().take(12).collect();
 
-  outside::share_own(shop, reader, bundle, &version, &language, Some(&source.name)).await?;
+  let kept =
+    outside::keep_own(shop, reader, &record.id, bundle, &version, &language, Some(&source.name)).await?;
+  let version = outside::newest_version(&kept);
 
   if let Some(report) = report {
     review::write(&catalogue, &record.id, &version, "written", report).await;

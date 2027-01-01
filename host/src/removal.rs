@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::catalogue::{Catalogue, catalogues, every_catalogue, uninstall};
+use crate::catalogue::{Catalogue, catalogues, every_catalogue, store, uninstall};
 use crate::registry::Registry;
 
 // An account's, a unit's or a company's id: positive decimal digits.
@@ -30,7 +30,7 @@ pub fn account_held(data_root: &Path, account: &str) -> Value {
 }
 
 /// Everything the host keeps of an account taken: its registry's pointers unpointed under its lock and its folder
-/// then taken whole, its copy of every app uninstalled and its seen marks forgotten. Answers what it took.
+/// then taken whole, its copy of every app uninstalled, its seen marks and review verdicts forgotten. Answers what it took.
 pub fn remove_account(data_root: &Path, account: &str) -> Result<Value, String> {
   let held = account_held(data_root, account);
   let registry = Registry::of(data_root);
@@ -56,6 +56,8 @@ pub fn remove_account(data_root: &Path, account: &str) -> Result<Value, String> 
     }
     catalogue.forget_seen(account)?;
   }
+  store::forget_verdicts(data_root, account)
+    .map_err(|why| format!("the account's review verdicts could not be taken: {why}"))?;
 
   Ok(held)
 }

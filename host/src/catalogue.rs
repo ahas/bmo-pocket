@@ -687,10 +687,16 @@ pub fn share(
 
   let _locked = catalogue.lock().map_err(|why| format!("the catalogue could not be locked: {why}"))?;
   let kept = catalogue.get(&id);
+  let hash = source_hash(&asked.bundle.files);
 
   match &kept {
     Some(record) => {
-      if record.versions.iter().any(|one| one.version == asked.version) {
+      // A version's name stands for one content; that content is taken again, as after a withdrawal.
+      if record
+        .versions
+        .iter()
+        .any(|one| one.version == asked.version && one.source_hash != hash)
+      {
         return Err(format!("the app {id} has shared version {} already", asked.version));
       }
 
@@ -701,7 +707,7 @@ pub fn share(
     None => {
       if let Some(other) = catalogue.list().into_iter().find(|other| other.key == key) {
         return Err(format!(
-          "{name:?} would stand under the settings of the app {}; give it another name",
+          "name-taken: {name:?} would stand under the settings of the app {}; give it another name",
           other.id
         ));
       }
@@ -765,7 +771,6 @@ pub fn share(
 
   said.extend(declare_settings(chain, &record, &key)?);
 
-  let hash = source_hash(&asked.bundle.files);
   // The source is kept as its text alone; the pictures the listing names stand beside it.
   let bundle =
     serde_json::to_string(&json!({ "files": asked.bundle.files })).map_err(|why| why.to_string())?;
@@ -777,6 +782,29 @@ pub fn share(
   record.unit = asked.unit.to_owned();
   record.targets = asked.targets.clone();
   record.withdrawn = None;
+
+  // Shared again, the same content keeps what was said of it and who approved it, and stands newest.
+  let earlier = record
+    .versions
+    .iter()
+    .position(|one| one.version == asked.version)
+    .map(|at| record.versions.remove(at));
+  let (review, approval) = match earlier {
+    Some(one) => (one.review, one.approval),
+    None => (
+      Review {
+        state: "pending".to_owned(),
+        report: None,
+        at: None,
+      },
+      Approval {
+        required: false,
+        by: None,
+        at: None,
+      },
+    ),
+  };
+
   record.versions.push(Version {
     version: asked.version.to_owned(),
     source_hash: hash.clone(),
@@ -787,15 +815,10 @@ pub fn share(
     memories,
     extension: read.extension,
     shared_at: now,
-    review: Review {
-      state: "pending".to_owned(),
-      report: None,
-      at: None,
-    },
+    review,
     approval: Approval {
       required: asked.review_required,
-      by: None,
-      at: None,
+      ..approval
     },
   });
   catalogue.keep_pictures(&record, &[&edited, &read.files])?;

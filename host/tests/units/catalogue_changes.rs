@@ -196,6 +196,50 @@ async fn a_persons_copy_is_installed_and_removed_under_the_console_face() {
   assert!(asked.contains(&format!("remove 20 {id}")), "{asked:?}");
 }
 
+pub(super) async fn removed(socket: &std::path::Path, id: &str) -> (u16, Value) {
+  let path = format!("/catalogue/20/apps/{id}/install");
+  let headers: &[(&str, &str)] = &[("owner-key", "20")];
+  let reply = request_with(socket, Method::DELETE, &path, Some("console-key"), None, headers)
+    .await
+    .unwrap();
+
+  (reply.status.as_u16(), serde_json::from_slice(&reply.body).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn a_withdrawn_apps_holder_removes_it_after_its_settings_are_gone() {
+  let stand = StandIn::start().await;
+  let (fixture, shelf) = shelved(&stand).await;
+  let root = fixture.data_root();
+  // Aimed at nobody: the holder sees it by their copy alone.
+  let id = share(&root, json!([]));
+  let catalogue = Catalogue::of(&root, "1").unwrap();
+
+  catalogue::install(&catalogue, &id, "20", "1.0.0", "self").unwrap();
+  catalogue::withdraw(&catalogue, &id).unwrap();
+  stand.stood.lock().unwrap().undeclared = true;
+
+  let socket = fixture.serve(Arc::new(Schedules::default()));
+  let (status, said) = removed(&socket, &id).await;
+
+  assert_eq!(status, 200, "{said}");
+  assert_eq!(holds_copy(&root, &id, "20"), None);
+  assert!(shelf.lock().unwrap().asked.contains(&format!("remove 20 {id}")));
+}
+
+#[tokio::test]
+async fn removing_what_is_not_held_says_so_and_touches_nothing() {
+  let stand = StandIn::start().await;
+  let (fixture, shelf) = shelved(&stand).await;
+  let id = share(&fixture.data_root(), json!([{ "company": true }]));
+  let socket = fixture.serve(Arc::new(Schedules::default()));
+  let (status, said) = removed(&socket, &id).await;
+
+  assert_eq!((status, said["code"].as_str()), (404, Some("not-installed")), "{said}");
+  assert!(stand.stood.lock().unwrap().links.is_empty());
+  assert!(shelf.lock().unwrap().asked.is_empty());
+}
+
 #[tokio::test]
 async fn a_target_beyond_the_share_ceiling_is_refused_and_nothing_is_shared() {
   let stand = StandIn::start().await;

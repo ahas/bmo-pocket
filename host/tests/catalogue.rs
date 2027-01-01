@@ -135,14 +135,19 @@ fn a_share_declares_the_app_neither_offered_nor_on_and_keeps_its_version_and_sou
   assert_eq!(source["sourceHash"], record.versions[0].source_hash);
   assert_eq!(source["files"]["run.sh"], "#!/bin/sh\necho '{}'\n");
 
-  let again = catalogue::share(
-    &kept,
-    &service.chain(),
-    &share_of("v1", bundle("weekly", "weekly_summary", "")),
-    &mut said,
-  );
+  let mut share_v1 = |tool: &str| {
+    catalogue::share(&kept, &service.chain(), &share_of("v1", bundle("weekly", tool, "")), &mut said)
+  };
 
-  assert!(again.unwrap_err().contains("shared version v1 already"));
+  assert!(share_v1("weekly_report").unwrap_err().contains("shared version v1 already"));
+
+  catalogue::install(&kept, "17-weekly", "20", "v1", "self").unwrap();
+  catalogue::withdraw(&kept, "17-weekly").unwrap();
+
+  let again = share_v1("weekly_summary").unwrap();
+
+  assert_eq!((again.withdrawn, again.owner.as_str(), again.versions.len()), (None, "17", 1));
+  assert!(again.installs.contains_key("20"));
 
   // A bundle changed on disk since it was shared is never handed out.
   let file = dir.path().join("tool-host/catalogue/3/sources/17-weekly/v1.json");

@@ -21,7 +21,7 @@ use super::{Catalogue, Part, Record, Version, github, registries};
 static HELD: LazyLock<Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>> =
   LazyLock::new(Default::default);
 
-async fn hold(account: &str, id: &str) -> OwnedMutexGuard<()> {
+pub(super) async fn hold(account: &str, id: &str) -> OwnedMutexGuard<()> {
   let held = HELD
     .lock()
     .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -34,6 +34,10 @@ async fn hold(account: &str, id: &str) -> OwnedMutexGuard<()> {
 
 fn conflict(code: &'static str, why: String) -> Refused {
   Refused::new(StatusCode::CONFLICT, code, why)
+}
+
+fn not_installed(id: &str) -> Refused {
+  Refused::new(StatusCode::NOT_FOUND, "not-installed", format!("the person holds no copy of {id}"))
 }
 
 fn latest_of(record: &Record) -> Result<&Version, Refused> {
@@ -211,6 +215,8 @@ async fn write_own(judge: Judge<'_>, record: &Record, person: i64, on: bool) -> 
 
   match written.status {
     status if (200..300).contains(&status) => Ok(()),
+    // A setting no longer declared holds no word of the person's to write.
+    404 if written.body["code"] == "no-such-kind" => Ok(()),
     409 => Err(conflict(
       "locked",
       format!("the person's organisation keeps the app {} as it set it", record.id),
@@ -424,7 +430,7 @@ pub async fn install(shop: &Shop, reader: &Reader, id: &str) -> Result<Catalogue
 
   let mut asked = Asked::default();
 
-  if !asked.flag(judge, person, INSTALL, true).await {
+  if !asked.checked(judge, person, INSTALL, true).await? {
     return Err(Refused::new(
       StatusCode::FORBIDDEN,
       "install-withheld",
@@ -432,7 +438,7 @@ pub async fn install(shop: &Shop, reader: &Reader, id: &str) -> Result<Catalogue
     ));
   }
 
-  if !asked.flag(judge, person, &setting(&record, "offered"), true).await {
+  if !asked.checked(judge, person, &setting(&record, "offered"), true).await? {
     return Err(Refused::new(
       StatusCode::FORBIDDEN,
       "not-offered",
@@ -470,10 +476,7 @@ pub async fn update(shop: &Shop, reader: &Reader, id: &str) -> Result<CatalogueA
 
   let (record, _) = view::seen_app(judge, shop.data_root(), reader, id).await?;
   let account = reader.account();
-  let copy = record
-    .installs
-    .get(&account)
-    .ok_or_else(|| Refused::not_found(format!("the person holds no copy of {id}")))?;
+  let copy = record.installs.get(&account).ok_or_else(|| not_installed(id))?;
   let latest = latest_of(&record)?;
 
   if !approved(latest) {
@@ -501,11 +504,15 @@ pub async fn uninstall(shop: &Shop, reader: &Reader, id: &str) -> Result<Catalog
   let (person, account) = (reader.person(), reader.account());
   let catalogue = shop.catalogue(reader)?;
 
+  if !record.installs.contains_key(&account) {
+    return Err(not_installed(id));
+  }
+
   own_is_open(judge, &record, person).await?;
   write_own(judge, &record, person, false).await?;
   drop_copy(shop, &catalogue, &account, id).await?;
   settle(shop, &catalogue, &account, id).await;
-  view::entry(judge, shop.data_root(), reader, id).await
+  view::let_go(judge, shop.data_root(), reader, id).await
 }
 
 /// The reader's copy made their own personal app, and no longer a copy of the plugin.

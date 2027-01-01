@@ -2442,7 +2442,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2450,7 +2450,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -2568,7 +2568,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2580,7 +2580,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2709,7 +2709,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2717,7 +2717,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -2838,7 +2838,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2846,7 +2846,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -2970,7 +2970,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2982,7 +2982,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3122,7 +3122,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3134,7 +3134,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3270,7 +3270,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3282,7 +3282,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3418,7 +3418,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3430,7 +3430,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3566,7 +3566,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3578,7 +3578,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3718,7 +3718,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3730,7 +3730,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3869,7 +3869,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3877,7 +3877,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -4003,7 +4003,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4015,7 +4015,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4155,7 +4155,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4167,7 +4167,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4306,7 +4306,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4314,7 +4314,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -4440,7 +4440,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4452,7 +4452,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4588,7 +4588,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4600,7 +4600,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4742,7 +4742,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4754,7 +4754,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4890,7 +4890,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4902,7 +4902,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5038,7 +5038,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5050,7 +5050,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5190,7 +5190,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5202,7 +5202,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5340,7 +5340,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5352,7 +5352,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5490,7 +5490,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5502,7 +5502,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5634,7 +5634,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5642,7 +5642,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -5757,7 +5757,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5769,7 +5769,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5916,7 +5916,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5924,7 +5924,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -6047,7 +6047,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6055,7 +6055,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -6176,7 +6176,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6184,7 +6184,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -6310,7 +6310,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6322,7 +6322,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6462,7 +6462,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: forbidden, other-company, scope-withheld, personal-apps-withheld, install-withheld, not-offered, dependency-withheld, repository-blocked, review-refused, registry-detached; or the receiver's own refusal, passed through as it was said. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6474,7 +6474,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: not-found; or the receiver's own refusal, passed through as it was said. */
+            /** @description Refused or failed: not-found, not-installed; or the receiver's own refusal, passed through as it was said. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6615,7 +6615,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6623,7 +6623,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };
@@ -6744,7 +6744,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Refused or failed: forbidden, other-company. */
+            /** @description Refused or failed: forbidden, other-company, registry-detached. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6752,7 +6752,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        code: "forbidden" | "other-company";
+                        code: "forbidden" | "other-company" | "registry-detached";
                         error: string;
                     };
                 };

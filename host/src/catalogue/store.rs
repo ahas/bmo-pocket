@@ -49,6 +49,36 @@ impl<T> Sourced<T> {
   }
 }
 
+fn verdicts(data_root: &Path, account: &str) -> PathBuf {
+  folder(data_root).join("verdicts").join(account)
+}
+
+/// The report the account's review ruled a content by, the content named by the hash of what the review was handed.
+pub fn verdict(data_root: &Path, account: &str, hash: &str) -> Result<Option<String>, String> {
+  let unread = |why: String| format!("the kept verdict cannot be read: {why}");
+
+  match fs::read_to_string(verdicts(data_root, account).join(format!("{hash}.json"))) {
+    Ok(text) => serde_json::from_str(&text).map(Some).map_err(|why| unread(why.to_string())),
+    Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(None),
+    Err(why) => Err(unread(why.to_string())),
+  }
+}
+
+pub fn keep_verdict(data_root: &Path, account: &str, hash: &str, report: &str) -> Result<(), String> {
+  let file = verdicts(data_root, account).join(format!("{hash}.json"));
+  let text = serde_json::to_string(report).map_err(|why| why.to_string())?;
+
+  files::write_whole(&file, text.as_bytes()).map_err(|why| format!("the verdict could not be kept: {why}"))
+}
+
+/// Every verdict kept for the account taken away.
+pub fn forget_verdicts(data_root: &Path, account: &str) -> io::Result<()> {
+  match fs::remove_dir_all(verdicts(data_root, account)) {
+    Err(why) if why.kind() != io::ErrorKind::NotFound => Err(why),
+    _ => Ok(()),
+  }
+}
+
 fn lists_file(data_root: &Path) -> PathBuf {
   folder(data_root).join("lists.json")
 }
