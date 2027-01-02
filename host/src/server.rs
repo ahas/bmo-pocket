@@ -17,6 +17,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use bmo_chain::KEY_TAKEN;
 use bmo_pocket_client::{
   CallInHand, CancelRequest, Claim, ClaimRequest, Health, Line, NameQuery, Namespace, NamespacePage,
   Schedule, SchedulePage, ScreenCallRequest, ScreenPage, Server, ServerPage, SessionPage, SessionQuery,
@@ -30,7 +31,7 @@ use serde_json::Value;
 use crate::account::{Admission, HOST, SLOT_RECORDS, TOOLBOOK as TOOLBOOK_SHARED, subject_of};
 use crate::async_calls::{self, AsyncCalls};
 use crate::drain::InHand;
-use crate::error::HostError;
+use crate::error::{HostError, KeyRefused};
 use crate::handler::{Claimant, Entry, Host, Refusal};
 use crate::records::{Reach, Records};
 use crate::schedule::Schedules;
@@ -339,7 +340,8 @@ async fn control_key(host: &Host, key: &str, relation: &str, issuing: bool) -> R
 }
 
 // Every control route stands behind this: the token is the issuer's, names a tool session, or is the key of a unit
-// the account service says may make the call, and who made the request goes on with it.
+// the account service says may make the call, and who made the request goes on with it. The answer to a key let in
+// says it was taken, unless it refuses the key for what it holds.
 async fn authorise_control(
   State((records, issuer, host)): State<(Arc<Records>, Arc<str>, Arc<Host>)>,
   mut request: Request,
@@ -368,8 +370,15 @@ async fn authorise_control(
     }
   };
 
+  let keyed = matches!(caller, Caller::Keyed(_) | Caller::SlotIssuer);
   request.extensions_mut().insert(caller);
-  next.run(request).await
+  let mut answer = next.run(request).await;
+
+  if keyed && answer.extensions().get::<KeyRefused>().is_none() {
+    answer.headers_mut().insert(KEY_TAKEN, HeaderValue::from_static("1"));
+  }
+
+  answer
 }
 
 fn malformed(why: QueryRejection) -> HostError {
@@ -809,7 +818,15 @@ async fn issue(
     match control.host.account.admit(key, "member", &object, Some(&person)).await {
       Some(Admission::Held(_)) => {}
       Some(Admission::Unchecked(why)) => return Err(HostError::KeyUnchecked(why)),
-      _ => return Err(HostError::KeyNotHeld(format!("act for {person}"))),
+      // Where the unit does act for the person, the refusal is the person's and not the key's.
+      _ => {
+        let object = format!("pocket/user:{}", person.trim_start_matches("user:"));
+
+        return Err(match control.host.account.admit(key, "act_for", &object, None).await {
+          Some(Admission::Held(_)) => HostError::PersonNotHeld(person),
+          _ => HostError::KeyNotHeld(format!("act for {person}")),
+        });
+      }
     }
   }
 

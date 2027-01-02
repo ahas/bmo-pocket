@@ -6,6 +6,10 @@ use axum::response::{IntoResponse, Response};
 use bmo_pocket_client::{ErrorCode, WireError};
 use thiserror::Error;
 
+/// Left on an answer that refuses a unit's key for what it holds.
+#[derive(Clone, Copy)]
+pub(crate) struct KeyRefused;
+
 #[derive(Debug, Error)]
 pub enum HostError {
   /// No bearer token came with the request.
@@ -54,6 +58,9 @@ pub enum HostError {
   /// A key whose unit does not hold the relation the call asks, or that no unit has.
   #[error("the key's unit does not hold the relation `{0}` on the host")]
   KeyNotHeld(String),
+  /// A person a unit's key acts for who may not have what the call asks for them.
+  #[error("the person `{0}` may not hold a session")]
+  PersonNotHeld(String),
   /// A key the account service could not be asked of, so nothing is held.
   #[error("the key could not be checked: {0}")]
   KeyUnchecked(String),
@@ -114,6 +121,7 @@ impl HostError {
       | Self::CapabilityRefused(_)
       | Self::Withheld(_)
       | Self::KeyNotHeld(_)
+      | Self::PersonNotHeld(_)
       | Self::SlotsAlone => ErrorCode::Forbidden,
       Self::Unfilled(_) => ErrorCode::Unfilled,
       Self::UnknownNamespace(_)
@@ -137,7 +145,13 @@ impl HostError {
 impl IntoResponse for HostError {
   fn into_response(self) -> Response {
     let code = self.code();
+    let of_key = matches!(self, Self::KeyNotHeld(_) | Self::SlotsAlone);
+    let mut answer = (code.status(), Json(WireError::new(code, self.to_string()))).into_response();
 
-    (code.status(), Json(WireError::new(code, self.to_string()))).into_response()
+    if of_key {
+      answer.extensions_mut().insert(KeyRefused);
+    }
+
+    answer
   }
 }

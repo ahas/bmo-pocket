@@ -106,6 +106,10 @@ async fn callers(
   };
   let mut allowed = holds(&key.held, relation, object);
 
+  if relation == "act_for" {
+    allowed |= key.acts_for.iter().any(|one| one == object || *one == kind_wide(object));
+  }
+
   if let Some(person) = asked["for"].as_str() {
     let namespace = object.split('/').next().unwrap();
     let on = format!("{namespace}/user:{}", person.trim_start_matches("user:"));
@@ -453,6 +457,37 @@ async fn a_session_issued_under_a_key_for_a_person_needs_the_unit_to_act_for_the
     (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
     "a person is a user by number"
   );
+}
+
+// A unit tries again under an older token only where the answer does not say its key was taken.
+#[tokio::test]
+async fn an_answer_says_the_key_was_taken_unless_the_key_holds_too_little() {
+  let stand = Stand::start().await;
+
+  stand.key("acting", "unit-a", &[("editor", "pocket/host:root")], &["pocket/user:*"]);
+  stand.key("plain", "unit-b", &[("editor", "pocket/host:root")], &[]);
+
+  let fixture = Fixture::judged_by(MANIFEST_TEXT, stand.account());
+  let socket = fixture.serve(Arc::new(mcp_host::schedule::Schedules::default()));
+  let taken = async |key: &str, owner: Option<&str>| {
+    let body = serde_json::to_value(issuing(owner)).unwrap();
+    let answer = request(&socket, Method::POST, "/tool-sessions", Some(key), Some(&body)).await.unwrap();
+
+    (answer.status, answer.headers.contains_key("key-taken"))
+  };
+
+  assert_eq!(taken("acting", None).await, (StatusCode::CREATED, true));
+  assert_eq!(
+    taken("acting", Some("7")).await,
+    (StatusCode::FORBIDDEN, true),
+    "the person holds nothing"
+  );
+  assert_eq!(
+    taken("plain", Some("7")).await,
+    (StatusCode::FORBIDDEN, false),
+    "the unit acts for nobody"
+  );
+  assert_eq!(taken(ISSUER, None).await, (StatusCode::CREATED, false), "a token is no key");
 }
 
 #[test]
