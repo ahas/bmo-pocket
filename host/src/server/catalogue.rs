@@ -21,7 +21,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
-use super::{Caller, bearer, method_not_allowed, relation_for};
+use super::{Caller, bearer, mark_taken, method_not_allowed, refused_for, relation_for};
 use crate::account::{Admission, HOST, subject_of};
 use crate::catalogue::judge::{Judge, Reader};
 use crate::catalogue::refused::Refused;
@@ -90,31 +90,37 @@ fn named(headers: &HeaderMap) -> Option<&str> {
   headers.get(bmo_console_face::OWNER_KEY_HEADER).and_then(|value| value.to_str().ok())
 }
 
-// A unit's key asked for what the route takes on the host and, where the path names an account, whether the unit
-// acts for that person.
-async fn admitted(host: &Host, key: &str, relation: &str, account: Option<&str>) -> Option<Response> {
-  let held = |admission: Option<Admission>, asked: String| match admission {
-    None | Some(Admission::Unknown) => Some(HostError::UnknownToken.into_response()),
+// The refusal where the account service does not answer that the key's unit holds what was asked.
+fn unheld(admission: Option<Admission>) -> Option<Option<Response>> {
+  match admission {
+    None | Some(Admission::Unknown) => Some(Some(HostError::UnknownToken.into_response())),
     Some(Admission::Held(_)) => None,
-    Some(Admission::Refused) => Some(HostError::KeyNotHeld(asked).into_response()),
+    Some(Admission::Refused) => Some(None),
     Some(Admission::Unchecked(why)) => {
       eprintln!("catalogue: a caller's key was not checked: {why}");
-      Some(Refused::unchecked().into_response())
+      Some(Some(Refused::unchecked().into_response()))
     }
-  };
-
-  if let Some(refused) = held(host.account.admit(key, relation, HOST, None).await, relation.to_owned()) {
-    return Some(refused);
   }
+}
 
-  let account = account?;
+// A unit's key asked for what the route takes on the host.
+async fn on_host(host: &Host, key: &str, relation: &str) -> Option<Response> {
+  let refused = unheld(host.account.admit(key, relation, HOST, None).await)?;
+
+  Some(refused.unwrap_or_else(|| HostError::KeyNotHeld(relation.to_owned()).into_response()))
+}
+
+// A key taken on the host asked whether its unit acts for the person of the path's account, and they may.
+async fn on_account(host: &Host, key: &str, account: &str) -> Option<Response> {
   let Some(person) = subject_of(account) else {
     return Some(Refused::bad(format!("{account:?} is no account")).into_response());
   };
   let object = format!("pocket/session:{account}");
-  let asked = host.account.admit(key, "member", &object, Some(&person)).await;
 
-  held(asked, format!("act for {person}"))
+  match unheld(host.account.admit(key, "member", &object, Some(&person)).await)? {
+    Some(refused) => Some(refused),
+    None => Some(refused_for(host, key, &person).await.into_response()),
+  }
 }
 
 // The account a catalogue's path names, none where it names none.
@@ -122,9 +128,29 @@ fn account_in(path: &str) -> Option<&str> {
   path.strip_prefix("/catalogue/")?.split('/').next()
 }
 
+// What stands against an admitted caller: a person named beside it who is not the path's account, or no receiver.
+fn refused_admitted(gate: &Gate, headers: &HeaderMap, account: Option<&str>) -> Option<Response> {
+  if let (Some(person), Some(account)) = (named(headers), account)
+    && person != account
+  {
+    let refused = Refused::forbidden("The signed-in person acts on their own account's catalogue alone");
+
+    return Some(refused.into_response());
+  }
+
+  if data_root(&gate.host).ok().and_then(|root| receiver::kept(&root)).is_none() {
+    let refused = Refused::no_receiver("No receiver of installed items is registered with this host");
+
+    return Some(refused.into_response());
+  }
+
+  None
+}
+
 // The caller is the issuer, the console, a session on its own account or a unit that acts for the path's account;
 // a person named beside any of them is that account; and a receiver stands, else whoever asks goes on where the
-// catalogue was served before.
+// catalogue was served before. Every answer given once a unit's key is taken on the host says so, unless it refuses
+// the key for what it holds.
 async fn authorise(State(gate): State<Gate>, mut request: Request, next: Next) -> Response {
   let Some(token) = bearer(&request) else {
     return HostError::NoToken.into_response();
@@ -142,29 +168,28 @@ async fn authorise(State(gate): State<Gate>, mut request: Request, next: Next) -
 
     Caller::Session(session)
   } else {
-    let relation = relation_for(request.method());
-
-    if let Some(refused) = admitted(&gate.host, token, relation, account.as_deref()).await {
+    if let Some(refused) = on_host(&gate.host, token, relation_for(request.method())).await {
       return refused;
+    }
+
+    if let Some(account) = &account
+      && let Some(refused) = on_account(&gate.host, token, account).await
+    {
+      return mark_taken(refused);
     }
 
     Caller::Keyed(token.to_owned())
   };
+  let keyed = matches!(caller, Caller::Keyed(_));
+  let answer = match refused_admitted(&gate, request.headers(), account.as_deref()) {
+    Some(refused) => refused,
+    None => {
+      request.extensions_mut().insert(caller);
+      next.run(request).await
+    }
+  };
 
-  if let (Some(person), Some(account)) = (named(request.headers()), &account)
-    && person != account
-  {
-    return Refused::forbidden("The signed-in person acts on their own account's catalogue alone")
-      .into_response();
-  }
-
-  if data_root(&gate.host).ok().and_then(|root| receiver::kept(&root)).is_none() {
-    return Refused::no_receiver("No receiver of installed items is registered with this host")
-      .into_response();
-  }
-
-  request.extensions_mut().insert(caller);
-  next.run(request).await
+  if keyed { mark_taken(answer) } else { answer }
 }
 
 fn data_root(host: &Host) -> Result<PathBuf, Refused> {

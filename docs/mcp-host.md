@@ -228,9 +228,10 @@ flowchart TD
   which answers the unit the key belongs to and whether it holds the relation the route asks on `pocket/host:root`.
   A read asks `viewer`, any other call `editor`, and a removal on the console face `admin` of the person the console
   names, which the unit must act for. A key whose unit does not hold the relation is refused 403, and one no unit
-  has, or one the account service could not be asked of, 401. The answer to a key the control socket lets in carries
-  `Key-Taken: 1`, unless it refuses the key for what it holds, so a caller reads a 403 carrying it as no refusal of
-  the key. Both older tokens go on being taken beside it.
+  has, or one the account service could not be asked of, 401. The answer to a key let in on the control
+  socket, the console face or the catalogue routes carries `Key-Taken: 1`, a refusal that is the person's included,
+  unless it refuses the key for what it holds, so a caller reads a 403 carrying it as no refusal of the key. Both
+  older tokens go on being taken beside it.
 - **The host's relations** stand in `relations.toml` at the repository's root, compiled in and declared to the
   account service once it answers, in a task apart from the start. They name the units that call the host, who may
   hold a session, and the shared toolbook, which a request with no `Authorization` header reads where the file gives

@@ -553,6 +553,7 @@ async fn the_console_face_admits_the_key_of_a_unit_viewing_the_host_and_asks_the
 
   stand.key("console", "unit-w", &[("viewer", "pocket/host:root")], &["pocket/user:*"]);
   stand.key("other", "unit-x", &[], &[]);
+  stand.key("alone", "unit-y", &[("viewer", "pocket/host:root")], &[]);
   stand.person("user:3", &[("admin", "pocket/host:root")]);
   stand.person("user:4", &[]);
 
@@ -561,31 +562,58 @@ async fn the_console_face_admits_the_key_of_a_unit_viewing_the_host_and_asks_the
   let folder = console_bundle();
   let face = mcp_host::console::face(folder.path(), CONSOLE, &account).unwrap();
   let (_, port) = fixture.serve_with_console(face);
-  let ask = |method: Method, path: &'static str, key: &'static str, owner: Option<&'static str>| async move {
+  let ask = |method: Method,
+             path: &'static str,
+             key: &'static str,
+             role: &'static str,
+             owner: Option<&'static str>| async move {
     let mut asked = http::Request::builder()
       .method(method)
       .uri(format!("http://127.0.0.1:{port}{path}"))
       .header("authorization", format!("Bearer {key}"))
-      .header("owner-role", "administrator");
+      .header("owner-role", role);
 
     if let Some(owner) = owner {
       asked = asked.header("owner-key", owner);
     }
 
-    send(port, asked.body(http_body_util::Empty::<hyper::body::Bytes>::new()).unwrap())
-      .await
-      .status
+    let answer = send(port, asked.body(http_body_util::Empty::<hyper::body::Bytes>::new()).unwrap()).await;
+
+    (answer.status, answer.taken)
+  };
+  let read = |path: &'static str, key: &'static str| ask(Method::GET, path, key, "administrator", None);
+  let remove = |key: &'static str, owner: Option<&'static str>| {
+    ask(Method::DELETE, "/accounts/9", key, "administrator", owner)
   };
 
-  assert_eq!(ask(Method::GET, "/namespaces", "console", None).await, StatusCode::OK);
-  assert_eq!(ask(Method::GET, "/namespaces", CONSOLE, None).await, StatusCode::OK);
-  assert_eq!(ask(Method::GET, "/namespaces", "other", None).await, StatusCode::FORBIDDEN);
-  assert_eq!(ask(Method::GET, "/namespaces", "unknown", None).await, StatusCode::UNAUTHORIZED);
+  assert_eq!(read("/namespaces", "console").await, (StatusCode::OK, true));
+  assert_eq!(read("/namespaces", CONSOLE).await, (StatusCode::OK, false), "a token is no key");
+  assert_eq!(read("/namespaces", "other").await, (StatusCode::FORBIDDEN, false));
+  assert_eq!(read("/namespaces", "unknown").await, (StatusCode::UNAUTHORIZED, false));
+  assert_eq!(read("/console-manifest", "console").await, (StatusCode::OK, true));
+  assert_eq!(read("/console-manifest", "unknown").await, (StatusCode::UNAUTHORIZED, false));
+  assert_eq!(
+    ask(Method::GET, "/namespaces", "console", "member", None).await,
+    (StatusCode::FORBIDDEN, true),
+    "the reader's role falls short"
+  );
 
   // A removal under the key: the person the console names must hold `admin`, and the unit act for them.
-  assert_ne!(ask(Method::DELETE, "/accounts/9", "console", Some("3")).await, StatusCode::FORBIDDEN);
-  assert_eq!(ask(Method::DELETE, "/accounts/9", "console", Some("4")).await, StatusCode::FORBIDDEN);
-  assert_eq!(ask(Method::DELETE, "/accounts/9", "console", None).await, StatusCode::FORBIDDEN);
+  let (status, taken) = remove("console", Some("3")).await;
+
+  assert_ne!(status, StatusCode::FORBIDDEN);
+  assert!(taken);
+  assert_eq!(
+    remove("console", Some("4")).await,
+    (StatusCode::FORBIDDEN, true),
+    "the person holds no admin"
+  );
+  assert_eq!(
+    remove("alone", Some("3")).await,
+    (StatusCode::FORBIDDEN, false),
+    "the unit acts for nobody"
+  );
+  assert_eq!(remove("console", None).await, (StatusCode::FORBIDDEN, false));
 }
 
 // "public toolbook routes are a `public:anyone` line": a read with no Authorization header passes where the host's own

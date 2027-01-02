@@ -372,13 +372,28 @@ async fn authorise_control(
 
   let keyed = matches!(caller, Caller::Keyed(_) | Caller::SlotIssuer);
   request.extensions_mut().insert(caller);
-  let mut answer = next.run(request).await;
+  let answer = next.run(request).await;
 
-  if keyed && answer.extensions().get::<KeyRefused>().is_none() {
+  if keyed { mark_taken(answer) } else { answer }
+}
+
+// Says on the answer to a key that it was taken, unless the answer refuses the key for what it holds.
+fn mark_taken(mut answer: Response) -> Response {
+  if answer.extensions().get::<KeyRefused>().is_none() {
     answer.headers_mut().insert(KEY_TAKEN, HeaderValue::from_static("1"));
   }
 
   answer
+}
+
+// Why a key's call for a person was refused: the person's where the unit does act for them, else the key's.
+async fn refused_for(host: &Host, key: &str, person: &str) -> HostError {
+  let object = format!("pocket/user:{}", person.trim_start_matches("user:"));
+
+  match host.account.admit(key, "act_for", &object, None).await {
+    Some(Admission::Held(_)) => HostError::PersonNotHeld(person.to_owned()),
+    _ => HostError::KeyNotHeld(format!("act for {person}")),
+  }
 }
 
 fn malformed(why: QueryRejection) -> HostError {
@@ -818,15 +833,7 @@ async fn issue(
     match control.host.account.admit(key, "member", &object, Some(&person)).await {
       Some(Admission::Held(_)) => {}
       Some(Admission::Unchecked(why)) => return Err(HostError::KeyUnchecked(why)),
-      // Where the unit does act for the person, the refusal is the person's and not the key's.
-      _ => {
-        let object = format!("pocket/user:{}", person.trim_start_matches("user:"));
-
-        return Err(match control.host.account.admit(key, "act_for", &object, None).await {
-          Some(Admission::Held(_)) => HostError::PersonNotHeld(person),
-          _ => HostError::KeyNotHeld(format!("act for {person}")),
-        });
-      }
+      _ => return Err(refused_for(&control.host, key, &person).await),
     }
   }
 

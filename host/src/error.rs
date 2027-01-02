@@ -59,7 +59,7 @@ pub enum HostError {
   #[error("the key's unit does not hold the relation `{0}` on the host")]
   KeyNotHeld(String),
   /// A person a unit's key acts for who may not have what the call asks for them.
-  #[error("the person `{0}` may not hold a session")]
+  #[error("the person `{0}` does not hold what the call asks")]
   PersonNotHeld(String),
   /// A key the account service could not be asked of, so nothing is held.
   #[error("the key could not be checked: {0}")]

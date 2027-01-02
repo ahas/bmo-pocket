@@ -67,10 +67,12 @@ async fn checked(State(stood): State<Shared>, Json(asked): Json<Value>) -> Json<
 }
 
 // The unit behind `console-key` views and edits the host and acts for everyone; the one behind `host-key` views and
-// edits the host and acts for nobody.
+// edits the host and acts for nobody; the one behind `acting-key` acts for people who themselves hold nothing.
 async fn callers(Json(asked): Json<Value>) -> Json<Value> {
-  let known = asked["key"] == "console-key" || asked["key"] == "host-key";
-  let holds = asked["key"] == "console-key" || (known && asked["for"].is_null());
+  let key = asked["key"].as_str().unwrap_or_default();
+  let known = ["console-key", "host-key", "acting-key"].contains(&key);
+  let acting = asked["relation"] == "act_for";
+  let holds = key == "console-key" || (known && asked["for"].is_null() && (!acting || key == "acting-key"));
 
   Json(json!({ "caller": known.then_some("service:web"), "holds": holds }))
 }
@@ -388,6 +390,27 @@ async fn a_unit_that_does_not_act_for_the_person_and_a_session_of_another_accoun
   assert_eq!(read("20", "host-key").await, 403);
   assert_eq!(read("20", &session.token).await, 200);
   assert_eq!(read("30", &session.token).await, 403);
+}
+
+#[tokio::test]
+async fn a_catalogue_answer_says_the_key_was_taken_unless_the_key_holds_too_little() {
+  let stand = StandIn::start().await;
+  let fixture = ready(&stand).await;
+  let socket = fixture.serve(Arc::new(Schedules::default()));
+  let asked = async |key: &str, account: &str, person: &str| {
+    let headers: &[(&str, &str)] = &[("owner-key", person)];
+    let path = format!("/catalogue/{account}");
+    let reply = request_with(&socket, Method::GET, &path, Some(key), None, headers).await.unwrap();
+
+    (reply.status.as_u16(), reply.headers.contains_key("key-taken"))
+  };
+
+  assert_eq!(asked("console-key", "20", "20").await, (200, true));
+  assert_eq!(asked("console-key", "20", "30").await, (403, true), "another person is named");
+  assert_eq!(asked("acting-key", "20", "20").await, (403, true), "the person holds nothing");
+  assert_eq!(asked("host-key", "20", "20").await, (403, false), "the unit acts for nobody");
+  assert_eq!(asked("unknown-key", "20", "20").await, (401, false));
+  assert_eq!(asked(ISSUER, "20", "20").await, (200, false), "a token is no key");
 }
 
 #[tokio::test]

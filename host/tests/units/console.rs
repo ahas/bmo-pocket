@@ -32,6 +32,8 @@ pub(crate) fn face() -> ConsoleFace {
 
 pub(crate) struct Answer {
   pub(crate) status: StatusCode,
+  /// Whether the answer says the caller's key was taken.
+  pub(crate) taken: bool,
   body: Bytes,
 }
 
@@ -54,9 +56,14 @@ pub(crate) async fn send(port: u16, asked: Request<Empty<Bytes>>) -> Answer {
 
   let answered = link.send_request(asked).await.unwrap();
   let status = answered.status();
+  let taken = answered.headers().contains_key("key-taken");
   let body = answered.into_body().collect().await.unwrap().to_bytes();
 
-  Answer { status, body }
+  Answer {
+    status,
+    taken,
+    body,
+  }
 }
 
 // One request on the console face, with the token and the role where each is given.
@@ -78,9 +85,14 @@ async fn ask(port: u16, method: Method, path: &str, token: Option<&str>, role: O
 
   let answered = link.send_request(asked.body(Empty::<Bytes>::new()).unwrap()).await.unwrap();
   let status = answered.status();
+  let taken = answered.headers().contains_key("key-taken");
   let body = answered.into_body().collect().await.unwrap().to_bytes();
 
-  Answer { status, body }
+  Answer {
+    status,
+    taken,
+    body,
+  }
 }
 
 async fn read(port: u16, path: &str) -> Answer {
