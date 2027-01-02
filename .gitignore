@@ -1,6 +1,0 @@
-/target/
-node_modules/
-__pycache__/
-/console/.nuxt/
-/console/.output/
-.graph/

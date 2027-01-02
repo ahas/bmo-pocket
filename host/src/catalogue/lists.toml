@@ -1,8 +1,0 @@
-# The most bytes of pictures kept to show what is read off a repository or a public list, the longest unread
-# dropped first.
-kept_bytes = 268435456
-
-# The public plugin lists an installation reads until it names its own (docs/catalogue.md, 「The public lists on disk」).
-[[lists]]
-address = "https://github.com/ahas/bmo-plugins"
-on = true

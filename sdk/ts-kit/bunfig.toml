@@ -1,3 +1,0 @@
-[test]
-# The helper's tests stand under tests/.
-root = "tests"
